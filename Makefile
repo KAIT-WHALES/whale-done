@@ -61,12 +61,9 @@ clean:
 sync-drivers:
 	@echo "Extracting spike-rt drivers..."
 	@if [ "$(IN_DOCKER)" = "1" ]; then \
-		rm -rf external/drivers && \
-		rm -rf external/drivers/include && \
-		mkdir -p external/drivers && \
-		mkdir -p external/drivers/include && \
-		cp -r /opt/spike-rt/drivers/spike external/drivers/spike && \
-		cp -r /opt/spike-rt/drivers/include/spike external/drivers/include/spike; \
+		rm -rf external/ && \
+		mkdir -p external/ && \
+		cp -r /opt/spike-rt/drivers/ external/; \
 	else \
 		$(DOCKER_COMPOSE) run --rm builder make sync-drivers; \
 	fi

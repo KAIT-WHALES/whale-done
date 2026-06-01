@@ -18,4 +18,3 @@ INCLUDES += \
 
 SPIKE_RT_DIR ?= /opt/spike-rt
 INCLUDES += -I$(SPIKE_RT_DIR)/drivers/include
-INCLUDES += -I$(SPIKE_RT_DIR)/external/libpybricks/lib/pbio/include
