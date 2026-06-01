@@ -22,7 +22,7 @@ docker compose up -d
 ### Dockerの構成を変更した時、ついでに起動したいとき
 
 ```
-docker compose up --build
+docker compose up -d --build
 ```
 
 ## 2) プロジェクトのビルド(asp.binの生成)
@@ -35,7 +35,7 @@ docker compose run --rm builder make build
 
 ```bash
 # コンテナの仮想ターミナルに入る
-docker exec -it builder bash
+docker exec -it 2026_etrobo_workspace-builder-1 bash
 
 # ビルドする
 make build
