@@ -14,7 +14,7 @@ APPL_CXXFLAGS += -std=gnu++17 -O2
 INCLUDES += \
     -I$(mkfile_path)include \
     -I$(mkfile_path)src \
-    -I$(mkfile_path)external/drivers \
+    -I$(mkfile_path)src/Drivers \
 
 SPIKE_RT_DIR ?= /opt/spike-rt
 INCLUDES += -I$(SPIKE_RT_DIR)/drivers/include
