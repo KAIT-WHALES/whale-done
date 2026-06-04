@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RobotDriver.hpp"
+#include "Calibrator.hpp"
 
 namespace kait {
 
@@ -9,8 +10,9 @@ public:
   Orchestrator();
 
   void start();
+  void update();
+  bool finished();
 private:
-  bool isInitialized;
 };
 
 }
