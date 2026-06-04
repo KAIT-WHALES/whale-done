@@ -2,18 +2,21 @@
 
 namespace kait {
 
-Orchestrator::Orchestrator()
-    : isInitialized(false)
-{ }
+Orchestrator::Orchestrator() { }
 
 void Orchestrator::start() {
-    if (isInitialized) {
-        return;
-    }
     RobotDriver robotDriver;
-    robotDriver.getLeftMotor().setPower(50);
-    robotDriver.getRightMotor().setPower(50);
-    isInitialized = true;
+    Calibrator calibrator(robotDriver);
+
+    calibrator.start();
+}
+
+// サブタスクでずっと呼び出される関数
+void Orchestrator::update() { }
+
+// 今のところは常にfalseを返す
+bool Orchestrator::finished() {
+    return false;
 }
 
 }
