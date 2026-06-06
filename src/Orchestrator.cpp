@@ -9,7 +9,12 @@ void Orchestrator::start() {
     Calibrator calibrator(robotDriver);
     DistanceStraight ds(robotDriver);
     ds.setup(100);
-    calibrator.start();
+    // calibrator.start();
+    while(!robotDriver.establishBTConnection()){
+        robotDriver.getDisplay().displayChar('X');
+    }
+    robotDriver.getDisplay().displayChar('O');
+    robotDriver.sleepMSec(1000); // 1sec
     while(!ds.isFinished()) ds.run();
 }
 

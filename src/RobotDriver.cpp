@@ -17,5 +17,13 @@ MotorController& RobotDriver::getRightMotor() { return rightMotor_; }
 HubDisplay& RobotDriver::getDisplay() { return display_; }
 void RobotDriver::sleepMSec(uint32_t msec) { dly_tsk(msec * 1000); }
 
+bool RobotDriver::establishBTConnection() {
+    ER err = serial_opn_por(SIO_BLUETOOTH_PORTID);
+    if (err != E_OK) { return false; }
+    fp = serial_open_newlib_file(SIO_BLUETOOTH_PORTID);
+    if (fp == nullptr) { return false; }
+    return true;
+}
+
 }
 

@@ -10,10 +10,12 @@ void DistanceStraight::setup(int distance) {
     robotDriver_.getLeftMotor().resetCount();
     robotDriver_.getRightMotor().resetCount();
     // 距離から目標回転角を計算[°]
-    targetrotate_ = static_cast<int32_t>((distance / Wheel_Diameter * M_PI) * 360.0f);
+    targetrotate_ = static_cast<int32_t>(distance / (Wheel_Diameter * M_PI) * 360.0f);
 }
 
 void DistanceStraight::run() {
+    FILE *fp = robotDriver_.getBTFilePointer();
+    fprintf(fp, "こんな風に書く。ここは消して");
     switch(state_) {
         case RUNNING:{
             int32_t leftCount = robotDriver_.getLeftMotor().getCount();
