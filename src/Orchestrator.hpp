@@ -3,6 +3,7 @@
 #include "RobotDriver.hpp"
 #include "Calibrator.hpp"
 #include "Movement/DistanceStraight.hpp"
+#include <memory>
 
 namespace kait {
 
@@ -14,6 +15,8 @@ public:
   void update();
   bool finished();
 private:
+  RobotDriver robotDriver;
+  std::unique_ptr<DistanceStraight> ds;
 };
 
 }

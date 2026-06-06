@@ -5,25 +5,23 @@ namespace kait {
 Orchestrator::Orchestrator() { }
 
 void Orchestrator::start() {
-    RobotDriver robotDriver;
     Calibrator calibrator(robotDriver);
-    DistanceStraight ds(robotDriver);
-    ds.setup(100);
+    ds = std::make_unique<DistanceStraight>(robotDriver);
+    ds->setup(100);
     // calibrator.start();
     while(!robotDriver.establishBTConnection()){
         robotDriver.getDisplay().displayChar('X');
     }
     robotDriver.getDisplay().displayChar('O');
-    robotDriver.sleepMSec(1000); // 1sec
-    while(!ds.isFinished()) ds.run();
 }
 
 // サブタスクでずっと呼び出される関数
 void Orchestrator::update() {
+    if (ds && !ds->isFinished()) { ds->run(); }
 }
 // 今のところは常にfalseを返す
 bool Orchestrator::finished() {
-    return false;
+    return ds ? ds->isFinished() : true;
 }
 
 }
