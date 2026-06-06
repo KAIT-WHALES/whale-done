@@ -21,6 +21,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # asp.binの生成やアップロードに必要なものがあるsdk
 RUN git clone --depth 1 --branch ${SPIKE_RT_REF} ${SPIKE_RT_REPO} /opt/spike-rt
 
+RUN touch opt/spike-rt/sdk/workspace/HUB_NAME && \
+    echo "KAIT_WHALES_SPIKE" > opt/spike-rt/sdk/workspace/HUB_NAME
+
 WORKDIR /opt/spike-rt/sdk/workspace
 
 CMD ["bash"]
