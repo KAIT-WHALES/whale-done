@@ -2,6 +2,7 @@
 
 #include "RobotDriver.hpp"
 #include "Calibrator.hpp"
+#include "Movement/DistanceStraight.hpp"
 
 namespace kait {
 
