@@ -17,9 +17,9 @@ private:
         COMPLETED
     };
     State state_;
-    float targetrotate_; 
-    const float M_PI = 3.14159265358979323846f;
-    const float Wheel_Diameter = 55.6f; // 車輪の直径(mm)
+    double targetrotate_; 
+    const float M_PI = 3.14159265358979323846;
+    const double Wheel_Diameter = 55.6; // 車輪の直径(mm)
 };
 
 }
