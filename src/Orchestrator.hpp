@@ -15,8 +15,6 @@ public:
   void update();
   bool finished();
 private:
-  RobotDriver robotDriver;
-  std::unique_ptr<DistanceStraight> ds;
 };
 
 }

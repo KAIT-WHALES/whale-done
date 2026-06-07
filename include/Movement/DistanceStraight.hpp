@@ -1,6 +1,8 @@
 #pragma once
 
 #include "RobotDriver.hpp"
+#undef alignof
+#include <cmath>
 
 namespace kait {
 
