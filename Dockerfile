@@ -22,7 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN git clone --depth 1 --branch ${SPIKE_RT_REF} ${SPIKE_RT_REPO} /opt/spike-rt
 
 RUN touch opt/spike-rt/sdk/workspace/HUB_NAME && \
-    echo "KAIT_WHALES" > opt/spike-rt/sdk/workspace/HUB_NAME
+    echo "yoshidome_LOVE" > opt/spike-rt/sdk/workspace/HUB_NAME
 
 WORKDIR /opt/spike-rt/sdk/workspace
 
