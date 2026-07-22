@@ -1,59 +1,76 @@
 #include "Orchestrator.hpp"
+#include "RobotContext.hpp"
+#include "scenario/SampleScene.hpp"
+
+#include <memory>
 
 namespace kait {
 
-// デバイスのインスタンスをここでもつ
-Orchestrator::Orchestrator() 
-  : gyroSensor_(),
-    // motor_(),
-    colorSensor_(EPort::PORT_E),
-    hubDisplay_(),
-    hubButton_(),
-    clock_(),
-    fp_()
-{}
+Orchestrator::Orchestrator() {}
 
-void Orchestrator::prepare() {
+void Orchestrator::prepare(RobotContext& context) {
   // シリアル通信の準備
-  hubDisplay_.showChar('S'); // Serial
+  context.hubDisplay.showChar('S'); // Serial
   while (1){
-    ER err = serial_opn_por(SIO_BLUETOOTH_PORTID);
-    fp_ = serial_open_newlib_file(SIO_BLUETOOTH_PORTID);
-    if (err == E_OK && fp_ != nullptr) break;
+    if (serial_opn_por(SIO_BLUETOOTH_PORTID) == E_OK &&
+        serial_open_newlib_file(SIO_BLUETOOTH_PORTID) != nullptr) 
+    {
+      context.fp = serial_open_newlib_file(SIO_BLUETOOTH_PORTID);
+      break;
+    }
   }
-  hubDisplay_.showChar('C'); // Connected
+  context.hubDisplay.showChar('C'); // Connected
+
+    // コース選択
+  fprintf(context.fp, "コースを選択してください。\n");
+  while (1) {
+    if (context.hubButton.isLeftPressed()) {
+      context.isLeftCourse = true;
+      fprintf(context.fp, "左コースを選択しました。\n");
+      context.hubDisplay.showChar('L'); // Left
+    }
+    if (context.hubButton.isRightPressed()) {
+      context.isLeftCourse = false;
+      fprintf(context.fp, "右コースを選択しました。\n");
+      context.hubDisplay.showChar('R'); // Right
+    }
+    if (context.hubButton.isCenterPressed()) {
+      fprintf(context.fp, "コース選択を確定しました。\n");
+      context.hubDisplay.showChar(context.isLeftCourse ? 'L' : 'R'); // 確定したコースを表示
+      break;
+    }
+    dly_tsk(10);
+  }
 
   // 目標輝度の計算
-  int BlackBrightness = -1;
-  int WhiteBrightness = -1;
   bool blackCalibrated = false;
   bool whiteCalibrated = false;
-  hubDisplay_.scrollText("MS", 100); // Mesuring Start
-  fprintf(fp_, "輝度測定を開始します。\n");
+  context.hubDisplay.scrollText("MS", 100); // Mesuring Start
+  fprintf(context.fp, "輝度測定を開始します。\n");
 
   // 黒ラインの輝度測定
-  hubDisplay_.showChar('B');
-  fprintf(fp_, "黒ラインの上にセンサを配置してください。\n");
-  fprintf(fp_, "左ボタンで黒の輝度を測定します(右ボタンで黒輝度を確定します)。\n");
+  context.hubDisplay.showChar('B');
+  fprintf(context.fp, "黒ラインの上にセンサを配置してください。\n");
+  fprintf(context.fp, "左ボタンで黒の輝度を測定します(右ボタンで黒輝度を確定します)。\n");
 
   // 測定ループ
   while (1) {
     // 左ボタン押下待ち(測定開始待ち)
-    if (hubButton_.isLeftPressed() && !blackCalibrated) {
+    if (context.hubButton.isLeftPressed() && !blackCalibrated) {
       blackCalibrated = true;
-      fprintf(fp_, "黒の輝度を測定中...\n");
+      fprintf(context.fp, "黒の輝度を測定中...\n");
     }
 
     // 左ボタンが押下されることで発火する
     if (blackCalibrated) {
-      BlackBrightness = colorSensor_.getReflection();
-      hubDisplay_.showNumber(BlackBrightness);
+      context.BlackBrightness = context.colorSensor.getReflection();
+      context.hubDisplay.showNumber(context.BlackBrightness);
     }
 
     // 右ボタン押下待ち(測定終了待ち)
-    if (hubButton_.isRightPressed() && blackCalibrated) {
-      fprintf(fp_, "黒の輝度測定が終了しました。\n");
-      fprintf(fp_, "黒の輝度: %d\n", BlackBrightness);
+    if (context.hubButton.isRightPressed() && blackCalibrated) {
+      fprintf(context.fp, "黒の輝度測定が終了しました。\n");
+      fprintf(context.fp, "黒の輝度: %d\n", context.BlackBrightness);
       break;
     }
 
@@ -61,42 +78,52 @@ void Orchestrator::prepare() {
   }
 
   // 白ラインの輝度測定
-  hubDisplay_.showChar('W');
-  fprintf(fp_, "白ラインの上にセンサを配置してください。\n");
-  fprintf(fp_, "左ボタンで白の輝度を測定します(右ボタンで白輝度を確定します)。\n");
+  context.hubDisplay.showChar('W');
+  fprintf(context.fp, "白ラインの上にセンサを配置してください。\n");
+  fprintf(context.fp, "左ボタンで白の輝度を測定します(右ボタンで白輝度を確定します)。\n");
 
   // 測定ループ
   while (1) {
     // 左ボタン押下待ち(測定開始待ち)
-    if (hubButton_.isLeftPressed() && !whiteCalibrated) {
+    if (context.hubButton.isLeftPressed() && !whiteCalibrated) {
       whiteCalibrated = true;
-      fprintf(fp_, "白の輝度を測定中...\n");
+      fprintf(context.fp, "白の輝度を測定中...\n");
     }
 
     // 左ボタンが押下されることで発火する
     if (whiteCalibrated) {
-      WhiteBrightness = colorSensor_.getReflection();
-      hubDisplay_.showNumber(WhiteBrightness);
+      context.WhiteBrightness = context.colorSensor.getReflection();
+      context.hubDisplay.showNumber(context.WhiteBrightness);
     }
 
     // 右ボタン押下待ち(測定終了待ち)
-    if (hubButton_.isRightPressed() && whiteCalibrated) {
-      fprintf(fp_, "白の輝度測定が終了しました。\n");
-      fprintf(fp_, "白の輝度: %d\n", WhiteBrightness);
+    if (context.hubButton.isRightPressed() && whiteCalibrated) {
+      fprintf(context.fp, "白の輝度測定が終了しました。\n");
+      fprintf(context.fp, "白の輝度: %d\n", context.WhiteBrightness);
       break;
     }
 
     dly_tsk(10);
   }
 
-  targetBrightness = (BlackBrightness + WhiteBrightness) / 2;
-  fprintf(fp_, "輝度のキャリブレーションが完了しました。\n");
-  fprintf(fp_, "目標輝度: %d\n", targetBrightness);
-  hubDisplay_.scrollText("ME", 100); // Mesuring End
+  context.calcThreshold(context.BlackBrightness, context.WhiteBrightness);
+  fprintf(context.fp, "輝度のキャリブレーションが完了しました。\n");
+  fprintf(context.fp, "目標輝度: %d\n", context.targetBrightness);
+  context.hubDisplay.scrollText("ME", 100); // Mesuring End
+
+  // シナリオの組み立て
+  scenarioRunner_.addScene(std::make_unique<SampleScene>());
+  scenarioRunner_.start(context);
+
+  fprintf(context.fp, "シナリオの準備が完了しました。\n");
 }
 
-void Orchestrator::run() { }
+void Orchestrator::update(RobotContext& context) {
+  scenarioRunner_.tick(context);
+}
 
-bool Orchestrator::isFinished() {  }
+bool Orchestrator::isFinished() {
+  return scenarioRunner_.finished();
+}
 
 } // namespace kait

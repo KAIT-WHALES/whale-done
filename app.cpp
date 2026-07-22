@@ -1,11 +1,15 @@
 #include "app.h"
 #include "Orchestrator.hpp"
+#include "Context.hpp"
 
 #include "kernel_cfg.h"
 #include <libcpp/spike/ForceSensor.h>
+using namespace kait;
 
-kait::Orchestrator orchestrator;
-bool isInitial = true;
+Orchestrator orchestrator;
+
+// センサインスタンスや競技情報を保持する構造体
+RobotContext* g_context = nullptr;
 
 void main_task(intptr_t unused) {
   (void)unused;
@@ -13,8 +17,22 @@ void main_task(intptr_t unused) {
   // スターター
   spikeapi::ForceSensor forceSensor(EPort::PORT_D);
 
+  // デバイスのインスタンスを作成してRobotContextに入れる。
+  ColorSensor colorSensor;
+  GyroSensor gyroSensor;
+  MotorController motor;
+  Display hubDisplay;
+  Button hubButton;
+  UltrasonicSensor ultrasonicSensor;
+  Clock clock;
+
+  // 静的に確保することで main_task が終了した後も、コンテキストを保持できるようにする。
+  static RobotContext context = { colorSensor, gyroSensor, motor, hubDisplay, hubButton, ultrasonicSensor, clock };
+  // ポインタなので、contextのアドレスを渡してあげる(直接インスタンスは渡せない。)
+  g_context = &context;
+
   // 輝度やコース選択などのキャリブレーション
-  orchestrator.prepare();
+  orchestrator.prepare(*g_context);
 
   // フォースセンサーが押されるまで待機
   while (!forceSensor.isPressed(0.5f)) {
@@ -36,7 +54,7 @@ void solution_task(intptr_t unused) {
     ext_tsk();
   }
 
-  orchestrator.run();
+  orchestrator.update(*g_context);
 
   ext_tsk();
 }
