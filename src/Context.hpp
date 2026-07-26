@@ -21,6 +21,7 @@ struct RobotContext {
   UltrasonicSensor& ultrasonicSensor;
   Clock& clock;
   FILE* fp;
+  double deltaSec {0.008};
 
   // キャリブレーションで得られたパラメタ
   // 輝度値
