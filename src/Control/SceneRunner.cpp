@@ -1,91 +1,93 @@
-#include "scenario/PhaseRunner.hpp"
-#include "Context.hpp"
+#include "SceneRunner.hpp"
+#include "../Context.hpp"
 
 namespace kait {
 
-void PhaseRunner::addPhase(std::unique_ptr<IPhase> phase) {
-    phases_.push_back(std::move(phase));
+void SceneRunner::addScene(std::unique_ptr<IScene> scene) {
+    scenes_.push_back(std::move(scene));
 }
 
-void PhaseRunner::start(RobotContext& ctx) {
-    currentIndex_ = phases_.empty() ? -1 : 0;
+void SceneRunner::start(RobotContext& ctx) {
+    currentIndex_ = scenes_.empty() ? -1 : 0;
     entered_ = false;
     if (currentIndex_ >= 0) {
-        ctx.activePhase = "Phase[0]";
+        ctx.activeScene = "Scene[0]";
     } else {
-        ctx.activePhase.clear();
+        ctx.activeScene.clear();
     }
 }
 
-void PhaseRunner::tick(RobotContext& ctx) {
-    if (currentIndex_ < 0 || currentIndex_ >= static_cast<int>(phases_.size())) {
+void SceneRunner::tick(RobotContext& ctx) {
+    if (currentIndex_ < 0 || currentIndex_ >= static_cast<int>(scenes_.size())) {
         return;
     }
 
-    auto& phase = phases_[currentIndex_];
+    auto& scene = scenes_[currentIndex_];
 
     if (!entered_) {
-        phase->onEnter(ctx);
+        scene->onEnter(ctx);
         entered_ = true;
     }
 
-    const auto status = phase->tick(ctx);
-    if (status == PhaseStatus::Running) {
+    const auto status = scene->tick(ctx);
+    if (status == SceneStatus::Running) {
         return;
     }
 
-    phase->onExit(ctx);
+    scene->onExit(ctx);
 
-    if (status == PhaseStatus::Failed) {
-        // フェーズが失敗した場合は全体を終了状態にする
-        currentIndex_ = static_cast<int>(phases_.size());
-        entered_ = false;
+    if (status == SceneStatus::Failed) {
+        // シーンが失敗した場合は全体を終了状態にする
+        // currentIndex_ = static_cast<int>(scenes_.size());
+        // entered_ = false;
+        // 任意のシーンに戻る
         return;
     }
 
-    // PhaseStatus::Done → 次のフェーズへ
+    // SceneStatus::Done → 次のシーンへ
     ++currentIndex_;
     entered_ = false;
 
-    if (currentIndex_ >= 0 && currentIndex_ < static_cast<int>(phases_.size())) {
-        ctx.activePhase = "Phase[" + std::to_string(currentIndex_) + "]";
+    if (currentIndex_ >= 0 && currentIndex_ < static_cast<int>(scenes_.size())) {
+        ctx.activeScene = "Scene[" + std::to_string(currentIndex_) + "]";
     } else {
-        ctx.activePhase.clear();
+        ctx.activeScene.clear();
     }
 }
 
-bool PhaseRunner::finished() const {
-    return currentIndex_ >= static_cast<int>(phases_.size());
+bool SceneRunner::finished() const {
+    return currentIndex_ >= static_cast<int>(scenes_.size());
 }
 
-void PhaseRunner::jumpTo(int index) {
-    if (index < 0 || index >= static_cast<int>(phases_.size())) {
+// 相対的にインデックスを指定するようにしたい。
+void SceneRunner::jumpTo(int index) {
+    if (index < 0 || index >= static_cast<int>(scenes_.size())) {
         return;
     }
     currentIndex_ = index;
     entered_ = false;
 }
 
-void PhaseRunner::goBack() {
+void SceneRunner::goBack() {
     if (currentIndex_ > 0) {
         --currentIndex_;
         entered_ = false;
     }
 }
 
-int PhaseRunner::currentIndex() const {
+int SceneRunner::currentIndex() const {
     return currentIndex_;
 }
 
-void PhaseRunner::clear() {
-    phases_.clear();
+void SceneRunner::clear() {
+    scenes_.clear();
     currentIndex_ = -1;
     entered_ = false;
 }
 
-void PhaseRunner::reset(RobotContext& ctx) {
+void SceneRunner::reset(RobotContext& ctx) {
     clear();
-    ctx.activePhase.clear();
+    ctx.activeScene.clear();
 }
 
 }  // namespace kait

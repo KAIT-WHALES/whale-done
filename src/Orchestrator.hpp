@@ -12,7 +12,7 @@
 #include <serial/newlib.h>
 #include <syssvc/serial.h>
 
-#include "scenario/ScenarioRunner.hpp"
+#include "Control/ScenarioRunner.hpp"
 
 namespace kait {
 

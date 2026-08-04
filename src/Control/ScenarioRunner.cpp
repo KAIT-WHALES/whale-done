@@ -1,46 +1,48 @@
-#include "scenario/ScenarioRunner.hpp"
-#include "Context.hpp"
+#include "ScenarioRunner.hpp"
+#include "../Context.hpp"
 
 namespace kait {
 
 ScenarioRunner::ScenarioRunner(const ScenarioRunnerPolicy& policy)
     : policy_(policy) {}
 
-void ScenarioRunner::addScene(std::unique_ptr<IScene> scene) {
-    scenes_.push_back(std::move(scene));
+void ScenarioRunner::addScenario(std::unique_ptr<IScenario> scenario) {
+    scenarios_.push_back(std::move(scenario));
 }
 
 void ScenarioRunner::start(RobotContext& ctx) {
-    currentIndex_ = scenes_.empty() ? -1 : 0;
+    currentIndex_ = scenarios_.empty() ? -1 : 0;
     entered_ = false;
     if (currentIndex_ >= 0) {
-        ctx.activeScene = "Scene[0]";
+        ctx.activeScenario = "Scenario[0]";
     } else {
-        ctx.activeScene.clear();
+        ctx.activeScenario.clear();
     }
 }
 
 void ScenarioRunner::tick(RobotContext& ctx) {
-    if (currentIndex_ < 0 || currentIndex_ >= static_cast<int>(scenes_.size())) {
+    if (currentIndex_ < 0 || currentIndex_ >= static_cast<int>(scenarios_.size())) {
         return;
     }
 
-    auto& scene = scenes_[currentIndex_];
+    auto& scenario = scenarios_[currentIndex_];
 
     if (!entered_) {
-        scene->onEnter(ctx);
+        scenario->onEnter(ctx);
         entered_ = true;
     }
 
-    const auto status = scene->tick(ctx);
-    if (status == SceneStatus::Running) {
+    const auto status = scenario->tick(ctx);
+    if (status == ScenarioStatus::Running) {
         return;
     }
 
-    scene->onExit(ctx);
+    scenario->onExit(ctx);
 
     if (!shouldAdvance(status)) {
-        currentIndex_ = static_cast<int>(scenes_.size());
+        // 遷移条件を満たさない場合はシナリオを中断する。
+        // 現状だとこのまま走行を終了する。
+        currentIndex_ = static_cast<int>(scenarios_.size());
         entered_ = false;
         return;
     }
@@ -48,40 +50,40 @@ void ScenarioRunner::tick(RobotContext& ctx) {
     ++currentIndex_;
     entered_ = false;
 
-    if (currentIndex_ >= 0 && currentIndex_ < static_cast<int>(scenes_.size())) {
-        ctx.activeScene = "Scene[" + std::to_string(currentIndex_) + "]";
+    if (currentIndex_ >= 0 && currentIndex_ < static_cast<int>(scenarios_.size())) {
+        ctx.activeScenario = "Scenario[" + std::to_string(currentIndex_) + "]";
     } else {
-        ctx.activeScene.clear();
+        ctx.activeScenario.clear();
     }
 }
 
-bool ScenarioRunner::shouldAdvance(SceneStatus status) const {
-    if (status == SceneStatus::Success) {
+bool ScenarioRunner::shouldAdvance(ScenarioStatus status) const {
+    if (status == ScenarioStatus::Success) {
         return true;
     }
-    if (status == SceneStatus::Skipped) {
+    if (status == ScenarioStatus::Skipped) {
         return policy_.continueOnSkipped;
     }
-    if (status == SceneStatus::Failed) {
+    if (status == ScenarioStatus::Failed) {
         return policy_.continueOnFailed;
     }
     return false;
 }
 
 bool ScenarioRunner::finished() const {
-    return currentIndex_ >= static_cast<int>(scenes_.size());
+    return currentIndex_ >= static_cast<int>(scenarios_.size());
 }
 
 void ScenarioRunner::clear() {
-    scenes_.clear();
+    scenarios_.clear();
     currentIndex_ = -1;
     entered_ = false;
 }
 
 void ScenarioRunner::reset(RobotContext& ctx) {
     clear();
+    ctx.activeScenario.clear();
     ctx.activeScene.clear();
-    ctx.activePhase.clear();
 }
 
 }  // namespace kait

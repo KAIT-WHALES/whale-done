@@ -2,37 +2,36 @@
 
 #include <memory>
 #include <vector>
-#include "scenario/IPhase.hpp"
-
-struct RobotContext;
+#include "IScene.hpp"
+#include "../Context.hpp"
 
 namespace kait {
 
-class PhaseRunner {
+class SceneRunner {
 public:
-    PhaseRunner() = default;
+    SceneRunner() = default;
 
-    void addPhase(std::unique_ptr<IPhase> phase);
+    void addScene(std::unique_ptr<IScene> scene);
     void start(RobotContext& ctx);
     void tick(RobotContext& ctx);
     bool finished() const;
 
-    /// 指定インデックスのフェーズへジャンプ（非線形遷移）。
-    /// 現在のフェーズの onExit は呼ばれない（呼び出し側で制御する想定）。
-    /// ジャンプ先のフェーズの onEnter は次の tick で自動的に呼ばれる。
+    /// 指定インデックスのシーンへジャンプ（非線形遷移）。
+    /// 現在のシーンの onExit は呼ばれない（呼び出し側で制御する想定）。
+    /// ジャンプ先のシーンの onEnter は次の tick で自動的に呼ばれる。
     void jumpTo(int index);
 
-    /// 1つ前のフェーズに戻る。先頭の場合は何もしない。
+    /// 1つ前のシーンに戻る。先頭の場合は何もしない。
     void goBack();
 
-    /// 現在のフェーズインデックスを返す。
+    /// 現在のシーンインデックスを返す。
     int currentIndex() const;
 
     void clear();
     void reset(RobotContext& ctx);
 
 private:
-    std::vector<std::unique_ptr<IPhase>> phases_;
+    std::vector<std::unique_ptr<IScene>> scenes_;
     int currentIndex_ {-1};
     bool entered_ {false};
 };

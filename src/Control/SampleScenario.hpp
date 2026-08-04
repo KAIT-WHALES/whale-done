@@ -1,24 +1,25 @@
 #pragma once
 
-#include "scenario/IScene.hpp"
-#include "scenario/PhaseRunner.hpp"
+#include "IScenario.hpp"
+#include "SceneRunner.hpp"
+#include "../Context.hpp"
 
 namespace kait {
 
-/// フレームワークの使い方を示すサンプルシーン。
-/// PhaseRunner を使って2つのスタブフェーズ（PhaseA → PhaseB）を順番に実行する。
+/// フレームワークの使い方を示すサンプルシナリオ。
+/// SceneRunner を使って2つのスタブシーン（SceneA → SceneB）を順番に実行する。
 /// 実際のモーター制御等は行わず、一定tick経過で Done を返すだけ。
-class SampleScene : public IScene {
+class SampleScenario : public IScenario {
 public:
-    SampleScene() = default;
+    SampleScenario() = default;
 
     void onEnter(RobotContext& ctx) override;
-    SceneStatus tick(RobotContext& ctx) override;
+    ScenarioStatus tick(RobotContext& ctx) override;
     void onExit(RobotContext& ctx) override;
     void reset() override;
 
 private:
-    PhaseRunner phaseRunner_;
+    SceneRunner sceneRunner_;
 };
 
 }  // namespace kait

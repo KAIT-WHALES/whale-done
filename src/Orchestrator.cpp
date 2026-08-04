@@ -1,6 +1,6 @@
 #include "Orchestrator.hpp"
 #include "RobotContext.hpp"
-#include "scenario/SampleScene.hpp"
+#include "Control/SampleScenario.hpp"
 
 #include <memory>
 
@@ -112,7 +112,7 @@ void Orchestrator::prepare(RobotContext& context) {
   context.hubDisplay.scrollText("ME", 100); // Mesuring End
 
   // シナリオの組み立て
-  scenarioRunner_.addScene(std::make_unique<SampleScene>());
+  scenarioRunner_.addScenario(std::make_unique<SampleScenario>());
   scenarioRunner_.start(context);
 
   fprintf(context.fp, "シナリオの準備が完了しました。\n");

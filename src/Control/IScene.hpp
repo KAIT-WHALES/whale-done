@@ -1,16 +1,15 @@
 #pragma once
 
-#include "scenario/PhaseStatus.hpp"
-
-struct RobotContext;
+#include "SceneStatus.hpp"
+#include "../Context.hpp"
 
 namespace kait {
 
-class IPhase {
+class IScene {
 public:
-    virtual ~IPhase() = default;
+    virtual ~IScene() = default;
     virtual void onEnter(RobotContext& ctx) = 0;
-    virtual PhaseStatus tick(RobotContext& ctx) = 0;
+    virtual SceneStatus tick(RobotContext& ctx) = 0;
     virtual void onExit(RobotContext& ctx) = 0;
     virtual void reset() = 0;
 };

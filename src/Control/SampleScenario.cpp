@@ -1,78 +1,73 @@
-#include "scenario/SampleScene.hpp"
-#include "scenario/IPhase.hpp"
-#include "Context.hpp"
-
 #include <memory>
 #include <cstdio>
+
+#include "SampleScenario.hpp"
+#include "IScene.hpp"
+#include "../Context.hpp"
 
 namespace kait {
 
 namespace {
 
-/// 一定tick数が経過したら Done を返すスタブフェーズ
-class StubPhase : public IPhase {
+/// 一定tick数が経過したら Done を返すスタブシーン
+class StubScene : public IScene {
 public:
-    explicit StubPhase(const char* label, int durationTicks)
+    explicit StubScene(const char* label, int durationTicks)
         : label_(label), durationTicks_(durationTicks) {}
 
     void onEnter(RobotContext& ctx) override {
-        tickCount_ = 0;
-        ctx.activePhase = label_;
-        fprintf(ctx.fp, "[SampleScene] %s: onEnter\n", label_);
+        ctx.activeScene = label_;
+        fprintf(ctx.fp, "[SampleScenario] %s: onEnter\n", label_);
     }
 
-    PhaseStatus tick(RobotContext&) override {
-        ++tickCount_;
-        if (tickCount_ >= durationTicks_) {
-            return PhaseStatus::Done;
+    SceneStatus tick(RobotContext& ctx) override {
+        if (ctx.elapsedSec >= durationTicks_) {
+            return SceneStatus::Done;
         }
-        return PhaseStatus::Running;
+        return SceneStatus::Running;
     }
 
     void onExit(RobotContext& ctx) override {
-        fprintf(ctx.fp, "[SampleScene] %s: onExit (ticks=%d)\n", label_, tickCount_);
+        fprintf(ctx.fp, "[SampleScenario] %s: onExit (elapsed=%.2f)\n", label_, ctx.elapsedSec);
     }
 
-    void reset() override {
-        tickCount_ = 0;
-    }
+    void reset() override { }
 
 private:
     const char* label_;
     int durationTicks_;
-    int tickCount_ {0};
 };
 
 }  // namespace
 
-void SampleScene::onEnter(RobotContext& ctx) {
-    // PhaseA(50tick) → PhaseB(30tick) を順に実行
-    phaseRunner_.clear();
-    phaseRunner_.addPhase(std::make_unique<StubPhase>("PhaseA", 50));
-    phaseRunner_.addPhase(std::make_unique<StubPhase>("PhaseB", 30));
-    phaseRunner_.start(ctx);
+void SampleScenario::onEnter(RobotContext& ctx) {
+    // SceneA(50tick) → SceneB(30tick) を順に実行
+    sceneRunner_.clear();
+    sceneRunner_.addScene(std::make_unique<StubScene>("SceneA", 50));
+    sceneRunner_.addScene(std::make_unique<StubScene>("SceneB", 30));
+    sceneRunner_.start(ctx);
 
-    ctx.activeScene = "SampleScene";
-    fprintf(ctx.fp, "[SampleScene] onEnter\n");
+    ctx.activeScenario = "SampleScenario";
+    fprintf(ctx.fp, "[SampleScenario] onEnter\n");
 }
 
-SceneStatus SampleScene::tick(RobotContext& ctx) {
-    phaseRunner_.tick(ctx);
+ScenarioStatus SampleScenario::tick(RobotContext& ctx) {
+    sceneRunner_.tick(ctx);
 
-    if (phaseRunner_.finished()) {
-        return SceneStatus::Success;
+    if (sceneRunner_.finished()) {
+        return ScenarioStatus::Success;
     }
-    return SceneStatus::Running;
+    return ScenarioStatus::Running;
 }
 
-void SampleScene::onExit(RobotContext& ctx) {
-    fprintf(ctx.fp, "[SampleScene] onExit\n");
+void SampleScenario::onExit(RobotContext& ctx) {
+    fprintf(ctx.fp, "[SampleScenario] onExit\n");
+    ctx.activeScenario.clear();
     ctx.activeScene.clear();
-    ctx.activePhase.clear();
 }
 
-void SampleScene::reset() {
-    phaseRunner_.clear();
+void SampleScenario::reset() {
+    sceneRunner_.clear();
 }
 
 }  // namespace kait

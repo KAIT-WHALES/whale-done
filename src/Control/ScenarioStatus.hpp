@@ -2,7 +2,7 @@
 
 namespace kait {
 
-enum class SceneStatus {
+enum class ScenarioStatus {
     Running,
     Success,
     Failed,

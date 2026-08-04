@@ -34,8 +34,8 @@ struct RobotContext {
 
   // シナリオ実行時の共有状態
   double elapsedSec {0.0};          // 競技開始からの経過時間（秒）
+  std::string activeScenario;       // 現在実行中のシナリオ名（デバッグ・ログ用）
   std::string activeScene;          // 現在実行中のシーン名（デバッグ・ログ用）
-  std::string activePhase;          // 現在実行中のフェーズ名（デバッグ・ログ用）
 
   void calcThreshold(int blackBrightness, int whiteBrightness) {
     targetBrightness = (blackBrightness + whiteBrightness) / 2;

@@ -2,7 +2,7 @@
 
 namespace kait {
 
-enum class PhaseStatus {
+enum class SceneStatus {
     Running,
     Done,
     Failed
