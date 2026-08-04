@@ -2,15 +2,15 @@
 
 #include <string>
 
-#include "ColorSensor.hpp"
-#include "GyroSensor.hpp"
-#include "MotorController.hpp"
-#include "Display.hpp"
-#include "UltrasonicSensor.hpp"
-#include "Clock.hpp"
-#include "Button.hpp" // キャリブレーションでのみ使用するため、いるかどうか検討。
+#include "Device/ColorSensor.hpp"
+#include "Device/GyroSensor.hpp"
+#include "Device/MotorController.hpp"
+#include "Device/Display.hpp"
+#include "Device/UltrasonicSensor.hpp"
+#include "Device/Clock.hpp"
+#include "Device/Button.hpp" // キャリブレーションでのみ使用するため、いるかどうか検討。
 
-using namespace kait;
+namespace kait {
 
 struct RobotContext {
   ColorSensor& colorSensor;
@@ -41,3 +41,6 @@ struct RobotContext {
     targetBrightness = (blackBrightness + whiteBrightness) / 2;
   }
 };
+
+}
+

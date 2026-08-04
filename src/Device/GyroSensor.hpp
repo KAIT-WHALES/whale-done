@@ -1,3 +1,4 @@
+#pragma once
 #include <libcpp/spike/IMU.h>
 #include <cstdint>
 

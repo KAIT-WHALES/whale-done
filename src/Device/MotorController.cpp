@@ -6,7 +6,7 @@ namespace kait {
 
 MotorController::MotorController() 
     : rightMotor(EPort::PORT_A),
-      leftMotor(EPort::PORT_B, EDirection::COUNTERCLOCKWISE)
+    leftMotor(EPort::PORT_B, spikeapi::Motor::EDirection::COUNTERCLOCKWISE)
 { }
 
 void MotorController::setPower(int rightPower, int leftPower) {
