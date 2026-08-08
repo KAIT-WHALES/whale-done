@@ -1,8 +1,11 @@
 #include "Orchestrator.hpp"
-#include "RobotContext.hpp"
-#include "scenario/SampleScene.hpp"
+#include "Context.hpp"
+#include "Control/SampleScenario.hpp"
 
-#include <memory>
+#include <cstdio>
+#include <serial/serial.h>
+#include <serial/newlib.h>
+#include <syssvc/serial.h>
 
 namespace kait {
 
@@ -24,17 +27,26 @@ void Orchestrator::prepare(RobotContext& context) {
     // コース選択
   fprintf(context.fp, "コースを選択してください。\n");
   while (1) {
-    if (context.hubButton.isLeftPressed()) {
+    if (context.hubButton.isLeftPressed() && !context.isLeftCourse) {
+      while (context.hubButton.isLeftPressed()) {
+        dly_tsk(10);
+      }
       context.isLeftCourse = true;
       fprintf(context.fp, "左コースを選択しました。\n");
       context.hubDisplay.showChar('L'); // Left
     }
-    if (context.hubButton.isRightPressed()) {
+    if (context.hubButton.isRightPressed() && context.isLeftCourse) {
+      while (context.hubButton.isRightPressed()) {
+        dly_tsk(10);
+      }
       context.isLeftCourse = false;
       fprintf(context.fp, "右コースを選択しました。\n");
       context.hubDisplay.showChar('R'); // Right
     }
     if (context.hubButton.isCenterPressed()) {
+      while (context.hubButton.isCenterPressed()) {
+        dly_tsk(10);
+      }
       fprintf(context.fp, "コース選択を確定しました。\n");
       context.hubDisplay.showChar(context.isLeftCourse ? 'L' : 'R'); // 確定したコースを表示
       break;
@@ -112,14 +124,18 @@ void Orchestrator::prepare(RobotContext& context) {
   context.hubDisplay.scrollText("ME", 100); // Mesuring End
 
   // シナリオの組み立て
-  scenarioRunner_.addScene(std::make_unique<SampleScene>());
+  scenarioRunner_.addScenario(std::make_unique<SampleScenario>());
   scenarioRunner_.start(context);
 
   fprintf(context.fp, "シナリオの準備が完了しました。\n");
 }
 
-void Orchestrator::update(RobotContext& context) {
-  scenarioRunner_.tick(context);
+void Orchestrator::update(RobotContext& ctx) {
+  ctx.elapsedSec += ctx.deltaSec;
+  fprintf(ctx.fp, "system clock: %llu, elapsedSec: %.3f\n", ctx.clock.now(), ctx.elapsedSec);
+  // fprintf(ctx.fp, "Orchestrator::update() called. elapsedSec=%.3f, activeScenario=%s, activeScene=%s\n",
+  //         ctx.elapsedSec, ctx.activeScenario.c_str(), ctx.activeScene.c_str());
+  scenarioRunner_.tick(ctx);
 }
 
 bool Orchestrator::isFinished() {

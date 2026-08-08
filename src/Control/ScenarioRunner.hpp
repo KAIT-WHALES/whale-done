@@ -2,9 +2,8 @@
 
 #include <memory>
 #include <vector>
-#include "scenario/IScene.hpp"
-
-struct RobotContext;
+#include "IScenario.hpp"
+#include "../Context.hpp"
 
 namespace kait {
 
@@ -17,7 +16,7 @@ class ScenarioRunner {
 public:
     explicit ScenarioRunner(const ScenarioRunnerPolicy& policy = ScenarioRunnerPolicy{});
 
-    void addScene(std::unique_ptr<IScene> scene);
+    void addScenario(std::unique_ptr<IScenario> scenario);
     void start(RobotContext& ctx);
     void tick(RobotContext& ctx);
     bool finished() const;
@@ -25,9 +24,9 @@ public:
     void reset(RobotContext& ctx);
 
 private:
-    bool shouldAdvance(SceneStatus status) const;
+    bool shouldAdvance(ScenarioStatus status) const;
 
-    std::vector<std::unique_ptr<IScene>> scenes_;
+    std::vector<std::unique_ptr<IScenario>> scenarios_;
     ScenarioRunnerPolicy policy_;
     int currentIndex_ {-1};
     bool entered_ {false};

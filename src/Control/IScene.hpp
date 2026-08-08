@@ -1,8 +1,7 @@
 #pragma once
 
-#include "scenario/SceneStatus.hpp"
-
-struct RobotContext;
+#include "SceneStatus.hpp"
+#include "../Context.hpp"
 
 namespace kait {
 
