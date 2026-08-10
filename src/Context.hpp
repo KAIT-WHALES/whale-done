@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "Calculation/Odometry.hpp"
+
 #include "Device/ColorSensor.hpp"
 #include "Device/GyroSensor.hpp"
 #include "Device/MotorController.hpp"
@@ -10,9 +12,14 @@
 #include "Device/Clock.hpp"
 #include "Device/Button.hpp" // キャリブレーションでのみ使用するため、いるかどうか検討。
 
+// SPIKE-RT (TOPPERS/ASP3) のヘッダで alignof マクロが定義されると
+// C++標準ライブラリのテンプレートインスタンス化時にエラーになるため解除する
+#ifdef alignof
+#undef alignof
+#endif
 namespace kait {
 
-struct RobotContext {
+struct Device {
   ColorSensor& colorSensor;
   GyroSensor& gyroSensor;
   MotorController& motor;
@@ -21,26 +28,28 @@ struct RobotContext {
   UltrasonicSensor& ultrasonicSensor;
   Clock& clock;
   FILE* fp;
-  double deltaSec {0.008};
+};
 
-  // キャリブレーションで得られたパラメタ
-  // 輝度値
-  int BlackBrightness {0};
-  int WhiteBrightness {60};
+struct Calibration {
+  int blackBrightness {0};
+  int whiteBrightness {60};
   int targetBrightness {30};
-  
-  // コース情報
   bool isLeftCourse {true};
+};
 
-  // シナリオ実行時の共有状態
-  double elapsedSec {0.0};          // 競技開始からの経過時間（秒）
-  std::string activeScenario;       // 現在実行中のシナリオ名（デバッグ・ログ用）
-  std::string activeScene;          // 現在実行中のシーン名（デバッグ・ログ用）
+struct Debug {
+  std::string activeScenario;
+  std::string activeScene;
+  std::string activePhase;
+};
 
-  void calcThreshold(int blackBrightness, int whiteBrightness) {
-    targetBrightness = (blackBrightness + whiteBrightness) / 2;
-  }
+struct RobotContext {
+  double deltaSec {0.008};       // 周期タスクの実行間隔（秒）
+  double elapsedSec {0.0};       // 競技開始からの経過時間（秒）
+  Device device;
+  Calibration calibration;
+  Debug debug;
+  Odometry odometry;             // 自己位置推定
 };
 
 }
-
