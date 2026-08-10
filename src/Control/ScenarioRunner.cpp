@@ -7,38 +7,44 @@ ScenarioRunner::ScenarioRunner(const ScenarioRunnerPolicy& policy)
     : policy_(policy) {}
 
 void ScenarioRunner::addScenario(std::unique_ptr<IScenario> scenario) {
+    // 配列にシナリオを追加
     scenarios_.push_back(std::move(scenario));
 }
 
 void ScenarioRunner::start(RobotContext& ctx) {
+    // 何も入っていない場合は異常なので-1を入れてバリデートで弾くようにする
+    // 入っている場合は、一番最初のシナリオから始める(0-index)
     currentIndex_ = scenarios_.empty() ? -1 : 0;
     entered_ = false;
-    if (currentIndex_ >= 0) {
-        ctx.activeScenario = "Scenario[0]";
-    } else {
-        ctx.activeScenario.clear();
-    }
 }
 
 void ScenarioRunner::tick(RobotContext& ctx) {
+    // シナリオが異常、または全て終わっている場合はreturn
     if (currentIndex_ < 0 || currentIndex_ >= static_cast<int>(scenarios_.size())) {
         return;
     }
 
+    // 現在のシナリオを取得
     auto& scenario = scenarios_[currentIndex_];
 
+    // シナリオが開始されていない場合、onEnterを呼び出す
     if (!entered_) {
         scenario->onEnter(ctx);
         entered_ = true;
     }
 
+    // シナリオを実行し、実行状態を取得する(scenario->tickの戻り値はScenarioStatusのいずれか)
     const auto status = scenario->tick(ctx);
+    // 走行中ならばそのままreturn
     if (status == ScenarioStatus::Running) {
         return;
     }
 
+    // 走行中でないなら、Success/Failed/Skippedのいずれかなので終了処理のonExit()を呼ぶ
     scenario->onExit(ctx);
 
+    // シナリオの終了状態に応じて、次のシナリオに進むか判定する。
+    // Successの場合は常にtrue、Failed/Skippedの場合はScenarioRunnerPolicyに従う
     if (!shouldAdvance(status)) {
         // 遷移条件を満たさない場合はシナリオを中断する。
         // 現状だとこのまま走行を終了する。
@@ -47,14 +53,10 @@ void ScenarioRunner::tick(RobotContext& ctx) {
         return;
     }
 
+    // shouldAdvanceで遷移が許可されたら、次のシナリオに進むためにインクリ
     ++currentIndex_;
+    // シナリオごとにかならずonEnter()を呼ぶのでフラグリセット
     entered_ = false;
-
-    if (currentIndex_ >= 0 && currentIndex_ < static_cast<int>(scenarios_.size())) {
-        ctx.activeScenario = "Scenario[" + std::to_string(currentIndex_) + "]";
-    } else {
-        ctx.activeScenario.clear();
-    }
 }
 
 bool ScenarioRunner::shouldAdvance(ScenarioStatus status) const {
@@ -80,10 +82,11 @@ void ScenarioRunner::clear() {
     entered_ = false;
 }
 
+// デバッグ用
 void ScenarioRunner::reset(RobotContext& ctx) {
     clear();
-    ctx.activeScenario.clear();
-    ctx.activeScene.clear();
+    ctx.debug.activeScenario.clear();
+    ctx.debug.activeScene.clear();
 }
 
 }  // namespace kait

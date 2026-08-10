@@ -13,11 +13,16 @@ public:
   Orchestrator();
 
   void prepare(RobotContext& context);
+  void setUpScenario(RobotContext& context);
   void update(RobotContext& context);
   bool isFinished();
 
 private:
   ScenarioRunner scenarioRunner_;
+  void calibrateBluetooth(RobotContext& context);
+  void calibrateCourse(RobotContext& context);
+  void calibrateBlackBrightness(RobotContext& context);
+  void calibrateWhiteBrightness(RobotContext& context);
 };
 
 }

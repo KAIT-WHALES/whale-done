@@ -10,11 +10,6 @@ void SceneRunner::addScene(std::unique_ptr<IScene> scene) {
 void SceneRunner::start(RobotContext& ctx) {
     currentIndex_ = scenes_.empty() ? -1 : 0;
     entered_ = false;
-    if (currentIndex_ >= 0) {
-        ctx.activeScene = "Scene[0]";
-    } else {
-        ctx.activeScene.clear();
-    }
 }
 
 void SceneRunner::tick(RobotContext& ctx) {
@@ -39,7 +34,7 @@ void SceneRunner::tick(RobotContext& ctx) {
     if (status == SceneStatus::Failed) {
         // シーンが失敗した場合は全体を終了状態にする
         // currentIndex_ = static_cast<int>(scenes_.size());
-        // entered_ = false;
+        entered_ = false;
         // 任意のシーンに戻る
         return;
     }
@@ -47,12 +42,6 @@ void SceneRunner::tick(RobotContext& ctx) {
     // SceneStatus::Done → 次のシーンへ
     ++currentIndex_;
     entered_ = false;
-
-    if (currentIndex_ >= 0 && currentIndex_ < static_cast<int>(scenes_.size())) {
-        ctx.activeScene = "Scene[" + std::to_string(currentIndex_) + "]";
-    } else {
-        ctx.activeScene.clear();
-    }
 }
 
 bool SceneRunner::finished() const {
@@ -85,9 +74,10 @@ void SceneRunner::clear() {
     entered_ = false;
 }
 
+// デバッグ用
 void SceneRunner::reset(RobotContext& ctx) {
     clear();
-    ctx.activeScene.clear();
+    ctx.debug.activeScene.clear();
 }
 
 }  // namespace kait
