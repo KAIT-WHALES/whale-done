@@ -7,11 +7,11 @@ class Button {
 public:
     Button() : button_() {}
 
-    bool isLeftPressed() { return button_.isLeftPressed(); }
+    bool isLeftPressed() const;
 
-    bool isRightPressed() { return button_.isRightPressed(); }
+    bool isRightPressed() const;
 
-    bool isCenterPressed() { return button_.isCenterPressed(); }
+    bool isCenterPressed() const;
 private:
     spikeapi::Button button_;
 };

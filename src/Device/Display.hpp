@@ -6,9 +6,9 @@ namespace kait {
 class Display {
 public:
     Display() : display_() {}
-    void showChar(char c) { display_.showChar(c); }
-    void showNumber(int num) { display_.showNumber(num); }
-    void scrollText(const char* text, int delayMs) { display_.scrollText(text, delayMs); }
+    void showChar(char c) const; 
+    void showNumber(int num) const;
+    void scrollText(const char* text, int delayMs) const;
 private:
     spikeapi::Display display_;
 };
