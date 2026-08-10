@@ -65,5 +65,4 @@ public:
    */       
   void resetHeading();
 };
-
-#endif // !SPIKE_CPP_API_GyroSensor_H_
+} //namespace spikeapi
