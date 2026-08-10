@@ -1,9 +1,5 @@
-#include <memory>
-#include <cstdio>
-
 #include "SampleScenario.hpp"
-#include "IScene.hpp"
-#include "../Context.hpp"
+#include "../Control/IScene.hpp"
 
 namespace kait {
 
@@ -16,8 +12,8 @@ public:
         : label_(label), durationTicks_(durationTicks) {}
 
     void onEnter(RobotContext& ctx) override {
-        ctx.activeScene = label_;
-        fprintf(ctx.fp, "[SampleScenario] %s: onEnter\n", label_);
+        ctx.debug.activeScene = label_;
+        fprintf(ctx.device.fp, "[SampleScenario] %s: onEnter\n", label_);
     }
 
     SceneStatus tick(RobotContext& ctx) override {
@@ -28,7 +24,7 @@ public:
     }
 
     void onExit(RobotContext& ctx) override {
-        fprintf(ctx.fp, "[SampleScenario] %s: onExit (elapsed=%.2f)\n", label_, ctx.elapsedSec);
+        fprintf(ctx.device.fp, "[SampleScenario] %s: onExit (elapsed=%.2f)\n", label_, ctx.elapsedSec);
     }
 
     void reset() override { }
@@ -41,14 +37,11 @@ private:
 }  // namespace
 
 void SampleScenario::onEnter(RobotContext& ctx) {
-    // SceneA(50tick) → SceneB(30tick) を順に実行
-    sceneRunner_.clear();
-    sceneRunner_.addScene(std::make_unique<StubScene>("SceneA", 50));
-    sceneRunner_.addScene(std::make_unique<StubScene>("SceneB", 30));
+    sceneRunner_.addScene(std::make_unique<BottleSearchScene>(300, 20.0, 30, 20));
     sceneRunner_.start(ctx);
 
-    ctx.activeScenario = "SampleScenario";
-    fprintf(ctx.fp, "[SampleScenario] onEnter\n");
+    ctx.debug.activeScenario = "SampleScenario";
+    fprintf(ctx.device.fp, "[SampleScenario] onEnter\n");
 }
 
 ScenarioStatus SampleScenario::tick(RobotContext& ctx) {
@@ -61,9 +54,10 @@ ScenarioStatus SampleScenario::tick(RobotContext& ctx) {
 }
 
 void SampleScenario::onExit(RobotContext& ctx) {
-    fprintf(ctx.fp, "[SampleScenario] onExit\n");
-    ctx.activeScenario.clear();
-    ctx.activeScene.clear();
+    fprintf(ctx.device.fp, "[SampleScenario] onExit\n");
+    sceneRunner_.reset(ctx);
+    ctx.debug.activeScenario.clear();
+    ctx.debug.activeScene.clear();
 }
 
 void SampleScenario::reset() {

@@ -1,8 +1,9 @@
 #pragma once
 
-#include "IScenario.hpp"
-#include "SceneRunner.hpp"
+#include "../Control/IScenario.hpp"
+#include "../Control/SceneRunner.hpp"
 #include "../Context.hpp"
+#include "../Scene/BottleSearchScene.hpp"
 
 namespace kait {
 
