@@ -1,13 +1,12 @@
-#ifndef SPIKE_CPP_API_IMU_H_
-#define SPIKE_CPP_API_IMU_H_
+#pragma once
 
 extern "C" {
-#include <spike/hub/imu.h>
+#include <libcpp/spike/IMU.h>
 }
 
-namespace spikeapi {
+namespace kait {
 
-class IMU
+class GyroSensor
 {
 public:
 
@@ -25,11 +24,10 @@ public:
     float z;
   };
     
-
   /**
    * コンストラクタ
    */
-  IMU(void);
+  GyroSensor(void);
      
   /**
    * 加速度を取得する
@@ -42,11 +40,6 @@ public:
    */
   void getAngularVelocity(AngularVelocity &ang);
   
-  /**
-   * 温度を取得する
-   * @return 温度
-   */
-  float getTemperature() const;
   /**
    * レディ状態を取得する
    * @return レディ状態
@@ -71,11 +64,6 @@ public:
    * 方位をリセットする
    */       
   void resetHeading();
-
-  bool hasError();
 };
 
-} //namespace spikeapi
-
-
-#endif // !SPIKE_CPP_API_IMU_H_
+#endif // !SPIKE_CPP_API_GyroSensor_H_
