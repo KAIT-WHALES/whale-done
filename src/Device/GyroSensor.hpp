@@ -8,6 +8,8 @@ namespace kait {
 
 class GyroSensor
 {
+private:
+  spikeapi::IMU gyrosensor_;
 public:
 
   /** 加速度 mm/s^2 */

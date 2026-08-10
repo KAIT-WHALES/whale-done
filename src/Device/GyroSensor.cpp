@@ -7,42 +7,32 @@ GyroSensor::GyroSensor(void) {
   hub_gyrosensor_init();
 }
 
-void GyroSensor::getAcceleration(Acceleration &accel);
-{
-  accel.x=hub_gyrosensor_get_acceleration_x();
-  accel.y=hub_gyrosensor_get_acceleration_y();
-  accel.z=hub_gyrosensor_get_acceleration_z();
+void GyroSensor::getAcceleration(spikeapi::IMU Acceleration& accel)const{
+  gyrosensor_.getAcceleration(accel);
 }
 
-void GyroSensor::getAngularVelocity(AngularVelocity &ang);
-{
-  ang.x=hub_gyrosensor_get_angularvelocity_x();
-  ang.y=hub_gyrosensor_get_angularvelocity_y();
-  ang.z=hub_gyrosensor_get_angularvelocity_z();
+void GyroSensor::getAngularVelocity(spikeapi::IMU AngularVelocity& ang)const{
+  gyrosensor_.getAngularVelocity(ang);
 }
 
 
 bool GyroSensor::isReady() const {
-  return hub_gyrosensor_is_ready();
+  return gyrosensor.isReady();
 }
 
 bool GyroSensor::isStationary()const{
-    return hub_gyrosensor_is_stationary();
+    return gyrosensor.isStationary();
 }
 
 void GyroSensor::setTilt(float angle){
-    hub_gyrosensor_set_tilt(angle);
+    return gyrosensor.setTilt(angle);
 }
 
-float GyroSensor::getHeading() const{
-    return hub_gyrosensor_get_heading();
+float GyroSensor::getHeading()const{
+    return gyrosensor.getHeading();
 }
 
 void GyroSensor::resetHeading(){
-    hub_gyrosensor_reset_heading();
+    return gyrosensor.resetHeading();
 }
-bool GyroSensor::hasError() {
-     return false; 
-}
-
 } //namespace spikeapi
