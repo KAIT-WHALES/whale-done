@@ -12,9 +12,11 @@ APPL_CXXFLAGS += -std=gnu++17 -O2
 
 # 自作ヘッダのパス
 INCLUDES += \
-    -I$(mkfile_path)include \
     -I$(mkfile_path)src \
-    -I$(mkfile_path)src/Control
-
-SPIKE_RT_DIR ?= /opt/spike-rt
-INCLUDES += -I$(SPIKE_RT_DIR)/drivers/include
+    -I$(mkfile_path)src/Calculation \
+    -I$(mkfile_path)src/Control \
+    -I$(mkfile_path)src/Device \
+    -I$(mkfile_path)src/Driving \
+    -I$(mkfile_path)src/Judgement \
+    -I$(mkfile_path)src/Scenario \
+    -I$(mkfile_path)src/Scene
