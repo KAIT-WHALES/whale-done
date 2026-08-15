@@ -11,6 +11,9 @@ public:
     bool judge(RobotContext& ctx) override;
     void reset() override;
 
+    // 目標距離を動的に変更する（実行時に算出した距離を使う場合など）
+    void setTargetDistance(double targetDistanceMm);
+
 private:
     double targetDistanceMm_;
     int32_t startLeftEncoder_;

@@ -4,12 +4,13 @@
 #include "../Control/SceneRunner.hpp"
 #include "../Context.hpp"
 #include "../Scene/BottleSearchScene.hpp"
+#include "../Scene/BottleDetection.hpp"
 
 namespace kait {
 
 /// フレームワークの使い方を示すサンプルシナリオ。
-/// SceneRunner を使って2つのスタブシーン（SceneA → SceneB）を順番に実行する。
-/// 実際のモーター制御等は行わず、一定tick経過で Done を返すだけ。
+/// SceneRunner を使って BottleSearchScene（判定パッケージ+走行パッケージを組み合わせた
+/// 具象シーンの一例）を実行する。
 class SampleScenario : public IScenario {
 public:
     SampleScenario() = default;
@@ -21,6 +22,7 @@ public:
 
 private:
     SceneRunner sceneRunner_;
+    BottleDetection sampleDetection_;
 };
 
 }  // namespace kait

@@ -34,4 +34,8 @@ void DistanceJudgement::reset() {
     startRightEncoder_ = 0;
 }
 
+void DistanceJudgement::setTargetDistance(double targetDistanceMm) {
+    targetDistanceMm_ = targetDistanceMm;
+}
+
 }  // namespace kait

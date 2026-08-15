@@ -1,4 +1,5 @@
 #include "DrivingScene.hpp"
+#include "DrivingStep.hpp"
 #include <cstdio>
 
 namespace kait {
@@ -20,12 +21,9 @@ void DrivingScene::onEnter(RobotContext& ctx) {
 }
 
 SceneStatus DrivingScene::tick(RobotContext& ctx) {
-    // 判定クラスで終了条件をチェックする
-    if (judgement_->judge(ctx)) {
+    if (driveUntil(*driving_, *judgement_, ctx)) {
         return SceneStatus::Done;
     }
-    // 終了条件を満たしていなければ走行を継続する
-    driving_->run(ctx);
     return SceneStatus::Running;
 }
 

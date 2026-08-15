@@ -1,36 +1,26 @@
-#include "IMU.hpp"
+#include "GyroSensor.hpp"
 
-namespace spikeapi {
+namespace kait {
 
-IMU::IMU(void) {
-  // このinitは2回目以降エラーとなるが、値を取る上では問題ないためそのままとする
-  hub_imu_init();
-}
-float IMU::getTemperature() const { 
-  return hub_imu_get_temperature(); 
-}
+  GyroSensor::GyroSensor() : imu_() {
+    setTilt(51.0f);
+  }
 
-bool IMU::isReady() const {
-  return hub_imu_is_ready();
-}
+  float GyroSensor::getHeading() const {
+    constexpr float kDegToRad = 3.14159265358979f / 180.0f;
+    return imu_.getHeading() * kDegToRad;
+  }
 
-bool IMU::isStationary()const{
-    return hub_imu_is_stationary();
-}
+  void GyroSensor::resetHeading() {
+    imu_.resetHeading();
+  }
 
-void IMU::setTilt(float angle){
-    hub_imu_set_tilt(angle);
-}
+  void GyroSensor::setTilt(float angle) {
+    imu_.setTilt(angle);
+  }
 
-float IMU::getHeading() const{
-    return hub_imu_get_heading();
-}
+  bool GyroSensor::isStationary() const {
+    return imu_.isStationary();
+  }
 
-void IMU::resetHeading(){
-    hub_imu_reset_heading();
-}
-bool IMU::hasError() {
-     return false; 
-}
-
-} //namespace spikeapi
+} //namespace kait

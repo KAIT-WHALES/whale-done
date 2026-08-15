@@ -1,0 +1,65 @@
+#pragma once
+
+#include "../Control/IScenario.hpp"
+#include "../Control/SceneRunner.hpp"
+#include "../Scene/BottleDetection.hpp"
+
+namespace kait {
+
+// ET相撲シナリオの調整可能パラメータ（doc/sumo.mdの手順1〜6に対応）
+struct SumoScenarioConfig {
+    double lineTraceDistanceMm {100.0};         // 手順1: 青マーカーからのライントレース距離
+    int lineTracePower {40};                    // 手順1: ライントレースの基準速度
+
+    double headingToleranceRad {0.15};          // 手順2/3/5: 角度整合の許容誤差（約9度）
+    int postureTurnPower {25};                  // 手順2: 姿勢補正の旋回速度
+
+    double scanMaxAngleDeg {180.0};             // 手順3/4: 最大旋回角
+    int scanTurnPower {25};                     // 手順3/4: 探索旋回速度
+    int32_t bottleDetectionThresholdMm {200};   // 手順3/4: ボトル検知距離閾値
+
+    int approachTurnPower {25};                 // 手順5: 接近時の旋回速度
+    int approachPower {35};                     // 手順5: 接近時の直進速度
+    double minMoveDistanceMm {10.0};            // 手順5: 移動不要とみなす距離
+
+    int pushPower {40};                         // 手順6: 押し出し速度
+};
+
+// ET相撲シナリオ：doc/sumo.mdの動作シーケンス（手順1〜6）を
+// 判定パッケージ・走行パッケージを組み合わせたシーンの列として構築する。
+//
+// シーン構成:
+//   手順1 LineTrace                : DrivingScene(LineTrace, DistanceJudgement)
+//   手順2 姿勢補正                  : DrivingScene(TurnToHeadingDriving, HeadingJudgement)
+//   手順3/4 ボトル探索（最大2回）    : BottleSearchScene（発見時は内部で手順2の姿勢へ復帰）
+//   手順5 接近・回り込み            : BottleApproachScene（Y軸→X軸(左)の順で移動）
+//   手順6 押し出し                  : DrivingScene(StraightDriving, LineJudgement)
+//
+// 1回目の探索でボトルを発見した場合は2回目の探索をスキップし、
+// 2回とも発見できなかった場合はシナリオをFailedで終了する。
+class SumoScenario : public IScenario {
+public:
+    explicit SumoScenario(const SumoScenarioConfig& config = SumoScenarioConfig{});
+
+    void onEnter(RobotContext& ctx) override;
+    ScenarioStatus tick(RobotContext& ctx) override;
+    void onExit(RobotContext& ctx) override;
+    void reset() override;
+
+private:
+    // シーン列のインデックス（onEnterでのaddScene順と対応させる）
+    enum SceneIndex {
+        kLineTrace = 0,
+        kPostureAlign = 1,
+        kSearchAttempt1 = 2,
+        kSearchAttempt2 = 3,
+        kBottleApproach = 4,
+        kPush = 5,
+    };
+
+    SumoScenarioConfig config_;
+    SceneRunner sceneRunner_;
+    BottleDetection bottleDetection_;
+};
+
+}  // namespace kait
