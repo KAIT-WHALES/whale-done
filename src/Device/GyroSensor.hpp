@@ -1,14 +1,13 @@
-#ifndef SPIKE_CPP_API_IMU_H_
-#define SPIKE_CPP_API_IMU_H_
+#pragma once
 
-extern "C" {
-#include <spike/hub/imu.h>
-}
+#include <libcpp/spike/IMU.h>
 
-namespace spikeapi {
+namespace kait {
 
-class IMU
+class GyroSensor
 {
+private:
+  spikeapi::IMU imu_;
 public:
 
   /** 加速度 mm/s^2 */
@@ -24,58 +23,14 @@ public:
     float y;
     float z;
   };
-    
 
-  /**
-   * コンストラクタ
-   */
-  IMU(void);
-     
-  /**
-   * 加速度を取得する
-   * @param accel[out] 加速度
-   */
-  void getAcceleration(Acceleration &accel);
-  /**
-   * 角速度を取得する
-   * @param ang[out] 角速度
-   */
-  void getAngularVelocity(AngularVelocity &ang);
-  
-  /**
-   * 温度を取得する
-   * @return 温度
-   */
-  float getTemperature() const;
-  /**
-   * レディ状態を取得する
-   * @return レディ状態
-   */
-  bool isReady() const;
-  /**
-   * 静止状態を取得する
-   * @return 静止状態
-   */
-  bool isStationary() const;
-  /**
-   * 傾きを設定する
-   * @param angle 傾き
-   */
-  void setTilt(float angle);
-  /**
-   * 方位を取得する
-   * @return 方位
-   */
+  GyroSensor();
+  // SPIKE APIは度を返すが、アプリ全体のheadingはラジアンなのでここで変換する
   float getHeading() const;
-  /**
-   * 方位をリセットする
-   */       
   void resetHeading();
-
-  bool hasError();
+  void setTilt(float angle);
+  bool isTilted() const;
+  bool isStationary() const;
 };
 
-} //namespace spikeapi
-
-
-#endif // !SPIKE_CPP_API_IMU_H_
+} //namespace kait

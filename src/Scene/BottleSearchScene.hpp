@@ -1,83 +1,69 @@
 #pragma once
 
 #include "../Control/IScene.hpp"
-#include "../Calculation/PidController.hpp"
-#include "../Calculation/Odometry.hpp"
-#include "../Calculation/utility.hpp"
+#include "../Judgement/AngleJudgement.hpp"
+#include "../Judgement/SonarJudgement.hpp"
+#include "../Judgement/LineJudgement.hpp"
+#include "../Judgement/HeadingJudgement.hpp"
+#include "../Driving/TurnDriving.hpp"
+#include "../Driving/TurnToHeadingDriving.hpp"
+#include "BottleDetection.hpp"
 #include <cstdint>
 
 namespace kait {
 
-// ボトル探索シーン：ソナーで周囲をスキャンし、検知したボトルにマンハッタン距離で接近する。
-// 内部ステートマシンで旋回スキャン→検知→X方向移動→Y方向移動を制御する。
+// 力士ボトル探索シーン（ET相撲 手順3/4）。
+// 左方向へ最大180度その場旋回しながらソナーで力士ボトルを探索する。
+// 探索開始前に手順2の姿勢（heading=0）へ合わせる。2回目の探索も同じ姿勢から始める。
+//   終了条件A（ライン検知、最優先）: 開始時は右ライン上にいるため、一度ラインを外してから
+//                            黒ラインを検知したら旋回途中でも即座に終了（未発見）。
+//   終了条件B（ボトル発見）: ソナーでボトルを検知したら停止して検知情報を記録し、
+//                            右旋回で手順2の姿勢（heading=0）に復帰してから終了（発見）。
+//   条件A/Bのいずれも満たさないまま最大旋回角に達した場合も終了する（未発見）。
+// 同じクラスを手順3・手順4の両方でインスタンス化して使う。
 class BottleSearchScene : public IScene {
 public:
-    BottleSearchScene(int32_t detectionThresholdMm = 300,
-                      double scanStepDeg = 30.0,
-                      int approachSpeed = 35,
-                      int pauseTicks = 250);
+    BottleSearchScene(BottleDetection& detection,
+                       double maxScanAngleRad,
+                       int32_t bottleDetectionThresholdMm,
+                       int turnPower,
+                       double headingToleranceRad,
+                       const char* label = "BottleSearchScene");
+
     void onEnter(RobotContext& ctx) override;
     SceneStatus tick(RobotContext& ctx) override;
     void onExit(RobotContext& ctx) override;
     void reset() override;
 
 private:
-    // 内部ステートマシンの状態
     enum class State {
-        Measuring,       // ソナーで測定
-        Pausing,         // 旋回後の安定待ち
-        TurningForScan,  // 次のスキャン角度まで旋回中
-        TurningToX,      // X方向へ旋回中
-        ApproachingX,    // X方向へ移動中
-        TurningToY,      // Y方向へ旋回中
-        ApproachingY,    // Y方向へ移動中
-        Completed,       // ボトル接近完了
-        NotFound         // 360度スキャンしたが未検知
+        Aligning,    // 探索前に手順2の姿勢（heading=0）へ合わせる
+        Scanning,    // 左旋回しながらソナーで探索中
+        Recovering,  // ボトル発見後、手順2の姿勢へ復帰中
     };
 
-    // 各状態のtick処理
-    SceneStatus tickMeasuring(RobotContext& ctx);
-    SceneStatus tickPausing(RobotContext& ctx);
-    SceneStatus tickTurningForScan(RobotContext& ctx);
-    SceneStatus tickTurningToX(RobotContext& ctx);
-    SceneStatus tickApproachingX(RobotContext& ctx);
-    SceneStatus tickTurningToY(RobotContext& ctx);
-    SceneStatus tickApproachingY(RobotContext& ctx);
+    SceneStatus tickAligning(RobotContext& ctx);
+    SceneStatus tickScanning(RobotContext& ctx);
+    SceneStatus tickRecovering(RobotContext& ctx);
+    void beginScanning(RobotContext& ctx);
+    void recordDetection(RobotContext& ctx, int32_t distanceMm);
 
-    // ソナーでボトルを検知し、検知した場合はアプローチ状態に遷移する。
-    // 戻り値: 検知した場合true
-    bool tryDetectBottle(RobotContext& ctx);
+    BottleDetection& detection_;
+    const char* label_;
 
-    // 定数
-    static constexpr double kPi = 3.14159265358979;
-    // 角度の到達判定の許容誤差 [rad]（約3度）
-    static constexpr double kAngleTolerance = 0.05;
-    // 移動不要とみなす距離閾値 [mm]
-    static constexpr double kMinMoveDist = 5.0;
+    // 探索フェーズで使う走行・判定クラス
+    TurnDriving scanDriving_;
+    AngleJudgement maxAngleJudgement_;
+    AngleJudgement lineAbortArmJudgement_;  // 開始ラインを外すまでの最低旋回角
+    SonarJudgement bottleJudgement_;
+    LineJudgement lineJudgement_;
 
-    // パラメータ
-    int32_t detectionThresholdMm_;  // ボトル検知距離閾値 [mm]
-    double scanStepRad_;            // 1回のスキャン旋回角度 [rad]
-    int approachSpeed_;             // 接近時のモーターパワー
-    int turnPower_;                 // 旋回時のモーターパワー
-    int pauseTicks_;                // 旋回後の安定待ちtick数
-    int pauseCounter_;              // 安定待ちカウンタ
+    // 姿勢復帰フェーズで使う走行・判定クラス
+    TurnToHeadingDriving recoveryDriving_;
+    HeadingJudgement recoveryJudgement_;
 
-    // 状態管理
     State state_;
-    int scanCount_;                 // スキャン回数カウント
-    int maxScanCount_;              // 最大スキャン回数（360度 / scanStep）
-    double scanStartHeading_;       // スキャン旋回開始時のheading [rad]
-
-    // ボトル位置（検知後に設定）
-    double targetX_;                // ボトルのX座標 [mm]
-    double targetY_;                // ボトルのY座標 [mm]
-
-    // 接近制御用
-    double approachStartX_;         // 接近開始X座標 [mm]
-    double approachStartY_;         // 接近開始Y座標 [mm]
-    double targetHeading_;          // 目標heading [rad]
-    double distanceToTravel_;       // 移動すべき距離 [mm]
+    bool lineAbortArmed_;  // 開始ラインを外したあと、終了条件Aを有効にする
 };
 
 }  // namespace kait
