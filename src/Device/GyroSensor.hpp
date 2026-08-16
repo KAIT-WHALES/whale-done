@@ -6,8 +6,7 @@ extern "C" {
 
 namespace kait {
 
-class GyroSensor
-{
+class GyroSensor{
 private:
   spikeapi::IMU gyrosensor_;
 public:
