@@ -37,7 +37,11 @@ void main_task(intptr_t unused) {
 
   // 静的に確保することで main_task が終了した後も、コンテキストを保持できるようにする。
   // Device構造体に各デバイスの参照を格納し、RobotContextを初期化する。
-  static kait::RobotContext context { colorSensor, gyroSensor, motor, hubDisplay, hubButton, ultrasonicSensor, clock, nullptr };
+  static kait::RobotContext context {
+    0.008,
+    0.0,
+    { colorSensor, gyroSensor, motor, hubDisplay, hubButton, ultrasonicSensor, clock, nullptr }
+  };
   // ポインタなので、contextのアドレスを渡してあげる(直接インスタンスは渡せない。)
   g_context = &context;
 
