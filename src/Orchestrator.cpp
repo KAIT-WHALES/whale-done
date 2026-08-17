@@ -1,6 +1,6 @@
 #include "Orchestrator.hpp"
 #include "Context.hpp"
-#include "Scenario/SumoScenario.hpp"
+#include "Scenario/SampleScenario.hpp"
 
 #include <cstdio>
 #include <serial/serial.h>
@@ -162,7 +162,7 @@ void Orchestrator::calibrateWhiteBrightness(RobotContext& ctx) {
 void Orchestrator::setUpScenario(RobotContext& ctx) {
     // シナリオの組み立て
     scenarioRunner_.reset(ctx);
-    scenarioRunner_.addScenario(std::make_unique<SumoScenario>());
+    scenarioRunner_.addScenario(std::make_unique<SampleScenario>());
     scenarioRunner_.start(ctx);
 }
 
