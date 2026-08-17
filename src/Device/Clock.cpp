@@ -2,7 +2,7 @@
 
 namespace kait {
 
-double Clock::now() const {
+double Clock::now() {
     // not impl yet
     return clock_.now() / 1000000.0;
 }

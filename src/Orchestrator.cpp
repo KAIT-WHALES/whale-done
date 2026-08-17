@@ -1,6 +1,6 @@
 #include "Orchestrator.hpp"
 #include "Context.hpp"
-#include "Scenario/SumoScenario.hpp"
+#include "Scenario/SampleScenario.hpp"
 
 #include <cstdio>
 #include <serial/serial.h>

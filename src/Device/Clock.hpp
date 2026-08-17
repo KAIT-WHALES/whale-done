@@ -6,7 +6,7 @@ namespace kait {
 class Clock {
 public:
     Clock() : clock_() {}
-    double now() const;
+    double now();
     void reset();
 private:
     spikeapi::Clock clock_;
