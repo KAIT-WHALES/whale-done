@@ -1,6 +1,6 @@
 #include "Orchestrator.hpp"
-#include "ctx.hpp"
-#include "Scenario/SampleScenario.hpp"
+#include "Context.hpp"
+#include "Scenario/SumoScenario.hpp"
 
 #include <cstdio>
 #include <serial/serial.h>
@@ -11,7 +11,7 @@ namespace kait {
 
 Orchestrator::Orchestrator() {}
 
-void Orchestrator::prepare(Robotctx& ctx) {
+void Orchestrator::prepare(RobotContext& ctx) {
   // シリアル通信の準備
   ctx.device.hubDisplay.showChar('S'); // Serial
   calibrateBluetooth(ctx);
@@ -20,8 +20,7 @@ void Orchestrator::prepare(Robotctx& ctx) {
   fprintf(ctx.device.fp, "コースを選択してください。\n");
   ctx.device.hubDisplay.showChar(ctx.calibration.isLeftCourse ? 'L' : 'R'); // 最初に設定しているコースを表示
   calibrateCourse(ctx);
-  fprintf(ctx.device.fp, "コース選択を確定しました。\n");
-  ctx.device.hubDisplay.showChar(ctx.calibration.isLeftCourse ? 'L' : 'R'); // 確定したコースを表示
+  fprintf(ctx.device.fp, "%sコースを選択しました。\n", ctx.calibration.isLeftCourse ? "左" : "右");
 
   // 黒輝度と白輝度の測定
   ctx.device.hubDisplay.scrollText("MS", 100); // Mesuring Start
@@ -42,7 +41,7 @@ void Orchestrator::prepare(Robotctx& ctx) {
   fprintf(ctx.device.fp, "キャリブレーション完了\n");
 }
 
-void Orchestrator::update(Robotctx& ctx) {
+void Orchestrator::update(RobotContext& ctx) {
   // 経過時間を更新する
   ctx.elapsedSec = ctx.device.clock.now();
   // 自己位置推定を毎tick更新する
@@ -57,7 +56,7 @@ bool Orchestrator::isFinished() {
   return scenarioRunner_.finished();
 }
 
-void Orchestrator::calibrateBluetooth(RobotContext &context) {
+void Orchestrator::calibrateBluetooth(RobotContext &ctx) {
   if (ctx.device.fp == nullptr) {
     while (1){
       if (serial_opn_por(SIO_BLUETOOTH_PORTID) == E_OK &&
@@ -71,7 +70,7 @@ void Orchestrator::calibrateBluetooth(RobotContext &context) {
   }
 }
 
-void Orchestrator::calibrateCourse(Robotctx& ctx) {
+void Orchestrator::calibrateCourse(RobotContext& ctx) {
   // コース選択
   while (1) {
     if (ctx.device.hubButton.isLeftPressed() && !ctx.calibration.isLeftCourse) {
@@ -100,7 +99,7 @@ void Orchestrator::calibrateCourse(Robotctx& ctx) {
   }
 }
 
-void Orchestrator::calibrateBlackBrightness(Robotctx& ctx) {
+void Orchestrator::calibrateBlackBrightness(RobotContext& ctx) {
   // 黒ラインの輝度測定
   bool blackCalibrated = false;
   ctx.device.hubDisplay.showChar('B');
@@ -130,7 +129,7 @@ void Orchestrator::calibrateBlackBrightness(Robotctx& ctx) {
   }
 }
 
-void Orchestrator::calibrateWhiteBrightness(Robotctx& ctx) {
+void Orchestrator::calibrateWhiteBrightness(RobotContext& ctx) {
   // 白ラインの輝度測定
   bool whiteCalibrated = false;
   ctx.device.hubDisplay.showChar('W');
@@ -160,10 +159,10 @@ void Orchestrator::calibrateWhiteBrightness(Robotctx& ctx) {
   }
 }
 
-void Orchestrator::setUpScenario(Robotctx& ctx) {
+void Orchestrator::setUpScenario(RobotContext& ctx) {
     // シナリオの組み立て
     scenarioRunner_.reset(ctx);
-    scenarioRunner_.addScenario(std::make_unique<SampleScenario>());
+    scenarioRunner_.addScenario(std::make_unique<SumoScenario>());
     scenarioRunner_.start(ctx);
 }
 
