@@ -12,8 +12,17 @@
 
 namespace kait {
 
+struct BottleSearchSceneConfig {
+    double maxScanAngleRad;
+    double scanStepAngleRad;
+    double scanPauseSec;
+    int32_t bottleDetectionThresholdMm;
+    int turnPower;
+    double headingToleranceRad;
+};
+
 // 力士ボトル探索シーン（ET相撲 手順3/4）。
-// 左方向へ最大180度その場旋回しながらソナーで力士ボトルを探索する。
+// 左方向へ一定角度ずつその場旋回し、区間ごとに停止してソナーで力士ボトルを探索する。
 // 探索開始前に手順2の姿勢（heading=0）へ合わせる。2回目の探索も同じ姿勢から始める。
 //   終了条件A（ライン検知、最優先）: 開始時は右ライン上にいるため、一度ラインを外してから
 //                            黒ラインを検知したら旋回途中でも即座に終了（未発見）。
@@ -24,10 +33,7 @@ namespace kait {
 class BottleSearchScene : public IScene {
 public:
     BottleSearchScene(BottleDetection& detection,
-                       double maxScanAngleRad,
-                       int32_t bottleDetectionThresholdMm,
-                       int turnPower,
-                       double headingToleranceRad,
+                       const BottleSearchSceneConfig& config,
                        const char* label = "BottleSearchScene");
 
     void onEnter(RobotContext& ctx) override;
@@ -38,25 +44,37 @@ public:
 private:
     enum class State {
         Aligning,    // 探索前に手順2の姿勢（heading=0）へ合わせる
-        Scanning,    // 左旋回しながらソナーで探索中
+        Scanning,    // 左旋回と停止を繰り返してソナーで探索中
         Recovering,  // ボトル発見後、手順2の姿勢へ復帰中
+    };
+
+    enum class ScanPhase {
+        Turning,
+        Pausing,
     };
 
     SceneStatus tickAligning(RobotContext& ctx);
     SceneStatus tickScanning(RobotContext& ctx);
     SceneStatus tickRecovering(RobotContext& ctx);
     void beginScanning(RobotContext& ctx);
+    void beginNextScanSegment();
+    void beginHeadingAlign(RobotContext& ctx, const char* reason);
     void recordDetection(RobotContext& ctx, int32_t distanceMm);
 
     BottleDetection& detection_;
     const char* label_;
+    BottleSearchSceneConfig config_;
 
     // 探索フェーズで使う走行・判定クラス
     TurnDriving scanDriving_;
-    AngleJudgement maxAngleJudgement_;
+    AngleJudgement segmentAngleJudgement_;
     AngleJudgement lineAbortArmJudgement_;  // 開始ラインを外すまでの最低旋回角
     SonarJudgement bottleJudgement_;
     LineJudgement lineJudgement_;
+    double completedScanAngleRad_;
+    double currentSegmentAngleRad_;
+    double pauseStartSec_;
+    ScanPhase scanPhase_;
 
     // 姿勢復帰フェーズで使う走行・判定クラス
     TurnToHeadingDriving recoveryDriving_;

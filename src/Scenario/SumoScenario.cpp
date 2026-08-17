@@ -27,6 +27,21 @@ void SumoScenario::onEnter(RobotContext& ctx) {
     bottleDetection_ = BottleDetection{};
 
     const double scanMaxAngleRad = config_.scanMaxAngleDeg * kPi / 180.0;
+    const double scanStepAngleRad = config_.scanStepAngleDeg * kPi / 180.0;
+    const BottleSearchSceneConfig searchConfig {
+        scanMaxAngleRad,
+        scanStepAngleRad,
+        config_.scanPauseSec,
+        config_.bottleDetectionThresholdMm,
+        config_.scanTurnPower,
+        config_.headingToleranceRad,
+    };
+    const BottleApproachSceneConfig approachConfig {
+        config_.headingToleranceRad,
+        config_.approachTurnPower,
+        config_.approachPower,
+        config_.minMoveDistanceMm,
+    };
 
     // 手順1: 右ラインの青マーカーを起点に指定距離だけライントレースする
     sceneRunner_.addScene(std::make_unique<DrivingScene>(
@@ -42,16 +57,13 @@ void SumoScenario::onEnter(RobotContext& ctx) {
 
     // 手順3/4: 左方向へ最大180度その場旋回しながらボトルを探索する（最大2回）
     sceneRunner_.addScene(std::make_unique<BottleSearchScene>(
-        bottleDetection_, scanMaxAngleRad, config_.bottleDetectionThresholdMm,
-        config_.scanTurnPower, config_.headingToleranceRad, "Sumo3_BottleSearch1"));
+        bottleDetection_, searchConfig, "Sumo3_BottleSearch1"));
     sceneRunner_.addScene(std::make_unique<BottleSearchScene>(
-        bottleDetection_, scanMaxAngleRad, config_.bottleDetectionThresholdMm,
-        config_.scanTurnPower, config_.headingToleranceRad, "Sumo4_BottleSearch2"));
+        bottleDetection_, searchConfig, "Sumo4_BottleSearch2"));
 
     // 手順5: 記録した検知情報をもとにボトルへ接近する（Y軸→X軸(左)の順で移動）
     sceneRunner_.addScene(std::make_unique<BottleApproachScene>(
-        bottleDetection_, config_.headingToleranceRad, config_.approachTurnPower,
-        config_.approachPower, config_.minMoveDistanceMm, "Sumo5_BottleApproach"));
+        bottleDetection_, approachConfig, "Sumo5_BottleApproach"));
 
     // 手順6: 左側の黒ラインに到達するまでボトルを押し出す
     sceneRunner_.addScene(std::make_unique<DrivingScene>(

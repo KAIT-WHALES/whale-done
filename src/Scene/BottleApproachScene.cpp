@@ -10,17 +10,14 @@ constexpr double kPi = 3.14159265358979;
 }  // namespace
 
 BottleApproachScene::BottleApproachScene(BottleDetection& detection,
-                                         double headingToleranceRad,
-                                         int turnPower,
-                                         int approachPower,
-                                         double minMoveDistanceMm,
+                                         const BottleApproachSceneConfig& config,
                                          const char* label)
     : detection_(detection),
       label_(label),
-      minMoveDistanceMm_(minMoveDistanceMm),
-      turnDriving_(0.0, turnPower),
-      headingJudgement_(0.0, headingToleranceRad),
-      straightDriving_(approachPower),
+      config_(config),
+      turnDriving_(0.0, config_.turnPower),
+      headingJudgement_(0.0, config_.headingToleranceRad),
+      straightDriving_(config_.approachPower),
       distanceJudgement_(0.0),
       state_(State::TurningToY),
       dSidewaysMm_(0.0) {}
@@ -37,9 +34,9 @@ void BottleApproachScene::onEnter(RobotContext& ctx) {
     fprintf(ctx.device.fp, "[%s] onEnter: dForward=%.1f mm, dSideways=%.1f mm\n",
             label_, dForwardMm, dSidewaysMm_);
 
-    if (std::abs(dForwardMm) < minMoveDistanceMm_) {
+    if (std::abs(dForwardMm) < config_.minMoveDistanceMm) {
         // Y軸方向の移動が不要な場合はX軸方向の旋回から開始する
-        beginTurnToX(ctx);
+        beginTurnToX();
         return;
     }
 
@@ -64,7 +61,7 @@ SceneStatus BottleApproachScene::tick(RobotContext& ctx) {
             if (driveUntil(straightDriving_, distanceJudgement_, ctx)) {
                 ctx.device.motor.setPower(0, 0);
                 fprintf(ctx.device.fp, "[%s] Y軸方向移動完了\n", label_);
-                beginTurnToX(ctx);
+                beginTurnToX();
             }
             return SceneStatus::Running;
 
@@ -72,7 +69,7 @@ SceneStatus BottleApproachScene::tick(RobotContext& ctx) {
             if (driveUntil(turnDriving_, headingJudgement_, ctx)) {
                 ctx.device.motor.setPower(0, 0);
                 fprintf(ctx.device.fp, "[%s] X軸方向旋回完了\n", label_);
-                if (std::abs(dSidewaysMm_) < minMoveDistanceMm_) {
+                if (std::abs(dSidewaysMm_) < config_.minMoveDistanceMm) {
                     state_ = State::Completed;
                     return SceneStatus::Done;
                 }
@@ -106,7 +103,7 @@ void BottleApproachScene::reset() {
     state_ = State::TurningToY;
 }
 
-void BottleApproachScene::beginTurnToX(RobotContext& ctx) {
+void BottleApproachScene::beginTurnToX() {
     // ボトルへの方向がそのまま押し出し方向（左）になる
     double targetHeading = (dSidewaysMm_ >= 0.0) ? (kPi / 2.0) : (-kPi / 2.0);
     setHeadingTarget(turnDriving_, headingJudgement_, targetHeading);

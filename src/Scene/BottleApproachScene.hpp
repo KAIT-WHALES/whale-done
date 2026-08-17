@@ -9,6 +9,13 @@
 
 namespace kait {
 
+struct BottleApproachSceneConfig {
+    double headingToleranceRad;
+    int turnPower;
+    int approachPower;
+    double minMoveDistanceMm;
+};
+
 // ボトル接近・回り込みシーン（ET相撲 手順5）。
 // BottleSearchSceneが記録したボトルの絶対座標(BottleDetection)をもとに、
 // マンハッタン距離の経路でボトルへ接近する。
@@ -19,10 +26,7 @@ namespace kait {
 class BottleApproachScene : public IScene {
 public:
     BottleApproachScene(BottleDetection& detection,
-                         double headingToleranceRad,
-                         int turnPower,
-                         int approachPower,
-                         double minMoveDistanceMm,
+                         const BottleApproachSceneConfig& config,
                          const char* label = "BottleApproachScene");
 
     void onEnter(RobotContext& ctx) override;
@@ -40,11 +44,11 @@ private:
     };
 
     // X軸(左右)方向へ旋回する準備をし、状態をTurningToXへ遷移させる
-    void beginTurnToX(RobotContext& ctx);
+    void beginTurnToX();
 
     BottleDetection& detection_;
     const char* label_;
-    double minMoveDistanceMm_;
+    BottleApproachSceneConfig config_;
 
     TurnToHeadingDriving turnDriving_;
     HeadingJudgement headingJudgement_;

@@ -15,6 +15,8 @@ struct SumoScenarioConfig {
     int postureTurnPower {25};                  // 手順2: 姿勢補正の旋回速度
 
     double scanMaxAngleDeg {180.0};             // 手順3/4: 最大旋回角
+    double scanStepAngleDeg {30.0};              // 手順3/4: 1回の探索旋回角
+    double scanPauseSec {0.3};                   // 手順3/4: 各旋回後の停止時間
     int scanTurnPower {25};                     // 手順3/4: 探索旋回速度
     int32_t bottleDetectionThresholdMm {200};   // 手順3/4: ボトル検知距離閾値
 
