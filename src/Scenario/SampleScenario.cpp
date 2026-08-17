@@ -38,12 +38,16 @@ private:
 
 void SampleScenario::onEnter(RobotContext& ctx) {
     sampleDetection_ = BottleDetection{};
-    sceneRunner_.addScene(std::make_unique<BottleSearchScene>(
-        sampleDetection_,
+    const BottleSearchSceneConfig searchConfig {
         /*maxScanAngleRad=*/3.14159265358979,
+        /*scanStepAngleRad=*/3.14159265358979 / 6.0,
+        /*scanPauseSec=*/0.3,
         /*bottleDetectionThresholdMm=*/300,
         /*turnPower=*/20,
-        /*headingToleranceRad=*/0.05));
+        /*headingToleranceRad=*/0.05,
+    };
+    sceneRunner_.addScene(std::make_unique<BottleSearchScene>(
+        sampleDetection_, searchConfig));
     sceneRunner_.start(ctx);
 
     ctx.debug.activeScenario = "SampleScenario";
