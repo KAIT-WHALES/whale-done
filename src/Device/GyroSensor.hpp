@@ -1,36 +1,24 @@
 #pragma once
-
 #include <libcpp/spike/IMU.h>
+#include <cstdint>
 
 namespace kait {
 
-class GyroSensor
-{
-private:
-  spikeapi::IMU imu_;
+class GyroSensor {
 public:
+    using AngularVelocity = spikeapi::IMU::AngularVelocity;
+    using Acceleration = spikeapi::IMU::Acceleration;
 
-  /** 加速度 mm/s^2 */
-  struct Acceleration {
-    float x;
-    float y;
-    float z;
-  };
-
-  /** 角速度 degree/s */
-  struct AngularVelocity {
-    float x;
-    float y;
-    float z;
-  };
-
-  GyroSensor();
-  // SPIKE APIは度を返すが、アプリ全体のheadingはラジアンなのでここで変換する
-  float getHeading() const;
-  void resetHeading();
-  void setTilt(float angle);
-  bool isTilted() const;
-  bool isStationary() const;
+    GyroSensor();
+    void getAcceleration(Acceleration& acc);
+    void getAngularVelocity(AngularVelocity& ang);
+    bool isReady() const { return imu_.isReady(); }
+    bool isStationary() const;
+    void setTilt(float angle);
+    float getHeading() const;
+    void resetHeading();
+private:
+    spikeapi::IMU imu_;
 };
 
-} //namespace kait
+}
