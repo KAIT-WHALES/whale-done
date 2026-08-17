@@ -2,19 +2,22 @@
 
 namespace kait {
 
-bool Button::isLeftPressed() const {
+bool Button::isLeftPressed() {
     // not impl yet
-    return true;
+    // return true;
+    return button_.isLeftPressed();
 }
 
-bool Button::isRightPressed() const {
+bool Button::isRightPressed() {
     // not impl yet
-    return true;
+    // return true;
+    return button_.isRightPressed();
 }
 
-bool Button::isCenterPressed() const {
+bool Button::isCenterPressed() {
     // not impl yet
-    return true;
+    // return true;
+    return button_.isCenterPressed();
 }
 
 }

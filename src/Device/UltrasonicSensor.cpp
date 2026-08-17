@@ -6,7 +6,7 @@ UltrasonicSensor::UltrasonicSensor() : ultraSonicSensor_(EPort::PORT_F) {}
 
 int32_t UltrasonicSensor::getDistance() {
     // not impl yet
-    return 200;
+    return ultraSonicSensor_.getDistance();
 }
 
 }
