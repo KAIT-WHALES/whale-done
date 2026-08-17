@@ -2,25 +2,34 @@
 
 namespace kait {
 
-  GyroSensor::GyroSensor() : imu_() {
-    setTilt(51.0f);
-  }
+GyroSensor::GyroSensor() : imu_() {
+    while (!imu_.isReady()) { }
+}
 
-  float GyroSensor::getHeading() const {
-    constexpr float kDegToRad = 3.14159265358979f / 180.0f;
-    return imu_.getHeading() * kDegToRad;
-  }
+void GyroSensor::getAcceleration(Acceleration& acc) {
+    // not impl yet
+}
 
-  void GyroSensor::resetHeading() {
-    imu_.resetHeading();
-  }
+void GyroSensor::getAngularVelocity(AngularVelocity& ang) {
+    // not impl yet
+}
 
-  void GyroSensor::setTilt(float angle) {
-    imu_.setTilt(angle);
-  }
+bool GyroSensor::isStationary() const {
+    // not impl yet
+    return false;
+}
 
-  bool GyroSensor::isStationary() const {
-    return imu_.isStationary();
-  }
+void GyroSensor::setTilt(float angle) {
+    // not impl yet
+}
 
-} //namespace kait
+float GyroSensor::getHeading() const {
+    // not impl yet
+    return 30.0f;
+}
+
+void GyroSensor::resetHeading() {
+    // not impl yet
+}
+
+}
