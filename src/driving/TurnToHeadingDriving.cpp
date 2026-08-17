@@ -50,11 +50,9 @@ void TurnToHeadingDriving::run(RobotContext& ctx) {
     int sign = (diff >= 0.0) ? 1 : -1;
     if (mag > kPi - kSingularityRad && turnSign_ != 0) {
         sign = turnSign_;
-    } else if (turnSign_ != 0 && sign != turnSign_) {
-        // 目標を通り過ぎた。逆旋回するとハンチングするので止める。
-        ctx.device.motor.setPower(0, 0);
-        return;
     }
+    // 目標を少し通り過ぎても、許容外なら最短方向へ直す。
+    // ここで停止すると HeadingJudgement が成立せず永久ループになる。
     turnSign_ = sign;
 
     double kp = static_cast<double>(turnPower_) / kKpRad;
@@ -74,7 +72,8 @@ void TurnToHeadingDriving::run(RobotContext& ctx) {
     if (power == 0) {
         power = sign;
     }
-    ctx.device.motor.setPower(power, -power);
+    // 正のcmdはheadingを増やす左旋回。TurnDrivingの負値と同じ極性にする。
+    ctx.device.motor.setPower(-power, power);
 }
 
 void TurnToHeadingDriving::setTargetHeading(double targetHeadingRad) {
