@@ -7,7 +7,7 @@ class Clock {
 public:
     Clock() : clock_() {}
     double now() const;
-    void reset() const;
+    void reset();
 private:
     spikeapi::Clock clock_;
 };
