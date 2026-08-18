@@ -1,36 +1,38 @@
-#include "IMU.hpp"
+#include "GyroSensor.hpp"
 
-namespace spikeapi {
+namespace kait {
 
-IMU::IMU(void) {
+GyroSensor::GyroSensor(void) {
   // このinitは2回目以降エラーとなるが、値を取る上では問題ないためそのままとする
-  hub_imu_init();
-}
-float IMU::getTemperature() const { 
-  return hub_imu_get_temperature(); 
+  hub_gyrosensor_init();
 }
 
-bool IMU::isReady() const {
-  return hub_imu_is_ready();
+void GyroSensor::getAcceleration(Acceleration& accel)const{
+  gyrosensor_.getAcceleration(accel);
 }
 
-bool IMU::isStationary()const{
-    return hub_imu_is_stationary();
+void GyroSensor::getAngularVelocity(AngularVelocity& ang)const{
+  gyrosensor_.getAngularVelocity(ang);
 }
 
-void IMU::setTilt(float angle){
-    hub_imu_set_tilt(angle);
+
+bool GyroSensor::isReady() const {
+  return gyrosensor_.isReady();
 }
 
-float IMU::getHeading() const{
-    return hub_imu_get_heading();
+bool GyroSensor::isStationary()const{
+    return gyrosensor_.isStationary();
 }
 
-void IMU::resetHeading(){
-    hub_imu_reset_heading();
-}
-bool IMU::hasError() {
-     return false; 
+void GyroSensor::setTilt(float angle){
+    return gyrosensor_.setTilt(angle);
 }
 
+float GyroSensor::getHeading()const{
+    return gyrosensor_.getHeading();
+}
+
+void GyroSensor::resetHeading(){
+    return gyrosensor_.resetHeading();
+}
 } //namespace spikeapi
