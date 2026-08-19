@@ -162,7 +162,7 @@ void Orchestrator::calibrateWhiteBrightness(RobotContext& ctx) {
 void Orchestrator::setUpScenario(RobotContext& ctx) {
     // シナリオの組み立て
     scenarioRunner_.reset(ctx);
-    scenarioRunner_.addScenario(std::make_unique<SampleScenario>());
+    scenarioRunner_.addScenario(std::make_unique<SumoScenario>());
     scenarioRunner_.start(ctx);
 }
 
