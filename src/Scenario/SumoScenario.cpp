@@ -85,7 +85,8 @@ ScenarioStatus SumoScenario::tick(RobotContext& ctx) {
         fprintf(ctx.device.fp, "[SumoScenario] 1回目で発見済みのため2回目の探索をスキップ\n");
         sceneRunner_.jumpTo(kBottleApproach);
     } else if (idxBefore == kSearchAttempt2 && idxAfter == kBottleApproach && !bottleDetection_.found) {
-        // 2回とも探索してボトルを発見できなかった場合はシナリオを打ち切る
+        // 現在は2回とも探索してボトルを発見できなかった場合はシナリオを打ち切るようにするが、
+        // フォーク走行シーン(代替フロー)実装後、フォーク走行シーンに遷移できるようにする。
         fprintf(ctx.device.fp, "[SumoScenario] ボトル未発見のためシナリオを中断\n");
         return ScenarioStatus::Failed;
     }
