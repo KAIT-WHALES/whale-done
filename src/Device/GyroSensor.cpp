@@ -3,15 +3,14 @@
 namespace kait {
 
 GyroSensor::GyroSensor(void) {
-  // このinitは2回目以降エラーとなるが、値を取る上では問題ないためそのままとする
-  hub_gyrosensor_init();
+  // 初期化は spikeapi::IMU のコンストラクタ（hub_imu_init()）が行う
 }
 
-void GyroSensor::getAcceleration(Acceleration& accel)const{
+void GyroSensor::getAcceleration(Acceleration& accel) {
   gyrosensor_.getAcceleration(accel);
 }
 
-void GyroSensor::getAngularVelocity(AngularVelocity& ang)const{
+void GyroSensor::getAngularVelocity(AngularVelocity& ang) {
   gyrosensor_.getAngularVelocity(ang);
 }
 
@@ -35,4 +34,4 @@ float GyroSensor::getHeading()const{
 void GyroSensor::resetHeading(){
     return gyrosensor_.resetHeading();
 }
-} //namespace spikeapi
+} //namespace kait
