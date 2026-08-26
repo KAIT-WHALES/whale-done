@@ -24,12 +24,18 @@ BottleApproachScene::BottleApproachScene(BottleDetection& detection,
 
 void BottleApproachScene::onEnter(RobotContext& ctx) {
     ctx.debug.activeScene = label_;
+    if (detection_.handled()) {
+        // フォーク走査シーンが処理を引き受けたため、接近は実行しない
+        fprintf(ctx.device.fp, "[%s] フォーク走査実行済みのためスキップ\n", label_);
+        state_ = State::Skipped;
+        return;
+    }
     const auto& pos = ctx.odometry.getPosition();
 
     // Y軸方向（前後、heading=0基準）の移動量
-    double dForwardMm = detection_.bottleOdomX - pos.x;
+    double dForwardMm = detection_.bottleOdomX() - pos.x;
     // X軸方向（左右）の移動量。手順5の制約により、こちらは最後に移動する。
-    dSidewaysMm_ = detection_.bottleOdomY - pos.y;
+    dSidewaysMm_ = detection_.bottleOdomY() - pos.y;
 
     fprintf(ctx.device.fp, "[%s] onEnter: dForward=%.1f mm, dSideways=%.1f mm\n",
             label_, dForwardMm, dSidewaysMm_);
@@ -89,6 +95,8 @@ SceneStatus BottleApproachScene::tick(RobotContext& ctx) {
             return SceneStatus::Running;
 
         case State::Completed:
+            return SceneStatus::Done;
+        case State::Skipped:
             return SceneStatus::Done;
     }
     return SceneStatus::Failed;

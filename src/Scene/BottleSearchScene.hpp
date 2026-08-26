@@ -2,13 +2,14 @@
 
 #include "../Control/IScene.hpp"
 #include "../Judgement/AngleJudgement.hpp"
-#include "../Judgement/SonarJudgement.hpp"
-#include "../Judgement/LineJudgement.hpp"
 #include "../Judgement/HeadingJudgement.hpp"
+#include "../Judgement/LineJudgement.hpp"
+#include "../Judgement/BottleDetectionJudgement.hpp"
 #include "../Driving/TurnDriving.hpp"
 #include "../Driving/TurnToHeadingDriving.hpp"
-#include "BottleDetection.hpp"
+#include "BottlePositionCalculator.hpp"
 #include <cstdint>
+#include <memory>
 
 namespace kait {
 
@@ -19,22 +20,20 @@ struct BottleSearchSceneConfig {
     int32_t bottleDetectionThresholdMm;
     int turnPower;
     double headingToleranceRad;
+    double lineIgnoreMarginRad;  // 最大旋回角付近の黒線検知を無視する余裕角度（チャタリング対策）
 };
 
-// 力士ボトル探索シーン（ET相撲 手順3/4）。
-// 左方向へ一定角度ずつその場旋回し、区間ごとに停止してソナーで力士ボトルを探索する。
-// 探索開始前に手順2の姿勢（heading=0）へ合わせる。2回目の探索も同じ姿勢から始める。
-//   終了条件A（ライン検知、最優先）: 開始時は右ライン上にいるため、一度ラインを外してから
-//                            黒ラインを検知したら旋回途中でも即座に終了（未発見）。
-//   終了条件B（ボトル発見）: ソナーでボトルを検知したら停止して検知情報を記録し、
-//                            右旋回で手順2の姿勢（heading=0）に復帰してから終了（発見）。
-//   条件A/Bのいずれも満たさないまま最大旋回角に達した場合も終了する（未発見）。
-// 同じクラスを手順3・手順4の両方でインスタンス化して使う。
+// ボトル探索シーン（ET相撲 手順3/4）。
+// SumoScenario が 2 インスタンス登録し、1回目と2回目を実行する。
+// ボトル検知しても探索を終了せず計測結果を蓄積し続ける。
+// 黒線検知（最大旋回角付近を除く）で探索を終了する。
+// 2回目のインスタンス（isFinalAttempt = true）の onExit で finalize() を呼ぶ。
 class BottleSearchScene : public IScene {
 public:
-    BottleSearchScene(BottleDetection& detection,
-                       const BottleSearchSceneConfig& config,
-                       const char* label = "BottleSearchScene");
+    BottleSearchScene(BottlePositionCalculator& calculator,
+                      const BottleSearchSceneConfig& config,
+                      bool isFinalAttempt,
+                      const char* label = "BottleSearchScene");
 
     void onEnter(RobotContext& ctx) override;
     SceneStatus tick(RobotContext& ctx) override;
@@ -43,9 +42,8 @@ public:
 
 private:
     enum class State {
-        Aligning,    // 探索前に手順2の姿勢（heading=0）へ合わせる
-        Scanning,    // 左旋回と停止を繰り返してソナーで探索中
-        Recovering,  // ボトル発見後、手順2の姿勢へ復帰中
+        Aligning,  // 探索前に手順2の姿勢（heading=0）へ合わせる
+        Scanning,  // 左旋回と停止を繰り返してソナーで探索中
     };
 
     enum class ScanPhase {
@@ -55,33 +53,34 @@ private:
 
     SceneStatus tickAligning(RobotContext& ctx);
     SceneStatus tickScanning(RobotContext& ctx);
-    SceneStatus tickRecovering(RobotContext& ctx);
+    SceneStatus runScanStep(RobotContext& ctx);
     void beginScanning(RobotContext& ctx);
     void beginNextScanSegment();
     void beginHeadingAlign(RobotContext& ctx, const char* reason);
-    void recordDetection(RobotContext& ctx, int32_t distanceMm);
+    bool shouldAbortByLine(RobotContext& ctx);
+    void finishSearch(RobotContext& ctx, const char* reason);
 
-    BottleDetection& detection_;
+    BottlePositionCalculator& calculator_;
     const char* label_;
     BottleSearchSceneConfig config_;
+    bool isFinalAttempt_;
 
     // 探索フェーズで使う走行・判定クラス
     TurnDriving scanDriving_;
+    TurnToHeadingDriving recoveryDriving_;
     AngleJudgement segmentAngleJudgement_;
     AngleJudgement lineAbortArmJudgement_;  // 開始ラインを外すまでの最低旋回角
-    SonarJudgement bottleJudgement_;
-    LineJudgement lineJudgement_;
+    HeadingJudgement recoveryJudgement_;
+
+    std::unique_ptr<IJudgement> lineJudgement_;
+    std::unique_ptr<IJudgement> bottleJudgement_;  // BottleDetectionJudgement
+
     double completedScanAngleRad_;
     double currentSegmentAngleRad_;
     double pauseStartSec_;
-    ScanPhase scanPhase_;
-
-    // 姿勢復帰フェーズで使う走行・判定クラス
-    TurnToHeadingDriving recoveryDriving_;
-    HeadingJudgement recoveryJudgement_;
-
+    bool lineAbortArmed_;  // 開始ラインを外したあと、黒線終了条件を有効にする
     State state_;
-    bool lineAbortArmed_;  // 開始ラインを外したあと、終了条件Aを有効にする
+    ScanPhase scanPhase_;
 };
 
 }  // namespace kait

@@ -41,6 +41,7 @@ private:
         TurningToX,
         ApproachingX,
         Completed,
+        Skipped,   // フォーク走査シーンが処理を引き受けたため接近を実行しない
     };
 
     // X軸(左右)方向へ旋回する準備をし、状態をTurningToXへ遷移させる

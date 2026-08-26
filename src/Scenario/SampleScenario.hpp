@@ -4,7 +4,7 @@
 #include "../Control/SceneRunner.hpp"
 #include "../Context.hpp"
 #include "../Scene/BottleSearchScene.hpp"
-#include "../Scene/BottleDetection.hpp"
+#include "../Scene/BottlePositionCalculator.hpp"
 
 namespace kait {
 
@@ -23,6 +23,7 @@ public:
 private:
     SceneRunner sceneRunner_;
     BottleDetection sampleDetection_;
+    BottlePositionCalculator sampleCalculator_ {sampleDetection_};
 };
 
 }  // namespace kait

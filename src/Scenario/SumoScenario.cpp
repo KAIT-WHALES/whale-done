@@ -2,6 +2,7 @@
 
 #include "../Scene/DrivingScene.hpp"
 #include "../Scene/BottleSearchScene.hpp"
+#include "../Scene/ForkScanScene.hpp"
 #include "../Scene/BottleApproachScene.hpp"
 
 #include "../Driving/lineTrace.hpp"
@@ -24,7 +25,10 @@ SumoScenario::SumoScenario(const SumoScenarioConfig& config) : config_(config) {
 
 void SumoScenario::onEnter(RobotContext& ctx) {
     ctx.debug.activeScenario = "SumoScenario";
-    bottleDetection_ = BottleDetection{};
+    // 探索セッション開始時に一度だけリセットする
+    // （各 BottleSearchScene::onEnter ではリセットしない）
+    bottleDetection_.reset();
+    bottleCalculator_.reset();
 
     const double scanMaxAngleRad = config_.scanMaxAngleDeg * kPi / 180.0;
     const double scanStepAngleRad = config_.scanStepAngleDeg * kPi / 180.0;
@@ -35,6 +39,7 @@ void SumoScenario::onEnter(RobotContext& ctx) {
         config_.bottleDetectionThresholdMm,
         config_.scanTurnPower,
         config_.headingToleranceRad,
+        config_.lineIgnoreMarginRad,
     };
     const BottleApproachSceneConfig approachConfig {
         config_.headingToleranceRad,
@@ -55,41 +60,33 @@ void SumoScenario::onEnter(RobotContext& ctx) {
         std::make_unique<HeadingJudgement>(0.0, config_.headingToleranceRad),
         "Sumo2_PostureAlign"));
 
-    // 手順3/4: 左方向へ最大180度その場旋回しながらボトルを探索する（最大2回）
+    // 手順3/4: 左方向へ最大180度その場旋回しながらボトルを探索する。
+    // 必ず2回実行する（検知結果はBottlePositionCalculatorに累積され、2回目完了時に確定する）。
     sceneRunner_.addScene(std::make_unique<BottleSearchScene>(
-        bottleDetection_, searchConfig, "Sumo3_BottleSearch1"));
+        bottleCalculator_, searchConfig, false, "Sumo3_BottleSearch1"));
     sceneRunner_.addScene(std::make_unique<BottleSearchScene>(
-        bottleDetection_, searchConfig, "Sumo4_BottleSearch2"));
+        bottleCalculator_, searchConfig, true, "Sumo4_BottleSearch2"));
+
+    // 緩和UC:01: 探索で未検出だった場合の代替フロー。探索済みの場合は内部でスキップされる
+    sceneRunner_.addScene(std::make_unique<ForkScanScene>(
+        bottleDetection_, "Sumo5_ForkScan"));
 
     // 手順5: 記録した検知情報をもとにボトルへ接近する（Y軸→X軸(左)の順で移動）
     sceneRunner_.addScene(std::make_unique<BottleApproachScene>(
-        bottleDetection_, approachConfig, "Sumo5_BottleApproach"));
+        bottleDetection_, approachConfig, "Sumo6_BottleApproach"));
 
     // 手順6: 左側の黒ラインに到達するまでボトルを押し出す
     sceneRunner_.addScene(std::make_unique<DrivingScene>(
         std::make_unique<StraightDriving>(config_.pushPower),
         std::make_unique<LineJudgement>(),
-        "Sumo6_Push"));
+        "Sumo7_Push"));
 
     sceneRunner_.start(ctx);
     fprintf(ctx.device.fp, "[SumoScenario] onEnter\n");
 }
 
 ScenarioStatus SumoScenario::tick(RobotContext& ctx) {
-    const int idxBefore = sceneRunner_.currentIndex();
     sceneRunner_.tick(ctx);
-    const int idxAfter = sceneRunner_.currentIndex();
-
-    if (idxBefore == kSearchAttempt1 && idxAfter == kSearchAttempt2 && bottleDetection_.found) {
-        // 1回目の探索でボトルを発見できたので2回目の探索をスキップする
-        fprintf(ctx.device.fp, "[SumoScenario] 1回目で発見済みのため2回目の探索をスキップ\n");
-        sceneRunner_.jumpTo(kBottleApproach);
-    } else if (idxBefore == kSearchAttempt2 && idxAfter == kBottleApproach && !bottleDetection_.found) {
-        // 現在は2回とも探索してボトルを発見できなかった場合はシナリオを打ち切るようにするが、
-        // フォーク走行シーン(代替フロー)実装後、フォーク走行シーンに遷移できるようにする。
-        fprintf(ctx.device.fp, "[SumoScenario] ボトル未発見のためシナリオを中断\n");
-        return ScenarioStatus::Failed;
-    }
 
     if (sceneRunner_.finished()) {
         return ScenarioStatus::Success;

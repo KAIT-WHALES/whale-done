@@ -10,56 +10,66 @@ namespace {
 constexpr double kPi = 3.14159265358979;
 }  // namespace
 
-BottleSearchScene::BottleSearchScene(BottleDetection& detection,
+BottleSearchScene::BottleSearchScene(BottlePositionCalculator& calculator,
                                      const BottleSearchSceneConfig& config,
+                                     bool isFinalAttempt,
                                      const char* label)
-    : detection_(detection),
+    : calculator_(calculator),
       label_(label),
       config_(config),
+      isFinalAttempt_(isFinalAttempt),
       scanDriving_(-config_.turnPower),          // 負値を渡して左旋回にする
+      recoveryDriving_(0.0, config_.turnPower),  // 手順2の姿勢（heading=0）へ合わせる
       segmentAngleJudgement_(config_.scanStepAngleRad),
       lineAbortArmJudgement_(20.0 * kPi / 180.0),  // 開始ラインを外すまで約20度は無視する
-      bottleJudgement_(config_.bottleDetectionThresholdMm),
-      lineJudgement_(),
+      recoveryJudgement_(0.0, config_.headingToleranceRad),
+      lineJudgement_(std::make_unique<LineJudgement>()),
+      bottleJudgement_(std::make_unique<BottleDetectionJudgement>(
+          calculator_, config_.bottleDetectionThresholdMm)),
       completedScanAngleRad_(0.0),
       currentSegmentAngleRad_(0.0),
       pauseStartSec_(0.0),
-      scanPhase_(ScanPhase::Turning),
-      recoveryDriving_(0.0, config_.turnPower),  // 手順2の姿勢（heading=0）へ復帰する
-      recoveryJudgement_(0.0, config_.headingToleranceRad),
+      lineAbortArmed_(false),
       state_(State::Aligning),
-      lineAbortArmed_(false) {}
+      scanPhase_(ScanPhase::Turning) {}
 
 void BottleSearchScene::onEnter(RobotContext& ctx) {
     ctx.debug.activeScene = label_;
-    detection_.found = false;
+    // スキップ判定は行わない（2回目の探索も必ず実行する）。
+    // 観測のリセットも行わない（SumoScenario::onEnter で一度だけ行う）。
     state_ = State::Aligning;
     beginHeadingAlign(ctx, "onEnter: 手順2の姿勢へ合わせる");
 }
 
 SceneStatus BottleSearchScene::tick(RobotContext& ctx) {
     switch (state_) {
-        case State::Aligning:   return tickAligning(ctx);
-        case State::Scanning:   return tickScanning(ctx);
-        case State::Recovering: return tickRecovering(ctx);
+        case State::Aligning: return tickAligning(ctx);
+        case State::Scanning: return tickScanning(ctx);
     }
     return SceneStatus::Failed;
 }
 
 void BottleSearchScene::onExit(RobotContext& ctx) {
     ctx.device.motor.setPower(0, 0);
-    fprintf(ctx.device.fp, "[%s] onExit: 発見=%s\n", label_, detection_.found ? "true" : "false");
+    // 2回目の探索完了時に最終確定する（1回目では確定しない）
+    if (isFinalAttempt_) {
+        calculator_.finalize();
+    }
+    fprintf(ctx.device.fp, "[%s] onExit: 観測=%zu\n",
+            label_, calculator_.observationCount());
 }
 
 void BottleSearchScene::reset() {
     state_ = State::Aligning;
     segmentAngleJudgement_.reset();
     lineAbortArmJudgement_.reset();
+    bottleJudgement_->reset();
+    lineJudgement_->reset();
     completedScanAngleRad_ = 0.0;
     currentSegmentAngleRad_ = 0.0;
     pauseStartSec_ = 0.0;
-    scanPhase_ = ScanPhase::Turning;
     lineAbortArmed_ = false;
+    scanPhase_ = ScanPhase::Turning;
 }
 
 void BottleSearchScene::beginScanning(RobotContext& ctx) {
@@ -90,44 +100,26 @@ SceneStatus BottleSearchScene::tickAligning(RobotContext& ctx) {
     return SceneStatus::Running;
 }
 
-void BottleSearchScene::recordDetection(RobotContext& ctx, int32_t distanceMm) {
-    // 検知時の距離・角度・現在位置を記録し、極座標からボトルの絶対座標を算出する
-    const auto& pos = ctx.odometry.getPosition();
-    detection_.found = true;
-    detection_.distanceMm = distanceMm;
-    detection_.headingAtDetectionRad = pos.heading;
-    detection_.robotXAtDetection = pos.x;
-    detection_.robotYAtDetection = pos.y;
-    detection_.bottleOdomX = pos.x + static_cast<double>(distanceMm) * std::cos(pos.heading);
-    detection_.bottleOdomY = pos.y + static_cast<double>(distanceMm) * std::sin(pos.heading);
-    fprintf(ctx.device.fp, "[%s] ボトル検知: 距離=%ld mm, heading=%.2f rad\n",
-            label_, static_cast<long>(distanceMm), pos.heading);
-}
-
 SceneStatus BottleSearchScene::tickScanning(RobotContext& ctx) {
-    const bool onLine = lineJudgement_.judge(ctx);
-    const bool armedByAngle = lineAbortArmJudgement_.judge(ctx);
+    // 毎 tick センサー計測 → 最新値だけ更新（検知判定の前に必ず呼ぶ）
+    calculator_.measure(ctx);
 
-    // 開始時は右ライン上にいる。最低旋回角を超え、かつラインを外してから終了条件Aを有効にする。
-    if (!lineAbortArmed_) {
-        if (armedByAngle && !onLine) {
-            lineAbortArmed_ = true;
-        }
-    } else if (onLine) {
-        ctx.device.motor.setPower(0, 0);
-        fprintf(ctx.device.fp, "[%s] ライン検知のため探索終了（未発見）\n", label_);
+    // 黒線検知で探索終了（チャタリング対策: 最大旋回角付近ではスルー）
+    if (shouldAbortByLine(ctx)) {
+        finishSearch(ctx, "黒線検知のため探索終了（未発見）");
         return SceneStatus::Done;
     }
 
-    // 終了条件B（ボトル発見）: 検知情報を記録し、姿勢復帰フェーズへ遷移する。
-    if (bottleJudgement_.judge(ctx)) {
-        ctx.device.motor.setPower(0, 0);
-        recordDetection(ctx, ctx.device.ultrasonicSensor.getDistance());
-        beginHeadingAlign(ctx, "発見後に手順2の姿勢へ復帰する");
-        state_ = State::Recovering;
-        return SceneStatus::Running;
+    // ボトル検知 → 計測結果を保存（探索は継続する。終了しない）
+    if (bottleJudgement_->judge(ctx)) {
+        calculator_.saveLatestMeasurement();
+        fprintf(ctx.device.fp, "[%s] ボトル検知、探索を継続\n", label_);
     }
 
+    return runScanStep(ctx);
+}
+
+SceneStatus BottleSearchScene::runScanStep(RobotContext& ctx) {
     if (scanPhase_ == ScanPhase::Turning) {
         if (!driveUntil(scanDriving_, segmentAngleJudgement_, ctx)) {
             return SceneStatus::Running;
@@ -150,7 +142,7 @@ SceneStatus BottleSearchScene::tickScanning(RobotContext& ctx) {
 
     constexpr double kAngleEpsilon = 1.0e-6;
     if (completedScanAngleRad_ + kAngleEpsilon >= config_.maxScanAngleRad) {
-        fprintf(ctx.device.fp, "[%s] 最大旋回角に到達（未発見）\n", label_);
+        finishSearch(ctx, "最大旋回角に到達（未発見）");
         return SceneStatus::Done;
     }
 
@@ -159,13 +151,32 @@ SceneStatus BottleSearchScene::tickScanning(RobotContext& ctx) {
     return SceneStatus::Running;
 }
 
-SceneStatus BottleSearchScene::tickRecovering(RobotContext& ctx) {
-    if (driveUntil(recoveryDriving_, recoveryJudgement_, ctx)) {
-        ctx.device.motor.setPower(0, 0);
-        fprintf(ctx.device.fp, "[%s] 姿勢復帰完了\n", label_);
-        return SceneStatus::Done;
+bool BottleSearchScene::shouldAbortByLine(RobotContext& ctx) {
+    const bool onLine = lineJudgement_->judge(ctx);
+
+    // 開始時は右ライン上にいる。最低旋回角を超え、かつラインを外してから終了条件を有効にする。
+    if (!lineAbortArmed_) {
+        const bool armedByAngle = lineAbortArmJudgement_.judge(ctx);
+        if (armedByAngle && !onLine) {
+            lineAbortArmed_ = true;
+        }
+        return false;
     }
-    return SceneStatus::Running;
+
+    if (!onLine) {
+        return false;
+    }
+
+    // 最大旋回角付近の黒線検知はチャタリング対策でスルー（最大旋回角到達を優先する）
+    const bool nearMaxAngle =
+        completedScanAngleRad_ >=
+        config_.maxScanAngleRad - config_.lineIgnoreMarginRad;
+    return !nearMaxAngle;
+}
+
+void BottleSearchScene::finishSearch(RobotContext& ctx, const char* reason) {
+    ctx.device.motor.setPower(0, 0);
+    fprintf(ctx.device.fp, "[%s] %s\n", label_, reason);
 }
 
 void BottleSearchScene::beginHeadingAlign(RobotContext& ctx, const char* reason) {

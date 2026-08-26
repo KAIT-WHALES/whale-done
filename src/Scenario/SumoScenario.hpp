@@ -3,6 +3,7 @@
 #include "../Control/IScenario.hpp"
 #include "../Control/SceneRunner.hpp"
 #include "../Scene/BottleDetection.hpp"
+#include "../Scene/BottlePositionCalculator.hpp"
 
 namespace kait {
 
@@ -19,6 +20,7 @@ struct SumoScenarioConfig {
     double scanPauseSec {0.3};                   // 手順3/4: 各旋回後の停止時間
     int scanTurnPower {25};                     // 手順3/4: 探索旋回速度
     int32_t bottleDetectionThresholdMm {200};   // 手順3/4: ボトル検知距離閾値
+    double lineIgnoreMarginRad {10.0 * 3.14159265358979 / 180.0};  // 手順3/4: 最大旋回角付近で黒線検知を無視する余裕角度（チャタリング対策）
 
     int approachTurnPower {25};                 // 手順5: 接近時の旋回速度
     int approachPower {35};                     // 手順5: 接近時の直進速度
@@ -33,12 +35,14 @@ struct SumoScenarioConfig {
 // シーン構成:
 //   手順1 LineTrace                : DrivingScene(LineTrace, DistanceJudgement)
 //   手順2 姿勢補正                  : DrivingScene(TurnToHeadingDriving, HeadingJudgement)
-//   手順3/4 ボトル探索（最大2回）    : BottleSearchScene（発見時は内部で手順2の姿勢へ復帰）
+//   手順3/4 ボトル探索（必ず2回）    : BottleSearchScene × 2（両方とも探索を完走し、
+//                                  検知結果をBottlePositionCalculatorで累積・平均する）
+//   緩和UC:01 フォーク走査           : ForkScanScene（2回の探索で検知が0回のときだけ実行）
 //   手順5 接近・回り込み            : BottleApproachScene（Y軸→X軸(左)の順で移動）
 //   手順6 押し出し                  : DrivingScene(StraightDriving, LineJudgement)
 //
-// 1回目の探索でボトルを発見した場合は2回目の探索をスキップし、
-// 2回とも発見できなかった場合はシナリオをFailedで終了する。
+// 各シーンが BottleDetection を見て自身の実行可否を内部で判断する。
+// シナリオは分岐を持たず、SceneRunner::tick を呼ぶだけである。
 class SumoScenario : public IScenario {
 public:
     explicit SumoScenario(const SumoScenarioConfig& config = SumoScenarioConfig{});
@@ -55,13 +59,15 @@ private:
         kPostureAlign = 1,
         kSearchAttempt1 = 2,
         kSearchAttempt2 = 3,
-        kBottleApproach = 4,
-        kPush = 5,
+        kForkScan = 4,
+        kBottleApproach = 5,
+        kPush = 6,
     };
 
     SumoScenarioConfig config_;
     SceneRunner sceneRunner_;
     BottleDetection bottleDetection_;
+    BottlePositionCalculator bottleCalculator_ {bottleDetection_};
 };
 
 }  // namespace kait
