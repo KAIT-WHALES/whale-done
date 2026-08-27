@@ -239,83 +239,125 @@ sequenceDiagram
 
 **目的**：その場で左旋回しながら距離センサで力士ボトルを探す。
 探索の完了は「最低旋回角後の黒線再検知」または「最大旋回角」で判定する。
-距離センサの取得、観測の保持、座標計算はボトル位置計算器へ集約する。**1周期分**。
+距離センサの取得、観測の保持、座標計算は `BottlePositionCalculator` へ集約する。**1周期分**。
 
-> **2回探索の扱い**：`SumoScenario` は同じボトル位置計算器を参照する
-> `ボトル探索シーン` を2インスタンス登録する。下図はその各インスタンスの1周期であり、
-> 1回目の `onExit` では確定せず、2回目の `onExit` で `最終結果を確定する()` を呼ぶ。
+> **2回探索の扱い**：`SumoScenario` は同じ `BottlePositionCalculator` を参照する
+> `BottleSearchScene` を2インスタンス登録する。下図はその各インスタンスの1周期であり、
+> 1回目の `onExit` では確定せず、2回目（`isFinalAttempt_ == true`）の `onExit` で
+> `finalize()` を呼ぶ。
+>
+> **実装名と旧図の対応**：`src/Scene/BottleSearchScene.cpp` に合わせてクラス名を実装名へ更新した
+> （旧図＝設計時点の仮称、新図＝実コード）。
+>
+> | 旧図（設計時） | 実装（現行） |
+> |---|---|
+> | ボトル位置計算器 | `BottlePositionCalculator` |
+> | ボトル検知判定器 | `BottleDetectionJudgement` |
+> | 色判定 | `LineJudgement`（黒線判定に用途を限定） |
+> | 目標角度判定 | `AngleJudgement`（開始時からの相対回転量）／`HeadingJudgement`（絶対角度への到達） |
+> | 逆転旋回 | `TurnDriving`（探索旋回）／`TurnToHeadingDriving`（姿勢合わせ旋回） |
+>
+> また実装では、探索前に手順2の姿勢（heading=0）へ合わせる `Aligning` 状態が
+> `Scanning`（旋回＋停止観測）より**先に**独立してあり、以前この図にあった
+> 「検知後にheading=0へ復帰する旋回」は無い（アプローチ側の角度合わせに一本化された）。
 
 ```mermaid
 sequenceDiagram
   participant SM as :シーン管理
   participant SC as :ボトル探索シーン
-   participant BC as :ボトル位置計算器
-   participant BJ as :ボトル検知判定器
-  participant CJ as :色判定
-  participant PE as :自己位置推定
-  participant RT as :逆転旋回
-  participant HJ as :目標角度判定
+  participant HJ as :HeadingJudgement<br/>(recoveryJudgement_)
+  participant RT as :TurnToHeadingDriving<br/>(recoveryDriving_)
+  participant BC as :BottlePositionCalculator
+  participant LJ as :LineJudgement
+  participant AJ as :AngleJudgement<br/>(lineAbortArmJudgement_)
+  participant BJ as :BottleDetectionJudgement
+  participant TD as :TurnDriving<br/>(scanDriving_)
 
-  SM ->>+ SC : シーンを実行する()
+  SM ->>+ SC : tick() : シーン状態
 
-   SC ->> BC : 計測する()
-   BC ->>+ PE : 現在座標を計算する()
-   PE -->>- BC : 現在座標 : 状態
+  alt [state_ == Aligning]
+    SC ->>+ HJ : judge()
+    HJ -->>- SC : heading=0に到達したか : bool
 
-   SC ->>+ CJ : 判定する()
-   CJ -->>- SC : 黒線を検知したか : bool
+    alt [到達した]
+      SC ->> RT : 停止する()
+      SC ->> SC : beginScanning()
+      Note right of SC : completedScanAngleRad_ をリセットし<br/>state_ を Scanning へ
+    else [未到達]
+      SC ->> RT : 実行する()
+    end
 
-   SC ->>+ HJ : 判定する()
-   HJ -->>- SC : 最低旋回角に到達したか : bool
-   Note right of HJ : 開始ラインを外すまでのarming判定<br/>黒線検知との合成はシーンが行う
+  else [state_ == Scanning]
+    SC ->>+ BC : measure()
+    Note right of BC : 判定より必ず先に毎tick計測（最新値だけ保持）
+    BC -->>- SC : void
 
-   SC ->>+ BJ : 判定する()
-   BJ ->>+ BC : 最新観測を取得する()
-   BC -->>- BJ : 最新観測 : ボトル観測
-   BJ -->>- SC : 力士ボトルを検知したか : bool
+    SC ->>+ LJ : judge()
+    LJ -->>- SC : 黒線上か : bool
 
-   opt [力士ボトルを検知した]
-     SC ->> BC : 計測結果を保存する()
-     Note right of BC : 有効な最新観測だけを一覧へ追加する。<br/>検知しても探索は終了しない
-   end
+    opt [lineAbortArmed_ == false]
+      SC ->>+ AJ : judge()
+      AJ -->>- SC : 最低旋回角に到達したか : bool
+      Note right of AJ : 到達 かつ 黒線上でない → lineAbortArmed_ = true
+    end
 
-   SC ->>+ HJ : 判定する()
-   HJ -->>- SC : 最大旋回角に到達したか : bool
-   Note right of CJ : 開始時は黒線上。<br/>最低旋回角後に有効化し、<br/>最大旋回角付近の検知はスルーする
+    alt [armed かつ 黒線上 かつ 最大旋回角付近でない]
+      SC ->> SC : finishSearch("黒線検知のため探索終了")
+      SC -->>- SM : Done
+    else [継続]
+      SC ->>+ BJ : judge()
+      BJ ->>+ BC : 最新観測を取得する()
+      BC -->>- BJ : 最新観測
+      BJ -->>- SC : 力士ボトルを検知したか : bool
 
-   alt [開始ライン離脱後に黒線を再検知（最大旋回角付近ではない）]
-     SC ->> RT : 停止する()
-     Note right of RT : 未発見のまま探索を打ち切る
-     SC -->> SM : 実行終了（未発見）
-  else [最大旋回角に到達した]
-    SC ->> RT : 停止する()
-    SC -->> SM : 実行終了（未発見）
-  else
-    SC ->> RT : 実行する()
-    Note right of RT : 旋回方向 ＝ 左（一定）
-    SC -->> SM : 実行中
+      opt [検知した]
+        SC ->> BC : saveLatestMeasurement()
+        Note right of BC : 検知しても探索は終了しない（観測を蓄積するだけ）
+      end
+
+      alt [scanPhase_ == Turning]
+        SC ->>+ AJ : judge()
+        AJ -->>- SC : 区間旋回完了か : bool
+        alt [完了]
+          SC ->> TD : 停止する()
+          SC ->> SC : scanPhase_ = Pausing
+        else [未完了]
+          SC ->> TD : 実行する()
+        end
+
+      else [scanPhase_ == Pausing]
+        SC ->> TD : 停止する()
+        alt [停止時間経過 かつ 最大旋回角に到達]
+          SC ->> SC : finishSearch("最大旋回角に到達")
+          SC -->>- SM : Done
+        else [停止時間経過]
+          SC ->> SC : beginNextScanSegment()
+        else [経過していない]
+          Note right of SC : 何もしない（待機継続）
+        end
+      end
+
+      SC -->>- SM : Running
+    end
   end
-
-  SC -->>- SM : シーン状態
 ```
 
 **読みどころ**
 
-- **計測は「測る」「判定する」「保存する」に分ける**。ボトル位置計算器が距離センサと
-  自己位置を読み、最新観測をボトル検知判定器へ渡す。判定成立時だけ保存するため、
-  同じ観測の再利用を防ぎながら複数回の有効観測を蓄積できる。
-- **検知しても探索を終了しない**。1回目・2回目の探索で `計測結果を保存する()` を繰り返し、
-  2回目終了時の `最終結果を確定する()` で観測数と座標を `BottleDetection` へ反映する。
-  1件以上の観測があれば `found == true` とする。
+- **内部状態は `alt` で分岐し、`loop` は使わない**（掟3）。`Aligning` と `Scanning`、
+  さらに `Scanning` 内の `Turning`／`Pausing` サブフェーズも、1周期の中の分岐として描く。
+- **計測は判定より必ず先**。`BC.measure()` を毎tick最初に呼び、以降の黒線判定・ボトル検知判定が
+  同じtickの最新観測を参照できるようにする。
+- **検知しても探索を終了しない**。`saveLatestMeasurement()` は1回目・2回目の探索で繰り返し呼ばれ、
+  2回目（`isFinalAttempt_`）の `onExit` で呼ぶ `finalize()` が最終的な観測数と座標を確定する。
 - **終了条件は黒線再検知と最大旋回角の2つ**。開始時点で走行体は黒線上にいるため、
-  最低旋回角に到達するまでは黒線を終了条件に使わない。
-  また最大旋回角付近の黒線検知はチャタリング対策で無視し、最大旋回角処理へ進む。
-- **旧図の「黒線カウントで1周を数える」は廃止**。開始時点で黒線上にいることと、
-  旋回中の振動による二重カウントを避けるため、角度積算を最大旋回角の判定に使う。
-- `色判定` は黒線の有無だけを返し、距離センサには触れない。距離センサの唯一の取得経路は
-  ボトル位置計算器であり、管理パッケージからデバイスへの依存を作らない。
-- 実装では検知後に手順2の姿勢（heading=0）へ復帰する旋回を挟んでから終了するが、
-  SD-5 が最初に角度合わせの旋回を行うため、図では省略している。
+  `lineAbortArmJudgement_`（最低旋回角）に到達し、かつ一度ラインを外れるまでは
+  黒線検知を終了条件として使わない（`lineAbortArmed_`）。
+  また最大旋回角付近の黒線検知はチャタリング対策で無視し、最大旋回角の判定を優先する。
+- `LineJudgement` は黒線の有無だけを返し、距離センサには触れない。距離センサの唯一の取得経路は
+  `BottlePositionCalculator` であり、管理パッケージからデバイスへの依存を作らない。
+- 姿勢合わせ（`Aligning`）は探索の**前**に行う。探索終了後にheading=0へ復帰する旋回は無く、
+  SD-5（アプローチ）側の角度合わせに一本化されている。
 
 ---
 
