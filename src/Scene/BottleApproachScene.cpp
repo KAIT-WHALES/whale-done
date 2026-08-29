@@ -1,13 +1,10 @@
 #include "BottleApproachScene.hpp"
 #include "DrivingStep.hpp"
+#include "../Calculation/utility.hpp"
 #include <cmath>
 #include <cstdio>
 
 namespace kait {
-
-namespace {
-constexpr double kPi = 3.14159265358979;
-}  // namespace
 
 BottleApproachScene::BottleApproachScene(BottleDetection& detection,
                                          const BottleApproachSceneConfig& config,
@@ -46,7 +43,7 @@ void BottleApproachScene::onEnter(RobotContext& ctx) {
         return;
     }
 
-    double targetHeading = (dForwardMm >= 0.0) ? 0.0 : kPi;
+    double targetHeading = (dForwardMm >= 0.0) ? 0.0 : utility::kPi;
     setHeadingTarget(turnDriving_, headingJudgement_, targetHeading);
     distanceJudgement_.setTargetDistance(std::abs(dForwardMm));
     state_ = State::TurningToY;
@@ -113,7 +110,7 @@ void BottleApproachScene::reset() {
 
 void BottleApproachScene::beginTurnToX() {
     // ボトルへの方向がそのまま押し出し方向（左）になる
-    double targetHeading = (dSidewaysMm_ >= 0.0) ? (kPi / 2.0) : (-kPi / 2.0);
+    double targetHeading = (dSidewaysMm_ >= 0.0) ? (utility::kPi / 2.0) : (-utility::kPi / 2.0);
     setHeadingTarget(turnDriving_, headingJudgement_, targetHeading);
     state_ = State::TurningToX;
 }

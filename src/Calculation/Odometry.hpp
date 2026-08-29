@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include "utility.hpp"
 
 namespace kait {
 
@@ -16,8 +17,9 @@ class Odometry {
 public:
     Odometry();
 
-    // 毎tick呼び出し、左右エンコーダ値から位置を更新する
-    void update(int32_t leftEncoder, int32_t rightEncoder, double gyroAngle);
+    // 毎tick呼び出し、左右エンコーダ値から位置を更新する。
+    // gyroHeadingRad は必ずラジアンで渡すこと（ジャイロAPIは度を返すため呼び出し側で変換する）。
+    void update(int32_t leftEncoder, int32_t rightEncoder, double gyroHeadingRad);
 
     // 現在の推定位置を取得する
     const Position& getPosition() const;
@@ -35,7 +37,7 @@ private:
     static constexpr double kWheelDiameterMm = 56.0;   // 車輪直径 [mm]
     static constexpr double kTreadWidthMm = 125.0;      // トレッド幅 [mm]
     // エンコーダ1カウントあたりの移動距離 [mm]（SPIKE Motor: 360カウント/回転）
-    static constexpr double kMmPerCount = (kWheelDiameterMm * 3.14159265358979) / 360.0;
+    static constexpr double kMmPerCount = (kWheelDiameterMm * utility::kPi) / 360.0;
 };
 
 }  // namespace kait

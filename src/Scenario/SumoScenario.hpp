@@ -4,6 +4,7 @@
 #include "../Control/SceneRunner.hpp"
 #include "../Scene/BottleDetection.hpp"
 #include "../Scene/BottlePositionCalculator.hpp"
+#include "../Calculation/utility.hpp"
 
 namespace kait {
 
@@ -20,7 +21,7 @@ struct SumoScenarioConfig {
     double scanPauseSec {0.3};                   // 手順3/4: 各旋回後の停止時間
     int scanTurnPower {25};                     // 手順3/4: 探索旋回速度
     int32_t bottleDetectionThresholdMm {200};   // 手順3/4: ボトル検知距離閾値
-    double lineIgnoreMarginRad {10.0 * 3.14159265358979 / 180.0};  // 手順3/4: 最大旋回角付近で黒線検知を無視する余裕角度（チャタリング対策）
+    double lineIgnoreMarginRad {utility::degToRad(10.0)};  // 手順3/4: 最大旋回角付近で黒線検知を無視する余裕角度（チャタリング対策）
 
     int approachTurnPower {25};                 // 手順5: 接近時の旋回速度
     int approachPower {35};                     // 手順5: 接近時の直進速度

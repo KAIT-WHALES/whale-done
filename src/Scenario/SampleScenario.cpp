@@ -1,5 +1,6 @@
 #include "SampleScenario.hpp"
 #include "../Control/IScene.hpp"
+#include "../Calculation/utility.hpp"
 
 namespace kait {
 
@@ -40,13 +41,13 @@ void SampleScenario::onEnter(RobotContext& ctx) {
     sampleDetection_.reset();
     sampleCalculator_.reset();
     const BottleSearchSceneConfig searchConfig {
-        /*maxScanAngleRad=*/3.14159265358979,
-        /*scanStepAngleRad=*/3.14159265358979 / 6.0,
+        /*maxScanAngleRad=*/utility::kPi,
+        /*scanStepAngleRad=*/utility::kPi / 6.0,
         /*scanPauseSec=*/0.3,
         /*bottleDetectionThresholdMm=*/300,
         /*turnPower=*/20,
         /*headingToleranceRad=*/0.05,
-        /*lineIgnoreMarginRad=*/3.14159265358979 / 18.0,
+        /*lineIgnoreMarginRad=*/utility::kPi / 18.0,
     };
     sceneRunner_.addScene(std::make_unique<BottleSearchScene>(
         sampleCalculator_, searchConfig, true));

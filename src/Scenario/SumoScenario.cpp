@@ -17,10 +17,6 @@
 
 namespace kait {
 
-namespace {
-constexpr double kPi = 3.14159265358979;
-}  // namespace
-
 SumoScenario::SumoScenario(const SumoScenarioConfig& config) : config_(config) {}
 
 void SumoScenario::onEnter(RobotContext& ctx) {
@@ -30,8 +26,8 @@ void SumoScenario::onEnter(RobotContext& ctx) {
     bottleDetection_.reset();
     bottleCalculator_.reset();
 
-    const double scanMaxAngleRad = config_.scanMaxAngleDeg * kPi / 180.0;
-    const double scanStepAngleRad = config_.scanStepAngleDeg * kPi / 180.0;
+    const double scanMaxAngleRad = utility::degToRad(config_.scanMaxAngleDeg);
+    const double scanStepAngleRad = utility::degToRad(config_.scanStepAngleDeg);
     const BottleSearchSceneConfig searchConfig {
         scanMaxAngleRad,
         scanStepAngleRad,

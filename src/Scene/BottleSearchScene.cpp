@@ -1,14 +1,11 @@
 #include "BottleSearchScene.hpp"
 #include "DrivingStep.hpp"
+#include "../Calculation/utility.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 
 namespace kait {
-
-namespace {
-constexpr double kPi = 3.14159265358979;
-}  // namespace
 
 BottleSearchScene::BottleSearchScene(BottlePositionCalculator& calculator,
                                      const BottleSearchSceneConfig& config,
@@ -21,7 +18,7 @@ BottleSearchScene::BottleSearchScene(BottlePositionCalculator& calculator,
       scanDriving_(-config_.turnPower),          // 負値を渡して左旋回にする
       recoveryDriving_(0.0, config_.turnPower),  // 手順2の姿勢（heading=0）へ合わせる
       segmentAngleJudgement_(config_.scanStepAngleRad),
-      lineAbortArmJudgement_(20.0 * kPi / 180.0),  // 開始ラインを外すまで約20度は無視する
+      lineAbortArmJudgement_(utility::degToRad(20.0)),  // 開始ラインを外すまで約20度は無視する
       recoveryJudgement_(0.0, config_.headingToleranceRad),
       lineJudgement_(std::make_unique<LineJudgement>()),
       bottleJudgement_(std::make_unique<BottleDetectionJudgement>(
@@ -80,7 +77,7 @@ void BottleSearchScene::beginScanning(RobotContext& ctx) {
     beginNextScanSegment();
     state_ = State::Scanning;
     fprintf(ctx.device.fp, "[%s] 左旋回スキャン開始: 1区間=%.1f度, 停止=%.2f秒\n",
-            label_, config_.scanStepAngleRad * 180.0 / kPi, config_.scanPauseSec);
+            label_, utility::radToDeg(config_.scanStepAngleRad), config_.scanPauseSec);
 }
 
 void BottleSearchScene::beginNextScanSegment() {
@@ -130,7 +127,7 @@ SceneStatus BottleSearchScene::runScanStep(RobotContext& ctx) {
         pauseStartSec_ = ctx.elapsedSec;
         scanPhase_ = ScanPhase::Pausing;
         fprintf(ctx.device.fp, "[%s] %.1f度旋回完了、ソナー監視のため停止\n",
-                label_, completedScanAngleRad_ * 180.0 / kPi);
+                label_, utility::radToDeg(completedScanAngleRad_));
         return SceneStatus::Running;
     }
 

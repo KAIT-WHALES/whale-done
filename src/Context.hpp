@@ -35,6 +35,9 @@ struct Calibration {
   int whiteBrightness {60};
   int targetBrightness {30};
   bool isLeftCourse {true};
+  // ジャイロの方位角の符号を反転するか（heading増加=左旋回(CCW)が前提）。
+  // 実機でその場左旋回時に heading が増えることを確認してから決める。既定は反転なし。
+  bool invertGyroHeading {false};
 };
 
 struct Debug {

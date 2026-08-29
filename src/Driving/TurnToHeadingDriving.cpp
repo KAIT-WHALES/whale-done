@@ -5,7 +5,6 @@
 namespace kait {
 
 namespace {
-constexpr double kPi = 3.14159265358979;
 constexpr double kCoastRad = 0.12;        // 判定許容より少し狭い範囲で停止する
 constexpr double kSingularityRad = 0.25;  // ±π付近では旋回方向を固定する
 constexpr double kKpRad = 0.7;            // この誤差で最大パワーになる
@@ -48,7 +47,7 @@ void TurnToHeadingDriving::run(RobotContext& ctx) {
     }
 
     int sign = (diff >= 0.0) ? 1 : -1;
-    if (mag > kPi - kSingularityRad && turnSign_ != 0) {
+    if (mag > utility::kPi - kSingularityRad && turnSign_ != 0) {
         sign = turnSign_;
     }
     // 目標を少し通り過ぎても、許容外なら最短方向へ直す。

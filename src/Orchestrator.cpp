@@ -2,6 +2,7 @@
 #include "Context.hpp"
 #include "Scenario/SampleScenario.hpp"
 #include "Scenario/SumoScenario.hpp"
+#include "Calculation/utility.hpp"
 
 #include <cstdio>
 #include <serial/serial.h>
@@ -48,8 +49,14 @@ void Orchestrator::update(RobotContext& ctx) {
   // 自己位置推定を毎tick更新する
   int32_t leftEncoder = ctx.device.motor.getLeftEncoder();
   int32_t rightEncoder = ctx.device.motor.getRightEncoder();
-  double heading = static_cast<double>(ctx.device.gyroSensor.getHeading());
-  ctx.odometry.update(leftEncoder, rightEncoder, heading);
+  // IMU (hub_imu_get_heading) は方位角を「度」で返すため、
+  // Odometry へ渡す前に必ずラジアンへ変換する。
+  double headingDeg = static_cast<double>(ctx.device.gyroSensor.getHeading());
+  double headingRad = utility::degToRad(headingDeg);
+  if (ctx.calibration.invertGyroHeading) {
+    headingRad = -headingRad;
+  }
+  ctx.odometry.update(leftEncoder, rightEncoder, headingRad);
   scenarioRunner_.tick(ctx);
 }
 

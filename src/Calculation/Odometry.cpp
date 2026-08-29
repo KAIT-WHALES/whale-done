@@ -10,7 +10,7 @@ Odometry::Odometry()
       prevRightEncoder_(0),
       initialized_(false) {}
 
-void Odometry::update(int32_t leftEncoder, int32_t rightEncoder, double gyroAngle) {
+void Odometry::update(int32_t leftEncoder, int32_t rightEncoder, double gyroHeadingRad) {
     if (!initialized_) {
         // 初回呼び出し時はエンコーダの初期値を記録するのみ
         prevLeftEncoder_ = leftEncoder;
@@ -35,10 +35,10 @@ void Odometry::update(int32_t leftEncoder, int32_t rightEncoder, double gyroAngl
     // position_.heading += dTheta;
 
     // ジャイロだけ信用する
-    gyroAngle = utility::normalizeAngle(gyroAngle);
-    position_.x += distance * std::cos(gyroAngle);
-    position_.y += distance * std::sin(gyroAngle);
-    position_.heading = gyroAngle;
+    gyroHeadingRad = utility::normalizeAngle(gyroHeadingRad);
+    position_.x += distance * std::cos(gyroHeadingRad);
+    position_.y += distance * std::sin(gyroHeadingRad);
+    position_.heading = gyroHeadingRad;
 
     // エンコーダ値を保存する
     prevLeftEncoder_ = leftEncoder;
