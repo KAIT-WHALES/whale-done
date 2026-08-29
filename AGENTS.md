@@ -2,6 +2,44 @@
 
 このリポジトリを扱うすべてのAIモデル・エージェントは、以下のルールを必ず順守すること。
 
+## パッケージの責務
+
+### Controlパッケージ
+このリポジトリではロボコンの定石である「ストラテジパターン」を採用する。
+「難所」をシナリオ(Scenario)、難所の中の「状態」をシーン(Scene)と定義する。
+Controlパッケージにはシナリオ・シーンのインターフェース(IScenario, IScene)と、
+それらを実行管理するランナー(ScenarioRunner, SceneRunner)を格納する。
+
+### Scenarioパッケージ
+具象シナリオ(SampleScenario, SumoScenario)を格納する。
+シナリオは複数のシーンを組み合わせて難所全体の流れを定義する。
+
+### Sceneパッケージ
+具象シーン(DrivingScene, BottleSearchScene, ForkScanScene, BottleApproachScene)を格納する。
+具象シーンでは、判定クラスと走行クラスを用いて走行体を制御する。
+※ 改善の余地があるため、このパッケージの構成は厳密なルールとして縛らない。
+
+### Deviceパッケージ
+デバイスインスタンスの二重生成を防ぐためにRobotContext構造体でシングルトーン設計にしている。
+SPIKEAPIのラッパーをDeviceパッケージに格納する。
+
+### Drivingパッケージ
+具象走行クラス(StraightDriving, TurnDriving, TurnToHeadingDriving, lineTrace)を格納する。
+※ 改善の余地があるため、このパッケージの構成は厳密なルールとして縛らない。
+
+### Judgementパッケージ
+具象判定クラス(AngleJudgement, DistanceJudgement, HeadingJudgement, LineJudgement,
+BottleDetectionJudgement)を格納する。
+※ 改善の余地があるため、このパッケージの構成は厳密なルールとして縛らない。
+
+### Calculationパッケージ
+自己位置推定(Odometry)やPID制御(PidController)など、計算ロジックを格納する。
+
+### パッケージ間の依存関係
+- Scenarioパッケージ → Sceneパッケージ（シナリオがシーンを組み立てる）
+- Sceneパッケージ → Drivingパッケージ / Judgementパッケージ / Calculationパッケージ
+- Drivingパッケージ・Judgementパッケージ → Deviceパッケージ（デバイスへ直接アクセス）
+
 ## domain-doc との関係
 
 `doc/domain-doc/` は git subtree として管理されており、単独のリポジトリ
