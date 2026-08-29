@@ -2,6 +2,43 @@
 
 このリポジトリを扱うすべてのAIモデル・エージェントは、以下のルールを必ず順守すること。
 
+## セットアップ・ビルドで困ったとき
+
+ユーザーが Make / Docker の導入、`make build`、`make upload`、USB 書き込みなどで詰まったら、記憶や一般論だけで答えず、必ず次を読んで手順を教えること。
+
+- 導入（GNU Make、Docker、usbipd）: `doc/setup.md`
+- ビルドと実機書き込み: `doc/build.md`
+- `origin` と domain-doc の取り違え: `doc/git-remotes.md`
+
+ドキュメントに書いてある手順を先に示し、環境（Windows / WSL / Linux）に合わせて具体的な次のコマンドを出すこと。
+
+## コミットメッセージ
+
+[Conventional Commits](https://www.conventionalcommits.org/ja/v1.0.0/) に従い、要約は日本語で書く。
+`<type>` は英語、その後ろの説明は日本語。scope は任意。
+
+```
+<type>(任意のscope): 日本語の要約
+```
+
+よく使う type:
+
+- `feat`: 新機能
+- `fix`: バグ修正
+- `docs`: ドキュメント
+- `build`: ビルドや Docker / Make
+- `refactor`: 挙動を変えない整理
+- `chore`: 雑務
+
+例:
+
+```
+fix: USB未接続時のエラーを分かりやすくする
+docs: セットアップ手順を doc/setup.md に分離する
+```
+
+本文が必要なら空行のあとに、なぜその変更かを日本語で書く。
+
 ## パッケージの責務
 
 ### Controlパッケージ
@@ -39,6 +76,13 @@ BottleDetectionJudgement)を格納する。
 - Scenarioパッケージ → Sceneパッケージ（シナリオがシーンを組み立てる）
 - Sceneパッケージ → Drivingパッケージ / Judgementパッケージ / Calculationパッケージ
 - Drivingパッケージ・Judgementパッケージ → Deviceパッケージ（デバイスへ直接アクセス）
+
+## Git リモート
+
+`origin` はこのアプリ本体（[KAIT-WHALES/whale-done](https://github.com/KAIT-WHALES/whale-done)）を指す。
+`domain-doc` はドキュメント専用リポジトリで、`git push` の既定先ではない。
+
+`origin` が domain-doc を指している、URL に `domain-doc/.git` のような余分な `/` がある、といった状態では fetch / push が失敗する。確認と直し方は `doc/git-remotes.md` を見ること。
 
 ## domain-doc との関係
 

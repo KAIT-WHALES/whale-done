@@ -7,10 +7,14 @@ services:
         SPIKE_RT_REF: ${SPIKE_RT_REF:-etrobo}
     image: etrobo-basic-builder:latest
     tty: true
-    working_dir: /opt/spike-rt/sdk/workspace/${APP_IMG:-kait-etrobocon2026}
+    working_dir: /opt/spike-rt/sdk/workspace/${APP_IMG:-whale-done}
     privileged: true
     device_cgroup_rules:
       - "c 189:* rmw"
     volumes:
-      - ./:/opt/spike-rt/sdk/workspace/${APP_IMG:-kait-etrobocon2026}
+      - spike-rt:/opt/spike-rt
+      - ./:/opt/spike-rt/sdk/workspace/${APP_IMG:-whale-done}
       - /dev/bus/usb:/dev/bus/usb
+
+volumes:
+  spike-rt:
