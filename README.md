@@ -1,87 +1,49 @@
-# Dockerによる環境構築とmakeコマンドの使い方
+# ETロボコン2026
 
-このリポジトリは、ETロボコン向けにリポジトリルートをアプリ配置として開発し、
-ルートの独自 `Makefile` から `asp.bin` を生成できるようにした構成です。
+SPIKE Prime（Re-HackS）向けの SPIKE-RT アプリケーションです。
+入口は `make` で、ビルド本体は Docker 内の SPIKE-RT が担当します。
 
-`spike-rt` 本体は `Dockerfile` のビルド時に自動で clone されます。
+## 必要なもの
 
-## 1) 環境構築
+- [GNU Make](https://www.gnu.org/software/make/)
+- [Docker](https://docs.docker.com/get-docker/)（Compose V2 を含む）
 
-### 初回セットアップ
-
-```bash
-docker compose build
-```
-
-### 二回目以降
+導入手順は [doc/setup.md](doc/setup.md) を見てください。入ったら Docker を起動した状態で:
 
 ```bash
-docker compose up -d
+make build    # asp.bin を作る
+make upload   # 実機へ書く（ハブは DFU モード）
+make help     # コマンドと実行モードの確認
 ```
 
-### Dockerの構成を変更した時、ついでに起動したいとき
+コマンドの詳細・ログ・USB は [doc/build.md](doc/build.md) です。
+
+Make や Docker の入れ方、ビルドや書き込みで詰まったときは、このリポジトリを開いた状態で AI に聞いてください。導入は `doc/setup.md`、ビルドは `doc/build.md` を見て案内します。
+
+## 構成
 
 ```
-docker compose up -d --build
+.
+├── Makefile          # 開発の入口。Docker を起動して SPIKE-RT の make img を呼ぶ
+├── Makefile.inc      # アプリのソースとコンパイルオプション
+├── Dockerfile        # ビルド用イメージ（SPIKE-RT とクロスコンパイラ）
+├── compose.yml
+├── usb-setup.bat     # Windows / WSL で USB を渡す（make upload が自動実行）
+├── app.cpp / app.cfg / app.h
+├── src/              # アプリケーション
+│   ├── Control/      # シナリオ・シーンの実行管理
+│   ├── Scenario/     # 難所全体の流れ
+│   ├── Scene/        # 難所の中の状態
+│   ├── driving/      # 走行
+│   ├── Judgement/    # 判定
+│   ├── Device/       # センサ・モータのラッパ
+│   └── Calculation/  # 自己位置推定・PID など
+└── doc/
+    ├── setup.md      # Make / Docker の導入
+    ├── build.md      # ビルドと書き込み
+    ├── git-remotes.md # origin と domain-doc のリモート
+    ├── sumo.md       # ET相撲の攻略メモ
+    └── domain-doc/   # 競技・走行体の資料（別リポジトリ）
 ```
 
-## 2) プロジェクトのビルド(asp.binの生成)
-
-```bash
-docker compose run --rm builder make build
-```
-
-または、コンテナの中に入って仮想ターミナルでビルドをする方法もあります。
-
-```bash
-# コンテナの仮想ターミナルに入る
-docker exec -it 2026_etrobo_workspace-builder-1 bash
-
-# ビルドする
-make build
-```
-
-Docker Desktopを使っている場合は
-Container > etrobo2026_etrobo_workspace > builder > Exec
-でコンテナのターミナルを使えます。
-その場合も同様に`make build`を実行する。
-
-既定では出力を簡略化しており、`building...` のような最小表示になります。
-詳細ログを見たい場合は、以下を使ってください。
-
-```bash
-QUIET=0 make build
-```
-
-`make build` は内部でコンテナ内の `spike-rt` ビルドを実行し、
-`asp.bin` をコンテナ内 `workspace` に生成します。
-
-- `Makefile.inc` を読み込み
-- ルート配下のすべての `*.cpp` をコンパイル
-- `asp.bin` をコンテナ内 `workspace` に生成
-
-## 3) 実機にasp.binをアップロード
-
-実機へのアップロードを行う前に必ず`usb-setup.bat`を実行してください。
-実行には以下のコマンドか、直接バッチファイルをダブルクリックで実行してください。
-
-```bash
-cmd /c ./usb-setup.sh
-```
-
-`make upload` はコンテナ内で `build` と `upload` を連続実行します。
-
-```bash
-docker compose run --rm builder make upload
-```
-
-`make upload-nobuild` は `asp.bin` が既に生成済みのときに、
-ビルドを省略して `upload` だけを実行します。
-`/opt/spike-rt/sdk/workspace/asp.bin` が無い場合は即エラー終了します。
-
-```bash
-docker compose run --rm builder make upload-nobuild
-```
-
-Windows + Docker Desktop の場合、USB デバイスを Linux 側へアタッチしていないと コンテナからは見えません。  
-そのため、WindowsからDockerコンテナ(WSL)へのUSBのアタッチは、`usb-setup.bat`を利用します。  
+パッケージの役割は [AGENTS.md](AGENTS.md)、競技まわりは [doc/domain-doc/](doc/domain-doc/) を参照してください。Git の `origin` は whale-done です。取り違えたときは [doc/git-remotes.md](doc/git-remotes.md) を見てください。

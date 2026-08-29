@@ -1,0 +1,6 @@
+.git
+.opencode
+build
+spikeapi
+*.bin
+build.log
