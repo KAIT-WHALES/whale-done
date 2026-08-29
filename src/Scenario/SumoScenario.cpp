@@ -1,0 +1,109 @@
+#include "SumoScenario.hpp"
+
+#include "../Scene/DrivingScene.hpp"
+#include "../Scene/BottleSearchScene.hpp"
+#include "../Scene/ForkScanScene.hpp"
+#include "../Scene/BottleApproachScene.hpp"
+
+#include "../Driving/lineTrace.hpp"
+#include "../Driving/StraightDriving.hpp"
+#include "../Driving/TurnToHeadingDriving.hpp"
+
+#include "../Judgement/DistanceJudgement.hpp"
+#include "../Judgement/HeadingJudgement.hpp"
+#include "../Judgement/LineJudgement.hpp"
+
+#include <cstdio>
+
+namespace kait {
+
+namespace {
+constexpr double kPi = 3.14159265358979;
+}  // namespace
+
+SumoScenario::SumoScenario(const SumoScenarioConfig& config) : config_(config) {}
+
+void SumoScenario::onEnter(RobotContext& ctx) {
+    ctx.debug.activeScenario = "SumoScenario";
+    // 探索セッション開始時に一度だけリセットする
+    // （各 BottleSearchScene::onEnter ではリセットしない）
+    bottleDetection_.reset();
+    bottleCalculator_.reset();
+
+    const double scanMaxAngleRad = config_.scanMaxAngleDeg * kPi / 180.0;
+    const double scanStepAngleRad = config_.scanStepAngleDeg * kPi / 180.0;
+    const BottleSearchSceneConfig searchConfig {
+        scanMaxAngleRad,
+        scanStepAngleRad,
+        config_.scanPauseSec,
+        config_.bottleDetectionThresholdMm,
+        config_.scanTurnPower,
+        config_.headingToleranceRad,
+        config_.lineIgnoreMarginRad,
+    };
+    const BottleApproachSceneConfig approachConfig {
+        config_.headingToleranceRad,
+        config_.approachTurnPower,
+        config_.approachPower,
+        config_.minMoveDistanceMm,
+    };
+
+    // 右ラインの青マーカーを起点に指定距離だけライントレースする
+    sceneRunner_.addScene(std::make_unique<DrivingScene>(
+        std::make_unique<LineTrace>(config_.lineTracePower),
+        std::make_unique<DistanceJudgement>(config_.lineTraceDistanceMm),
+        "Sumo1_LineTrace"));
+
+    // 走行体の向きが黒ラインと平行になるように角度を調整する
+    sceneRunner_.addScene(std::make_unique<DrivingScene>(
+        std::make_unique<TurnToHeadingDriving>(0.0, config_.postureTurnPower),
+        std::make_unique<HeadingJudgement>(0.0, config_.headingToleranceRad),
+        "Sumo2_PostureAlign"));
+
+    // 左方向へ最大180度その場旋回しながらボトルを探索する。
+    // 必ず2回実行する（検知結果はBottlePositionCalculatorに累積され、2回目完了時に確定する）。
+    sceneRunner_.addScene(std::make_unique<BottleSearchScene>(
+        bottleCalculator_, searchConfig, false, "Sumo3_BottleSearch1"));
+    sceneRunner_.addScene(std::make_unique<BottleSearchScene>(
+        bottleCalculator_, searchConfig, true, "Sumo4_BottleSearch2"));
+
+    // 探索で未検出だった場合の代替フロー。探索済みの場合は内部でスキップされる
+    sceneRunner_.addScene(std::make_unique<ForkScanScene>(
+        bottleDetection_, "Sumo5_ForkScan"));
+
+    // 記録した検知情報をもとにボトルへ接近する（Y軸→X軸(左)の順で移動）
+    // ボトルが未検出の場合はスキップされる
+    sceneRunner_.addScene(std::make_unique<BottleApproachScene>(
+        bottleDetection_, approachConfig, "Sumo6_BottleApproach"));
+
+    // 左側の黒ラインに到達するまでボトルを押し出す
+    sceneRunner_.addScene(std::make_unique<DrivingScene>(
+        std::make_unique<StraightDriving>(config_.pushPower),
+        std::make_unique<LineJudgement>(),
+        "Sumo7_Push"));
+
+    sceneRunner_.start(ctx);
+    fprintf(ctx.device.fp, "[SumoScenario] onEnter\n");
+}
+
+ScenarioStatus SumoScenario::tick(RobotContext& ctx) {
+    sceneRunner_.tick(ctx);
+
+    if (sceneRunner_.finished()) {
+        return ScenarioStatus::Success;
+    }
+    return ScenarioStatus::Running;
+}
+
+void SumoScenario::onExit(RobotContext& ctx) {
+    fprintf(ctx.device.fp, "[SumoScenario] onExit\n");
+    sceneRunner_.reset(ctx);
+    ctx.debug.activeScenario.clear();
+    ctx.debug.activeScene.clear();
+}
+
+void SumoScenario::reset() {
+    sceneRunner_.clear();
+}
+
+}  // namespace kait

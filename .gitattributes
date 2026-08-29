@@ -1,0 +1,13 @@
+# テキストファイルは LF に統一する（WSL/Windows 間での改行コード差を防ぐ）
+* text=auto eol=lf
+
+# Windows バッチは CRLF を維持する
+*.bat text eol=crlf
+
+# バイナリは変換しない
+*.bin binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.srec binary
+*.syms binary
