@@ -20,7 +20,7 @@ powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ^
   "$ErrorActionPreference='Stop';" ^
   "function Get-Lego { $s=usbipd state|ConvertFrom-Json; $d=@($s.Devices|Where-Object{($_.Description -match 'LEGO|DFU|SPIKE|MINDSTORMS' -or $_.InstanceId -match 'VID_0694') -and $_.BusId}|Sort-Object BusId); if(-not $d){return $null}; $f=@($d|Where-Object{$_.Description -match 'DFU'}); if($f){$f[0]}else{$d[0]} };" ^
   "Write-Host 'Detecting LEGO USB device...';" ^
-  "$dev=Get-Lego; if(-not $dev){ Write-Host 'ERROR: LEGO USB not found. Connect the hub (DFU if uploading).' -ForegroundColor Red; exit 3 };" ^
+  "$dev=Get-Lego; if(-not $dev){ Write-Host 'ERROR: LEGO USB not found. Hub is not connected.' -ForegroundColor Red; exit 3 };" ^
   "Write-Host ('USB_BUSID='+$dev.BusId+'  '+$dev.Description);" ^
   "if($dev.ClientIPAddress){ Write-Host ('Already attached: '+$dev.ClientIPAddress); exit 0 };" ^
   "usbipd bind --busid $dev.BusId 2>$null | Out-Null;" ^

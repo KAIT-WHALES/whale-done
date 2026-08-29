@@ -23,7 +23,7 @@ FORCE=1 make docker-image
 
 ### ログ
 
-既定は `building...` だけの簡易表示です。失敗時は `build.log` の末尾を出します。
+既定は `building...` だけの簡易表示です。失敗したときはエラー行だけ出します。全文は `build.log` です。
 
 ```bash
 QUIET=0 make build

@@ -30,8 +30,11 @@ endif
 # MSYS は Docker Desktop の docker ラッパーを優先して compose が壊れるため .exe を使う
 ifeq ($(IS_UNIX),0)
   DOCKER ?= docker.exe
+  # MSYS は cmd.exe /c の /c を C:\ に変換し、対話プロンプトが開いてしまう
+  CMD_C = cmd.exe //c
 else
   DOCKER ?= docker
+  CMD_C = cmd.exe /c
 endif
 DOCKER_COMPOSE ?= $(DOCKER) compose
 
@@ -91,6 +94,8 @@ endif
 
 DOCKER_EXEC = $(DOCKER_COMPOSE) up -d builder >/dev/null && $(DOCKER_COMPOSE) exec -T builder
 RUN_DIRECT = [ "$(IN_DOCKER)" = "1" ] || [ "$(USE_DOCKER)" = "0" ]
+# 失敗時はコンパイラ行を出さず、error / fatal / No rule だけ（ヒットしなければ末尾）
+SHOW_BUILD_ERRORS = echo "build failed. 全文: $(BUILD_LOG)"; grep -E 'fatal error:|: error:|undefined reference|No rule to make target' "$(BUILD_LOG)" || tail -n 20 "$(BUILD_LOG)"
 
 .PHONY: help docker-image native-setup usb-setup build clean clean-cache upload sync-drivers
 
@@ -123,6 +128,7 @@ endif
 	@echo "使い方:"
 	@echo "QUIET=0 make build               ビルドログの詳細を表示する"
 	@echo "BUILD_LOG=custom.log make build  ビルドログをcustom.logに出力する（QUIET=1のとき）"
+	@echo "失敗時はエラー行だけ表示する。全文は $(BUILD_LOG)"
 	@echo "USE_DOCKER=1 make build          LinuxでもDockerでビルドする"
 	@echo "USE_DOCKER=0 make build          ホストのSPIKE-RTでビルドする"
 
@@ -182,8 +188,7 @@ build: docker-image native-setup
 		if [ "$(QUIET)" = "1" ]; then \
 			$(MAKE) -C $(SPIKE_WORKSPACE_DIR) img=$(FAST_APP) > "$(BUILD_LOG)" 2>&1 || { \
 				status=$$?; \
-				echo "build failed. last logs: $(BUILD_LOG)"; \
-				tail -n 80 "$(BUILD_LOG)"; \
+				$(SHOW_BUILD_ERRORS); \
 				exit $$status; \
 			}; \
 		else \
@@ -193,8 +198,7 @@ build: docker-image native-setup
 		if [ "$(QUIET)" = "1" ]; then \
 			$(MAKE) -C $(SPIKE_WORKSPACE_DIR) img=$(APP_IMG) > "$(BUILD_LOG)" 2>&1 || { \
 				status=$$?; \
-				echo "build failed. last logs: $(BUILD_LOG)"; \
-				tail -n 80 "$(BUILD_LOG)"; \
+				$(SHOW_BUILD_ERRORS); \
 				exit $$status; \
 			}; \
 		else \
@@ -235,14 +239,20 @@ sync-drivers: docker-image native-setup
 usb-setup:
 	@if [ "$(NEED_USB_SETUP)" != "1" ]; then exit 0; fi; \
 	echo "USB を WSL へアタッチしています..."; \
-	if command -v wslpath >/dev/null 2>&1; then \
-		cmd.exe /c "$$(wslpath -w "$(CURDIR)/usb-setup.bat") --no-pause"; \
+	if [ "$(IS_UNIX)" = "1" ] && command -v wslpath >/dev/null 2>&1; then \
+		$(CMD_C) "$$(wslpath -w "$(CURDIR)/usb-setup.bat") --no-pause"; \
 	else \
-		cmd.exe /c "usb-setup.bat --no-pause"; \
-	fi || { \
-		echo "ERROR: USB のアタッチに失敗しました。ハブを接続し、必要なら DFU モードにしてください。" >&2; \
+		$(CMD_C) "usb-setup.bat --no-pause"; \
+	fi; \
+	status=$$?; \
+	if [ $$status -eq 0 ]; then exit 0; fi; \
+	if [ $$status -eq 3 ]; then \
+		echo "ERROR: LEGO ハブが PC に接続されていません。" >&2; \
+		echo "USB を挿してください。書き込み時は DFU モード（電源オフ → Bluetooth ボタンを押しながら接続）が必要です。" >&2; \
 		exit 2; \
-	}
+	fi; \
+	echo "ERROR: USB のアタッチに失敗しました (exit $$status)。usbipd と管理者権限を確認してください。" >&2; \
+	exit 2
 
 upload: docker-image native-setup usb-setup
 	@if [ "$(FROM_HOST)" != "1" ]; then echo "Uploading to SPIKE..."; fi
