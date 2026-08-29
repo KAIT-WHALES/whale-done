@@ -178,7 +178,7 @@ void BottleSearchScene::finishSearch(RobotContext& ctx, const char* reason) {
 
 void BottleSearchScene::beginHeadingAlign(RobotContext& ctx, const char* reason) {
     setHeadingTarget(recoveryDriving_, recoveryJudgement_, 0.0);
-    recoveryDriving_.inspection(ctx);
+    recoveryDriving_.reset(ctx);
     fprintf(ctx.device.fp, "[%s] %s heading=%.2f\n",
             label_, reason, ctx.odometry.getPosition().heading);
 }

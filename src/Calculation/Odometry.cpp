@@ -8,13 +8,18 @@ Odometry::Odometry()
     : position_{0.0, 0.0, 0.0},
       prevLeftEncoder_(0),
       prevRightEncoder_(0),
-      initialized_(false) {}
+      initialized_(false),
+      travelledMm_(0.0),
+      totalRotationRad_(0.0) {}
 
 void Odometry::update(int32_t leftEncoder, int32_t rightEncoder, double gyroHeadingRad) {
+    gyroHeadingRad = utility::normalizeAngle(gyroHeadingRad);
+
     if (!initialized_) {
-        // 初回呼び出し時はエンコーダの初期値を記録するのみ
+        // 初回呼び出し時はエンコーダとheadingの初期値を記録するのみ
         prevLeftEncoder_ = leftEncoder;
         prevRightEncoder_ = rightEncoder;
+        position_.heading = gyroHeadingRad;
         initialized_ = true;
         return;
     }
@@ -34,8 +39,14 @@ void Odometry::update(int32_t leftEncoder, int32_t rightEncoder, double gyroHead
     // position_.y += distance * std::sin(midHeading);
     // position_.heading += dTheta;
 
+    // 積算走行距離（符号なし）。旋回のみのtickではdistance=0なので増えない。
+    travelledMm_ += std::abs(distance);
+
+    // 積算回転量（符号つき）。±π境界を跨いでも2πと誤検出しないよう、
+    // tick間の最短差分をnormalizeAngleで求めてから足し込む。
+    totalRotationRad_ += utility::normalizeAngle(gyroHeadingRad - position_.heading);
+
     // ジャイロだけ信用する
-    gyroHeadingRad = utility::normalizeAngle(gyroHeadingRad);
     position_.x += distance * std::cos(gyroHeadingRad);
     position_.y += distance * std::sin(gyroHeadingRad);
     position_.heading = gyroHeadingRad;
@@ -49,11 +60,21 @@ const Position& Odometry::getPosition() const {
     return position_;
 }
 
+double Odometry::travelledMm() const {
+    return travelledMm_;
+}
+
+double Odometry::totalRotationRad() const {
+    return totalRotationRad_;
+}
+
 void Odometry::reset() {
     position_ = {0.0, 0.0, 0.0};
     prevLeftEncoder_ = 0;
     prevRightEncoder_ = 0;
     initialized_ = false;
+    travelledMm_ = 0.0;
+    totalRotationRad_ = 0.0;
 }
 
 }  // namespace kait

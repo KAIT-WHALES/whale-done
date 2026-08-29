@@ -4,7 +4,7 @@ namespace kait {
 
 TurnDriving::TurnDriving(int turnPower) : turnPower_(turnPower) {}
 
-void TurnDriving::inspection(RobotContext& ctx) {
+void TurnDriving::reset(RobotContext& ctx) {
     // その場旋回に事前準備は不要
 }
 

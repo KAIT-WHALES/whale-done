@@ -7,7 +7,7 @@ namespace kait {
 class StraightDriving : public IDriving {
 public:
     explicit StraightDriving(int power = 30);
-    void inspection(RobotContext& ctx) override;
+    void reset(RobotContext& ctx) override;
     void run(RobotContext& ctx) override;
 
 private:

@@ -13,8 +13,8 @@ DrivingScene::DrivingScene(std::unique_ptr<IDriving> driving,
 
 void DrivingScene::onEnter(RobotContext& ctx) {
     ctx.debug.activeScene = label_;
-    // 走行クラスの事前検査を実行する
-    driving_->inspection(ctx);
+    // 走行クラスの内部状態をリセットする
+    driving_->reset(ctx);
     // 判定クラスをリセットする（距離判定の開始地点記録など）
     judgement_->reset();
     fprintf(ctx.device.fp, "[%s] onEnter\n", label_);

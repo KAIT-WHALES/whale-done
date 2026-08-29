@@ -7,7 +7,7 @@ namespace kait {
 class TurnDriving : public IDriving {
 public:
     explicit TurnDriving(int turnPower = 20);
-    void inspection(RobotContext& ctx) override;
+    void reset(RobotContext& ctx) override;
     void run(RobotContext& ctx) override;
 
 private:

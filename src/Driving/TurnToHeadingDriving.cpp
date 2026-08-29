@@ -23,7 +23,7 @@ void TurnToHeadingDriving::resetTurnState() {
     havePrevHeading_ = false;
 }
 
-void TurnToHeadingDriving::inspection(RobotContext& ctx) {
+void TurnToHeadingDriving::reset(RobotContext& ctx) {
     (void)ctx;
     resetTurnState();
 }

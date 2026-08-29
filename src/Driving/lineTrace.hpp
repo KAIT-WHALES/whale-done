@@ -10,7 +10,7 @@ class LineTrace : public IDriving {
 public:
     // baseSpeedとPIDゲインをコンストラクタで指定可能
     LineTrace(int baseSpeed = 40, double kp = 0.7, double ki = 0.0, double kd = 0.0);
-    void inspection(RobotContext& ctx) override;
+    void reset(RobotContext& ctx) override;
     void run(RobotContext& ctx) override;
 
 private:

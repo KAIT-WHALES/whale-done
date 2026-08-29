@@ -5,8 +5,10 @@ namespace kait {
 LineTrace::LineTrace(int baseSpeed, double kp, double ki, double kd)
     : baseSpeed_(baseSpeed), pidController_(kp, ki, kd) {}
 
-void LineTrace::inspection(RobotContext& ctx) {
-    // ライントレースに事前準備は不要
+void LineTrace::reset(RobotContext& ctx) {
+    (void)ctx;
+    // PIDの積分値・前回偏差をシーン跨ぎで持ち越さないようにする
+    pidController_.reset();
 }
 
 void LineTrace::run(RobotContext& ctx) {

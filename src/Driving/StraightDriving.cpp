@@ -4,7 +4,7 @@ namespace kait {
 
 StraightDriving::StraightDriving(int power) : power_(power) {}
 
-void StraightDriving::inspection(RobotContext& ctx) {
+void StraightDriving::reset(RobotContext& ctx) {
     // 直進走行に事前準備は不要
 }
 

@@ -9,7 +9,7 @@ namespace kait {
 class TurnToHeadingDriving : public IDriving {
 public:
     explicit TurnToHeadingDriving(double targetHeadingRad = 0.0, int turnPower = 20);
-    void inspection(RobotContext& ctx) override;
+    void reset(RobotContext& ctx) override;
     void run(RobotContext& ctx) override;
 
     // 目標角度を動的に変更する
