@@ -24,6 +24,7 @@ BottleSearchScene::BottleSearchScene(BottleSampler& sampler, const Config& confi
     turningStep_.addGuard(segmentAngleGuard_, kSegmentEnd);
     addStep(turningStep_);  // kTurningIndex
 
+    pausingStep_.addObserver(sampler_);  // 停止中に距離センサをサンプル窓へ蓄積する
     pausingStep_.addGuard(lineAbortGuard_, kLineFound);
     pausingStep_.addGuard(bottleFoundGuard_, kBottleFound);
     pausingStep_.addGuard(pauseEndGuard_, kPauseEnd);
