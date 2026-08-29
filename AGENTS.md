@@ -12,6 +12,33 @@
 
 ドキュメントに書いてある手順を先に示し、環境（Windows / WSL / Linux）に合わせて具体的な次のコマンドを出すこと。
 
+## コミットメッセージ
+
+[Conventional Commits](https://www.conventionalcommits.org/ja/v1.0.0/) に従い、要約は日本語で書く。
+`<type>` は英語、その後ろの説明は日本語。scope は任意。
+
+```
+<type>(任意のscope): 日本語の要約
+```
+
+よく使う type:
+
+- `feat`: 新機能
+- `fix`: バグ修正
+- `docs`: ドキュメント
+- `build`: ビルドや Docker / Make
+- `refactor`: 挙動を変えない整理
+- `chore`: 雑務
+
+例:
+
+```
+fix: USB未接続時のエラーを分かりやすくする
+docs: セットアップ手順を doc/setup.md に分離する
+```
+
+本文が必要なら空行のあとに、なぜその変更かを日本語で書く。
+
 ## パッケージの責務
 
 ### Controlパッケージ
