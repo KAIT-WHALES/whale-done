@@ -2,6 +2,16 @@
 
 このリポジトリを扱うすべてのAIモデル・エージェントは、以下のルールを必ず順守すること。
 
+## セットアップ・ビルドで困ったとき
+
+ユーザーが Make / Docker の導入、`make build`、`make upload`、USB 書き込みなどで詰まったら、記憶や一般論だけで答えず、必ず次を読んで手順を教えること。
+
+- 導入（GNU Make、Docker、usbipd）: `doc/setup.md`
+- ビルドと実機書き込み: `doc/build.md`
+- `origin` と domain-doc の取り違え: `doc/git-remotes.md`
+
+ドキュメントに書いてある手順を先に示し、環境（Windows / WSL / Linux）に合わせて具体的な次のコマンドを出すこと。
+
 ## パッケージの責務
 
 ### Controlパッケージ

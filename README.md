@@ -18,6 +18,8 @@ make help     # コマンドと実行モードの確認
 
 コマンドの詳細・ログ・USB は [doc/build.md](doc/build.md) です。
 
+Make や Docker の入れ方、ビルドや書き込みで詰まったときは、このリポジトリを開いた状態で AI に聞いてください。導入は `doc/setup.md`、ビルドは `doc/build.md` を見て案内します。
+
 ## 構成
 
 ```
