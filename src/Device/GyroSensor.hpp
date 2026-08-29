@@ -11,19 +11,11 @@ private:
   spikeapi::IMU gyrosensor_;
 public:
 
-  /** 加速度 mm/s^2 */
-  struct Acceleration {
-    float x;
-    float y;
-    float z;
-  };
+  /** 加速度 mm/s^2（spikeapi::IMU::Acceleration と同じ型） */
+  using Acceleration = spikeapi::IMU::Acceleration;
 
-  /** 角速度 degree/s */
-  struct AngularVelocity {
-    float x;
-    float y;
-    float z;
-  };
+  /** 角速度 degree/s（spikeapi::IMU::AngularVelocity と同じ型） */
+  using AngularVelocity = spikeapi::IMU::AngularVelocity;
     
   /**
    * コンストラクタ

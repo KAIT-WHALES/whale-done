@@ -2,16 +2,16 @@
 
 namespace kait {
 
-void Display::showChar(char c) const {
-    // not impl yet
+void Display::showChar(const char c) {
+    display_.showChar(c);
 }
 
-void Display::showNumber(int num) const {
-    // not impl yet
+void Display::showNumber(int num) {
+    display_.showNumber(num);
 }
 
-void Display::scrollText(const char* text, int delayMs) const {
-    // not impl yet
+void Display::scrollText(const char* text, int delayMs) {
+    display_.scrollText(text, delayMs);
 }
 
 }

@@ -14,11 +14,13 @@ void ColorSensor::getColor(HSV& hsv) {
 
 void ColorSensor::getHSV(HSV& hsv) {
     // not impl yet
+    colorSensor_.getHSV(hsv);
 }
 
 int32_t ColorSensor::getReflection() {
     // not impl yet
-    return 50;
+    // return 50;
+    return colorSensor_.getReflection();
 }
 
 }
