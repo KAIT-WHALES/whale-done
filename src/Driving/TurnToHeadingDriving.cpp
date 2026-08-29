@@ -5,14 +5,13 @@
 namespace kait {
 
 namespace {
-constexpr double kCoastRad = 0.12;        // 判定許容より少し狭い範囲で停止する
 constexpr double kSingularityRad = 0.25;  // ±π付近では旋回方向を固定する
 constexpr double kKpRad = 0.7;            // この誤差で最大パワーになる
 constexpr double kKd = 8.0;               // 角速度に対する制動
 }  // namespace
 
-TurnToHeadingDriving::TurnToHeadingDriving(double targetHeadingRad, int turnPower)
-    : targetHeadingRad_(targetHeadingRad),
+TurnToHeadingDriving::TurnToHeadingDriving(const HeadingTarget& target, int turnPower)
+    : target_(target),
       turnPower_(turnPower),
       turnSign_(0),
       prevHeading_(0.0),
@@ -30,7 +29,7 @@ void TurnToHeadingDriving::reset(RobotContext& ctx) {
 
 void TurnToHeadingDriving::run(RobotContext& ctx) {
     double current = ctx.odometry.getPosition().heading;
-    double diff = utility::normalizeAngle(targetHeadingRad_ - current);
+    double diff = utility::normalizeAngle(target_.headingRad - current);
     double mag = std::abs(diff);
 
     double rate = 0.0;
@@ -41,17 +40,13 @@ void TurnToHeadingDriving::run(RobotContext& ctx) {
     prevHeading_ = current;
     havePrevHeading_ = true;
 
-    if (mag <= kCoastRad) {
-        ctx.device.motor.setPower(0, 0);
-        return;
-    }
-
     int sign = (diff >= 0.0) ? 1 : -1;
     if (mag > utility::kPi - kSingularityRad && turnSign_ != 0) {
         sign = turnSign_;
     }
     // 目標を少し通り過ぎても、許容外なら最短方向へ直す。
-    // ここで停止すると HeadingJudgement が成立せず永久ループになる。
+    // 「止めるべきタイミング」は判定（HeadingJudgement）とStepの責務なので、
+    // このクラスは自分で止まる判断をしない。
     turnSign_ = sign;
 
     double kp = static_cast<double>(turnPower_) / kKpRad;
@@ -73,11 +68,6 @@ void TurnToHeadingDriving::run(RobotContext& ctx) {
     }
     // 正のcmdはheadingを増やす左旋回。TurnDrivingの負値と同じ極性にする。
     ctx.device.motor.setPower(-power, power);
-}
-
-void TurnToHeadingDriving::setTargetHeading(double targetHeadingRad) {
-    targetHeadingRad_ = targetHeadingRad;
-    resetTurnState();
 }
 
 }  // namespace kait

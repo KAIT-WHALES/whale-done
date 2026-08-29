@@ -1,24 +1,28 @@
 #pragma once
 #include "IJudgement.hpp"
-#include "../Scene/BottleObservation.hpp"
+#include "../Calculation/BottleSampler.hpp"
 #include <cstdint>
 
 namespace kait {
 
-// 最新の計測結果が閾値以内かを判定する IJudgement 実装。
-// 超音波センサーには直接アクセスせず、IBottleObservationSource のみを参照する。
-// シーケンス番号で「同一計測結果の再判定」を防止する。
+// 「いま目の前にボトルがあるか」だけを見る判定クラス。
+// BottleSampler::latestDistanceMm()（直近1回の計測値）と閾値を比較するだけの
+// 副作用のない問い合わせ（以前はここで計測結果の「消費済みシーケンス」を管理していたが、
+// 1周期に1回しか呼ばれない前提に統一したので不要になった）。
+//
+// 「探索でボトルを見つけられたか」（複数回計測の集約）は SearchResultJudgement が見る。
+// 同じ距離センサでも見ているものの時間軸が違うため、意図的に別クラスにしている。
+//
+// この判定は接近区間（手順4）の「接近距離に到達したか」にも
+// （閾値をapproachStopDistanceMmにして）流用する。
 class BottleDetectionJudgement : public IJudgement {
 public:
-    BottleDetectionJudgement(const IBottleObservationSource& source,
-                             int32_t thresholdMm);
+    BottleDetectionJudgement(const BottleSampler& sampler, int32_t thresholdMm);
     bool judge(RobotContext& ctx) override;
-    void reset() override;
 
 private:
-    const IBottleObservationSource& source_;
+    const BottleSampler& sampler_;
     int32_t thresholdMm_;
-    uint64_t consumedSequence_ {0};
 };
 
 }  // namespace kait

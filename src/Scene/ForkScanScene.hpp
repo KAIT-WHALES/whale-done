@@ -1,24 +1,23 @@
 #pragma once
 
 #include "../Control/IScene.hpp"
-#include "BottleDetection.hpp"
 
 namespace kait {
 
 // フォーク走査シーン（ET相撲 緩和UC:01: 代替フロー）。
-// ボトル探索シーン（2回）が検知を1回もできず BottleDetection::found() が false の場合のみ実行される
-// （doc/ET相撲_シーケンス図.md §8 SD-6 参照）。
+// doc/sumo.md の「ボトルが見つからない場合の代替フロー」に対応する。
 //
-// onEnter で detection_.found() を確認し:
-//   - true  : 探索済みとして即座にシーンを終わりさせ、次シーン（=BottleApproach）へ遷移する
-//   - false : 走査を実行し、detection_.markHandled() を呼んで
-//             後続の BottleApproachScene が自身をスキップするように伝える
+// 実行するかどうか（=手順3の探索で見つけられたか）は、このシーン自身は判断しない。
+// SumoScenario がBottleSampler::found()を見て、未発見のときだけ
+// SceneRunner::jumpTo() でこのシーンへ遷移させる（見つかっていればこのシーンには
+// 一切入らない）。分岐はET相撲固有の攻略知識としてScenario側に置く設計のため
+// （2026-08-24 のシーン自己スキップ設計は、フラグの暗黙結合で経路が読めなくなる
+// 問題があったため不採用とした）。
 //
-// 走査本体はスタブ（doc 記載の動きは今後の実装で追加する）。
+// 走査本体はスタブ（doc記載の動きは今後の実装で追加する）。
 class ForkScanScene : public IScene {
 public:
-    ForkScanScene(BottleDetection& detection,
-                  const char* label = "ForkScanScene");
+    explicit ForkScanScene(const char* label = "Sumo3b_ForkScan");
 
     void onEnter(RobotContext& ctx) override;
     SceneStatus tick(RobotContext& ctx) override;
@@ -26,9 +25,7 @@ public:
     void reset() override;
 
 private:
-    BottleDetection& detection_;
     const char* label_;
-    bool skip_ {false};  // onEnter で決定（true: 走査本体を実行しない）
 };
 
 }  // namespace kait

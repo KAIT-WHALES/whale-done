@@ -1,86 +1,81 @@
 #pragma once
 
-#include "../Control/IScene.hpp"
-#include "../Judgement/AngleJudgement.hpp"
-#include "../Judgement/HeadingJudgement.hpp"
-#include "../Judgement/LineJudgement.hpp"
-#include "../Judgement/BottleDetectionJudgement.hpp"
+#include "StepScene.hpp"
 #include "../Driving/TurnDriving.hpp"
-#include "../Driving/TurnToHeadingDriving.hpp"
-#include "BottlePositionCalculator.hpp"
-#include <cstdint>
-#include <memory>
+#include "../Driving/NullDriving.hpp"
+#include "../Judgement/AngleJudgement.hpp"
+#include "../Judgement/LineAbortJudgement.hpp"
+#include "../Judgement/ElapsedTimeJudgement.hpp"
+#include "../Judgement/SearchResultJudgement.hpp"
+#include "../Calculation/Target.hpp"
+#include "../Calculation/BottleSampler.hpp"
 
 namespace kait {
 
-struct BottleSearchSceneConfig {
-    double maxScanAngleRad;
-    double scanStepAngleRad;
-    double scanPauseSec;
-    int32_t bottleDetectionThresholdMm;
-    int turnPower;
-    double headingToleranceRad;
-    double lineIgnoreMarginRad;  // 最大旋回角付近の黒線検知を無視する余裕角度（チャタリング対策）
-};
-
-// ボトル探索シーン（ET相撲 手順3/4）。
-// SumoScenario が 2 インスタンス登録し、1回目と2回目を実行する。
-// ボトル検知しても探索を終了せず計測結果を蓄積し続ける。
-// 黒線検知（最大旋回角付近を除く）で探索を終了する。
-// 2回目のインスタンス（isFinalAttempt = true）の onExit で finalize() を呼ぶ。
-class BottleSearchScene : public IScene {
+// ET相撲 手順3：距離センサで「力士ボトル」の存在を検知しながら、その場旋回で探索する。
+// 直前の手順2で既に heading=0 へ合わせてあるため、このシーンは自分で姿勢補正しない
+// （2段の状態機械を持たないよう、旋回(Turning)と停止監視(Pausing)の2つのStepと
+//   その遷移表だけでこのシーン全体を表す）。
+//
+//   旋回Step  --SegmentEnd--> 停止Step
+//             --LineFound---> シーン終了（未発見。sampler.found()==falseのまま）
+//   停止Step  --BottleFound-> sampler.commitDetection() → シーン終了（発見）
+//             --PauseEnd----> 累計角>=最大角 ? シーン終了（未発見） : 旋回Step
+//
+// 黒線検知（LineAbortJudgement）は doc/sumo.md の「終了条件A（最優先）」どおり、
+// 旋回中・停止中の両方のStepで最優先のGuardとして評価する。
+class BottleSearchScene : public StepScene {
 public:
-    BottleSearchScene(BottlePositionCalculator& calculator,
-                      const BottleSearchSceneConfig& config,
-                      bool isFinalAttempt,
-                      const char* label = "BottleSearchScene");
+    struct Config {
+        double maxScanAngleRad;
+        double scanStepAngleRad;
+        double scanPauseSec;
+        int turnPower;               // 符号込み。負値で左旋回（TurnDrivingの極性）
+        int requiredHits;            // 停止区間で「発見」と判定するのに必要なヒット数
+        int32_t bottleDetectionThresholdMm;
+        double lineIgnoreMarginRad;  // 最大旋回角付近で黒線検知を無視する余裕角度
+        double minArmRotationRad;    // 開始ラインの誤検知を無視する最低旋回量
+    };
 
-    void onEnter(RobotContext& ctx) override;
-    SceneStatus tick(RobotContext& ctx) override;
-    void onExit(RobotContext& ctx) override;
-    void reset() override;
+    BottleSearchScene(BottleSampler& sampler, const Config& config,
+                       const char* label = "Sumo3_BottleSearch");
+
+protected:
+    void onSetup(RobotContext& ctx) override;
+    void onOutcome(StepOutcome outcome, RobotContext& ctx) override;
 
 private:
-    enum class State {
-        Aligning,  // 探索前に手順2の姿勢（heading=0）へ合わせる
-        Scanning,  // 左旋回と停止を繰り返してソナーで探索中
+    enum Outcome : StepOutcome {
+        kLineFound = 1,
+        kSegmentEnd = 2,
+        kBottleFound = 3,
+        kPauseEnd = 4,
+    };
+    enum StepIndex {
+        kTurningIndex = 0,
+        kPausingIndex = 1,
     };
 
-    enum class ScanPhase {
-        Turning,
-        Pausing,
-    };
+    void beginNextSegment();
 
-    SceneStatus tickAligning(RobotContext& ctx);
-    SceneStatus tickScanning(RobotContext& ctx);
-    SceneStatus runScanStep(RobotContext& ctx);
-    void beginScanning(RobotContext& ctx);
-    void beginNextScanSegment();
-    void beginHeadingAlign(RobotContext& ctx, const char* reason);
-    bool shouldAbortByLine(RobotContext& ctx);
-    void finishSearch(RobotContext& ctx, const char* reason);
+    BottleSampler& sampler_;
+    Config config_;
 
-    BottlePositionCalculator& calculator_;
-    const char* label_;
-    BottleSearchSceneConfig config_;
-    bool isFinalAttempt_;
-
-    // 探索フェーズで使う走行・判定クラス
-    TurnDriving scanDriving_;
-    TurnToHeadingDriving recoveryDriving_;
-    AngleJudgement segmentAngleJudgement_;
-    AngleJudgement lineAbortArmJudgement_;  // 開始ラインを外すまでの最低旋回角
-    HeadingJudgement recoveryJudgement_;
-
-    std::unique_ptr<IJudgement> lineJudgement_;
-    std::unique_ptr<IJudgement> bottleJudgement_;  // BottleDetectionJudgement
-
+    double scanStartRotationRad_;
     double completedScanAngleRad_;
     double currentSegmentAngleRad_;
-    double pauseStartSec_;
-    bool lineAbortArmed_;  // 開始ラインを外したあと、黒線終了条件を有効にする
-    State state_;
-    ScanPhase scanPhase_;
+
+    AngleTarget segmentAngleTarget_;
+    TurnDriving turningDriving_;
+    AngleJudgement segmentAngleGuard_;
+    LineAbortJudgement lineAbortGuard_;
+    Step turningStep_;
+
+    NullDriving pausingDriving_;
+    DurationTarget pauseTarget_;
+    ElapsedTimeJudgement pauseEndGuard_;
+    SearchResultJudgement bottleFoundGuard_;
+    Step pausingStep_;
 };
 
 }  // namespace kait

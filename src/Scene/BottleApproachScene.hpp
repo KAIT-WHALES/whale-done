@@ -1,63 +1,46 @@
 #pragma once
 
-#include "../Control/IScene.hpp"
-#include "../Judgement/HeadingJudgement.hpp"
-#include "../Judgement/DistanceJudgement.hpp"
-#include "../Driving/TurnToHeadingDriving.hpp"
+#include "StepScene.hpp"
 #include "../Driving/StraightDriving.hpp"
-#include "BottleDetection.hpp"
+#include "../Judgement/BottleDetectionJudgement.hpp"
+#include "../Judgement/DistanceJudgement.hpp"
+#include "../Calculation/Target.hpp"
+#include "../Calculation/BottleSampler.hpp"
 
 namespace kait {
 
-struct BottleApproachSceneConfig {
-    double headingToleranceRad;
-    int turnPower;
-    int approachPower;
-    double minMoveDistanceMm;
-};
-
-// ボトル接近・回り込みシーン（ET相撲 手順5）。
-// BottleSearchSceneが記録したボトルの絶対座標(BottleDetection)をもとに、
-// マンハッタン距離の経路でボトルへ接近する。
-// ボトルの押し出し方向を必ず「左側」にするため、
-// 内部ステートマシンで「Y軸方向の移動 → X軸方向（左）の移動」の順序を固定する。
-// heading=0を基準方向（Y軸）とするオドメトリ座標系のため、
-// オドメトリのx成分がY軸（前後）、y成分がX軸（左右）の移動量に対応する。
-class BottleApproachScene : public IScene {
+// ET相撲 手順4後半：向きを合わせた後、ボトルへ向かって直線的に走行する。
+// 主終了条件は距離センサの実測値が指定接近距離に到達したこと（BottleDetectionJudgementを
+// approachStopDistanceMmで流用する）。ソナーが安定しない場合の保険として、
+// 積算走行距離がapproachMaxDistanceMmに達したら強制終了する（優先度は保険の方を低くする）。
+class BottleApproachScene : public StepScene {
 public:
-    BottleApproachScene(BottleDetection& detection,
-                         const BottleApproachSceneConfig& config,
-                         const char* label = "BottleApproachScene");
-
-    void onEnter(RobotContext& ctx) override;
-    SceneStatus tick(RobotContext& ctx) override;
-    void onExit(RobotContext& ctx) override;
-    void reset() override;
-
-private:
-    enum class State {
-        TurningToY,
-        ApproachingY,
-        TurningToX,
-        ApproachingX,
-        Completed,
-        Skipped,   // フォーク走査シーンが処理を引き受けたため接近を実行しない
+    struct Config {
+        int power;
+        int32_t approachStopDistanceMm;
+        double approachMaxDistanceMm;
     };
 
-    // X軸(左右)方向へ旋回する準備をし、状態をTurningToXへ遷移させる
-    void beginTurnToX();
+    BottleApproachScene(BottleSampler& sampler, const Config& config,
+                         const char* label = "Sumo4_BottleApproach");
 
-    BottleDetection& detection_;
-    const char* label_;
-    BottleApproachSceneConfig config_;
+protected:
+    void onSetup(RobotContext& ctx) override;
+    void onOutcome(StepOutcome outcome, RobotContext& ctx) override;
 
-    TurnToHeadingDriving turnDriving_;
-    HeadingJudgement headingJudgement_;
-    StraightDriving straightDriving_;
-    DistanceJudgement distanceJudgement_;
+private:
+    enum Outcome : StepOutcome {
+        kBottleReached = 1,
+        kMaxDistanceReached = 2,
+    };
 
-    State state_;
-    double dSidewaysMm_;  // X軸方向（左右）の符号付き移動量
+    BottleSampler& sampler_;
+    Config config_;
+    StraightDriving driving_;
+    BottleDetectionJudgement stopGuard_;
+    DistanceTarget maxDistanceTarget_;
+    DistanceJudgement maxDistanceGuard_;
+    Step step_;
 };
 
 }  // namespace kait

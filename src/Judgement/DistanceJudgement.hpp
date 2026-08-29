@@ -1,28 +1,24 @@
 #pragma once
 #include "IJudgement.hpp"
-#include <cstdint>
+#include "../Calculation/Target.hpp"
 
 namespace kait {
 
-// 走行距離が目標距離に達したかを判定するクラス
+// 走行距離が目標距離に達したかを判定するクラス。
+// Odometry::travelledMm()（積算走行距離）を見るだけで、車輪定数などの演算は持たない
+// （以前は Odometry と同じ計算をここでも再定義していた）。
+// reset() 後の最初の judge(ctx) 呼び出しで、そのときの travelledMm() を基準点として
+// 遅延取得する（reset() 自体には RobotContext が渡らないため）。
 class DistanceJudgement : public IJudgement {
 public:
-    explicit DistanceJudgement(double targetDistanceMm);
+    explicit DistanceJudgement(const DistanceTarget& target);
     bool judge(RobotContext& ctx) override;
     void reset() override;
 
-    // 目標距離を動的に変更する（実行時に算出した距離を使う場合など）
-    void setTargetDistance(double targetDistanceMm);
-
 private:
-    double targetDistanceMm_;
-    int32_t startLeftEncoder_;
-    int32_t startRightEncoder_;
+    const DistanceTarget& target_;
+    double startTravelledMm_;
     bool initialized_;
-
-    // 車輪パラメータ（Odometryと同一値）
-    static constexpr double kWheelDiameterMm = 56.0;
-    static constexpr double kMmPerCount = (kWheelDiameterMm * 3.14159265358979) / 360.0;
 };
 
 }  // namespace kait

@@ -1,17 +1,13 @@
 #include "SumoScenario.hpp"
 
-#include "../Scene/DrivingScene.hpp"
+#include "../Scene/LineTraceScene.hpp"
+#include "../Scene/PostureAlignScene.hpp"
 #include "../Scene/BottleSearchScene.hpp"
 #include "../Scene/ForkScanScene.hpp"
+#include "../Scene/TurnToBottleScene.hpp"
 #include "../Scene/BottleApproachScene.hpp"
-
-#include "../Driving/lineTrace.hpp"
-#include "../Driving/StraightDriving.hpp"
-#include "../Driving/TurnToHeadingDriving.hpp"
-
-#include "../Judgement/DistanceJudgement.hpp"
-#include "../Judgement/HeadingJudgement.hpp"
-#include "../Judgement/LineJudgement.hpp"
+#include "../Scene/PushAlignScene.hpp"
+#include "../Scene/PushScene.hpp"
 
 #include <cstdio>
 
@@ -22,68 +18,74 @@ SumoScenario::SumoScenario(const SumoScenarioConfig& config) : config_(config) {
 void SumoScenario::onEnter(RobotContext& ctx) {
     ctx.debug.activeScenario = "SumoScenario";
     // 探索セッション開始時に一度だけリセットする
-    // （各 BottleSearchScene::onEnter ではリセットしない）
-    bottleDetection_.reset();
-    bottleCalculator_.reset();
+    bottleSampler_.reset();
+
+    // Lコース=+1.0, Rコース=-1.0。フィールドがLコースと線対称なため、
+    // 旋回方向と目標方位はこの符号を掛けるだけで両コースに対応する。
+    const double courseSign = ctx.calibration.isLeftCourse ? 1.0 : -1.0;
 
     const double scanMaxAngleRad = utility::degToRad(config_.scanMaxAngleDeg);
     const double scanStepAngleRad = utility::degToRad(config_.scanStepAngleDeg);
-    const BottleSearchSceneConfig searchConfig {
-        scanMaxAngleRad,
-        scanStepAngleRad,
-        config_.scanPauseSec,
-        config_.bottleDetectionThresholdMm,
-        config_.scanTurnPower,
-        config_.headingToleranceRad,
-        config_.lineIgnoreMarginRad,
-    };
-    const BottleApproachSceneConfig approachConfig {
-        config_.headingToleranceRad,
-        config_.approachTurnPower,
-        config_.approachPower,
-        config_.minMoveDistanceMm,
-    };
 
-    // 右ラインの青マーカーを起点に指定距離だけライントレースする
-    sceneRunner_.addScene(std::make_unique<DrivingScene>(
-        std::make_unique<LineTrace>(config_.lineTracePower),
-        std::make_unique<DistanceJudgement>(config_.lineTraceDistanceMm),
-        "Sumo1_LineTrace"));
+    sceneRunner_.addScene(std::make_unique<LineTraceScene>(
+        LineTraceScene::Config{config_.lineTraceDistanceMm, config_.lineTracePower}));
 
-    // 走行体の向きが黒ラインと平行になるように角度を調整する
-    sceneRunner_.addScene(std::make_unique<DrivingScene>(
-        std::make_unique<TurnToHeadingDriving>(0.0, config_.postureTurnPower),
-        std::make_unique<HeadingJudgement>(0.0, config_.headingToleranceRad),
-        "Sumo2_PostureAlign"));
+    sceneRunner_.addScene(std::make_unique<PostureAlignScene>(
+        PostureAlignScene::Config{config_.headingToleranceRad, config_.postureTurnPower}));
 
-    // 左方向へ最大180度その場旋回しながらボトルを探索する。
-    // 必ず2回実行する（検知結果はBottlePositionCalculatorに累積され、2回目完了時に確定する）。
+    // 探索の旋回方向：Lコースは左（負値）、Rコースは右（正値）
+    const int searchTurnPower =
+        static_cast<int>(-courseSign * static_cast<double>(config_.scanTurnPower));
     sceneRunner_.addScene(std::make_unique<BottleSearchScene>(
-        bottleCalculator_, searchConfig, false, "Sumo3_BottleSearch1"));
-    sceneRunner_.addScene(std::make_unique<BottleSearchScene>(
-        bottleCalculator_, searchConfig, true, "Sumo4_BottleSearch2"));
+        bottleSampler_,
+        BottleSearchScene::Config{
+            scanMaxAngleRad,
+            scanStepAngleRad,
+            config_.scanPauseSec,
+            searchTurnPower,
+            config_.requiredHits,
+            config_.bottleDetectionThresholdMm,
+            config_.lineIgnoreMarginRad,
+            config_.minArmRotationRad,
+        }));
 
-    // 探索で未検出だった場合の代替フロー。探索済みの場合は内部でスキップされる
-    sceneRunner_.addScene(std::make_unique<ForkScanScene>(
-        bottleDetection_, "Sumo5_ForkScan"));
+    // 手順3で未発見だったときだけ実行される代替フロー（スタブ）
+    sceneRunner_.addScene(std::make_unique<ForkScanScene>());
 
-    // 記録した検知情報をもとにボトルへ接近する（Y軸→X軸(左)の順で移動）
-    // ボトルが未検出の場合はスキップされる
+    sceneRunner_.addScene(std::make_unique<TurnToBottleScene>(
+        bottleSampler_,
+        TurnToBottleScene::Config{config_.headingToleranceRad, config_.turnToBottlePower}));
+
     sceneRunner_.addScene(std::make_unique<BottleApproachScene>(
-        bottleDetection_, approachConfig, "Sumo6_BottleApproach"));
+        bottleSampler_,
+        BottleApproachScene::Config{
+            config_.approachPower,
+            config_.approachStopDistanceMm,
+            config_.approachMaxDistanceMm,
+        }));
 
-    // 左側の黒ラインに到達するまでボトルを押し出す
-    sceneRunner_.addScene(std::make_unique<DrivingScene>(
-        std::make_unique<StraightDriving>(config_.pushPower),
-        std::make_unique<LineJudgement>(),
-        "Sumo7_Push"));
+    sceneRunner_.addScene(std::make_unique<PushAlignScene>(
+        PushAlignScene::Config{config_.headingToleranceRad, config_.pushAlignTurnPower, courseSign}));
+
+    sceneRunner_.addScene(std::make_unique<PushScene>(PushScene::Config{config_.pushPower}));
 
     sceneRunner_.start(ctx);
-    fprintf(ctx.device.fp, "[SumoScenario] onEnter\n");
+    fprintf(ctx.device.fp, "[SumoScenario] onEnter (course=%s)\n",
+            ctx.calibration.isLeftCourse ? "L" : "R");
 }
 
 ScenarioStatus SumoScenario::tick(RobotContext& ctx) {
+    const int prevIndex = sceneRunner_.currentIndex();
     sceneRunner_.tick(ctx);
+    const int newIndex = sceneRunner_.currentIndex();
+
+    // ET相撲固有の分岐：手順3(探索)で既に発見済みなら、代替フロー(ForkScan)を飛ばす。
+    // (ForkScanScene自体は本実装ではスタブのため、未発見のまま通過した場合は
+    //  そのままTurnToBottleScene以降へ進む。実測なしの状態で押し出しに入る
+    //  フォールバック挙動は、ForkScanScene本体の実装で解消する)
+    if (prevIndex == kBottleSearch && newIndex == kForkScan && bottleSampler_.found()) {
+        sceneRunner_.jumpTo(kTurnToBottle);
+    }
 
     if (sceneRunner_.finished()) {
         return ScenarioStatus::Success;

@@ -1,6 +1,6 @@
 #pragma once
 #include "StepOutcome.hpp"
-#include "IStepObserver.hpp"
+#include "../Calculation/IStepObserver.hpp"
 #include "../Driving/IDriving.hpp"
 #include "../Judgement/IJudgement.hpp"
 #include "../Context.hpp"

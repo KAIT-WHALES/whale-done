@@ -3,14 +3,12 @@
 #include "../Control/IScenario.hpp"
 #include "../Control/SceneRunner.hpp"
 #include "../Context.hpp"
-#include "../Scene/BottleSearchScene.hpp"
-#include "../Scene/BottlePositionCalculator.hpp"
 
 namespace kait {
 
 /// フレームワークの使い方を示すサンプルシナリオ。
-/// SceneRunner を使って BottleSearchScene（判定パッケージ+走行パッケージを組み合わせた
-/// 具象シーンの一例）を実行する。
+/// SceneRunner にスタブシーンを何個か積んで、シナリオ→シーンの実行管理だけを
+/// 最小構成で示す（ET相撲固有のクラスには依存しない）。
 class SampleScenario : public IScenario {
 public:
     SampleScenario() = default;
@@ -22,8 +20,6 @@ public:
 
 private:
     SceneRunner sceneRunner_;
-    BottleDetection sampleDetection_;
-    BottlePositionCalculator sampleCalculator_ {sampleDetection_};
 };
 
 }  // namespace kait

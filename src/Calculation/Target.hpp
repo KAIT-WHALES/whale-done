@@ -23,12 +23,19 @@ struct DistanceTarget {
     void set(double newDistanceMm) { distanceMm = newDistanceMm; }
 };
 
-// 目標回転量 [rad]（区間の開始地点からの相対回転量。符号は旋回方向を表す）。
-// AngleJudgement とTurnDriving側の目標保持で共有する。
+// 目標回転量 [rad]（区間の開始地点からの相対回転量。絶対値だけを比較に使う）。
+// AngleJudgement側の目標保持で共有する。
 struct AngleTarget {
     double angleRad {0.0};
 
     void set(double newAngleRad) { angleRad = newAngleRad; }
+};
+
+// 目標経過時間 [秒]（区間の開始地点からの相対時間）。ElapsedTimeJudgement が使う。
+struct DurationTarget {
+    double seconds {0.0};
+
+    void set(double newSeconds) { seconds = newSeconds; }
 };
 
 }  // namespace kait

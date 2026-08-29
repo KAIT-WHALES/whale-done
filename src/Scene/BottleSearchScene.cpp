@@ -1,186 +1,78 @@
 #include "BottleSearchScene.hpp"
-#include "DrivingStep.hpp"
-#include "../Calculation/utility.hpp"
 #include <algorithm>
-#include <cmath>
-#include <cstdio>
 
 namespace kait {
 
-BottleSearchScene::BottleSearchScene(BottlePositionCalculator& calculator,
-                                     const BottleSearchSceneConfig& config,
-                                     bool isFinalAttempt,
+BottleSearchScene::BottleSearchScene(BottleSampler& sampler, const Config& config,
                                      const char* label)
-    : calculator_(calculator),
-      label_(label),
+    : StepScene(label),
+      sampler_(sampler),
       config_(config),
-      isFinalAttempt_(isFinalAttempt),
-      scanDriving_(-config_.turnPower),          // 負値を渡して左旋回にする
-      recoveryDriving_(0.0, config_.turnPower),  // 手順2の姿勢（heading=0）へ合わせる
-      segmentAngleJudgement_(config_.scanStepAngleRad),
-      lineAbortArmJudgement_(utility::degToRad(20.0)),  // 開始ラインを外すまで約20度は無視する
-      recoveryJudgement_(0.0, config_.headingToleranceRad),
-      lineJudgement_(std::make_unique<LineJudgement>()),
-      bottleJudgement_(std::make_unique<BottleDetectionJudgement>(
-          calculator_, config_.bottleDetectionThresholdMm)),
+      scanStartRotationRad_(0.0),
       completedScanAngleRad_(0.0),
       currentSegmentAngleRad_(0.0),
-      pauseStartSec_(0.0),
-      lineAbortArmed_(false),
-      state_(State::Aligning),
-      scanPhase_(ScanPhase::Turning) {}
+      turningDriving_(config_.turnPower),
+      segmentAngleGuard_(segmentAngleTarget_),
+      lineAbortGuard_(scanStartRotationRad_, config_.minArmRotationRad,
+                      config_.maxScanAngleRad, config_.lineIgnoreMarginRad),
+      turningStep_(turningDriving_),
+      pauseEndGuard_(pauseTarget_),
+      bottleFoundGuard_(sampler_, config_.requiredHits),
+      pausingStep_(pausingDriving_) {
+    // 優先度は追加順。「終了条件A（ライン検知）」を最優先にする。
+    turningStep_.addGuard(lineAbortGuard_, kLineFound);
+    turningStep_.addGuard(segmentAngleGuard_, kSegmentEnd);
+    addStep(turningStep_);  // kTurningIndex
 
-void BottleSearchScene::onEnter(RobotContext& ctx) {
-    ctx.debug.activeScene = label_;
-    // スキップ判定は行わない（2回目の探索も必ず実行する）。
-    // 観測のリセットも行わない（SumoScenario::onEnter で一度だけ行う）。
-    state_ = State::Aligning;
-    beginHeadingAlign(ctx, "onEnter: 手順2の姿勢へ合わせる");
+    pausingStep_.addGuard(lineAbortGuard_, kLineFound);
+    pausingStep_.addGuard(bottleFoundGuard_, kBottleFound);
+    pausingStep_.addGuard(pauseEndGuard_, kPauseEnd);
+    addStep(pausingStep_);  // kPausingIndex
 }
 
-SceneStatus BottleSearchScene::tick(RobotContext& ctx) {
-    switch (state_) {
-        case State::Aligning: return tickAligning(ctx);
-        case State::Scanning: return tickScanning(ctx);
-    }
-    return SceneStatus::Failed;
-}
-
-void BottleSearchScene::onExit(RobotContext& ctx) {
-    ctx.device.motor.setPower(0, 0);
-    // 2回目の探索完了時に最終確定する（1回目では確定しない）
-    if (isFinalAttempt_) {
-        calculator_.finalize();
-    }
-    fprintf(ctx.device.fp, "[%s] onExit: 観測=%zu\n",
-            label_, calculator_.observationCount());
-}
-
-void BottleSearchScene::reset() {
-    state_ = State::Aligning;
-    segmentAngleJudgement_.reset();
-    lineAbortArmJudgement_.reset();
-    bottleJudgement_->reset();
-    lineJudgement_->reset();
+void BottleSearchScene::onSetup(RobotContext& ctx) {
+    scanStartRotationRad_ = ctx.odometry.totalRotationRad();
     completedScanAngleRad_ = 0.0;
-    currentSegmentAngleRad_ = 0.0;
-    pauseStartSec_ = 0.0;
-    lineAbortArmed_ = false;
-    scanPhase_ = ScanPhase::Turning;
+    pauseTarget_.set(config_.scanPauseSec);
+    beginNextSegment();
 }
 
-void BottleSearchScene::beginScanning(RobotContext& ctx) {
-    completedScanAngleRad_ = 0.0;
-    pauseStartSec_ = 0.0;
-    lineAbortArmJudgement_.reset();
-    lineAbortArmed_ = false;
-    beginNextScanSegment();
-    state_ = State::Scanning;
-    fprintf(ctx.device.fp, "[%s] 左旋回スキャン開始: 1区間=%.1f度, 停止=%.2f秒\n",
-            label_, utility::radToDeg(config_.scanStepAngleRad), config_.scanPauseSec);
+void BottleSearchScene::beginNextSegment() {
+    const double remaining = std::max(0.0, config_.maxScanAngleRad - completedScanAngleRad_);
+    currentSegmentAngleRad_ = std::min(config_.scanStepAngleRad, remaining);
+    segmentAngleTarget_.set(currentSegmentAngleRad_);
 }
 
-void BottleSearchScene::beginNextScanSegment() {
-    const double remainingAngleRad = std::max(
-        0.0, config_.maxScanAngleRad - completedScanAngleRad_);
-    currentSegmentAngleRad_ = std::min(config_.scanStepAngleRad, remainingAngleRad);
-    segmentAngleJudgement_.setTargetAngle(currentSegmentAngleRad_);
-    segmentAngleJudgement_.reset();
-    scanPhase_ = ScanPhase::Turning;
-}
+void BottleSearchScene::onOutcome(StepOutcome outcome, RobotContext& ctx) {
+    switch (outcome) {
+        case kLineFound:
+            // 黒線検知（未発見のまま終了。sampler_.found()はfalseのまま）
+            finish(SceneStatus::Done);
+            return;
 
-SceneStatus BottleSearchScene::tickAligning(RobotContext& ctx) {
-    if (driveUntil(recoveryDriving_, recoveryJudgement_, ctx)) {
-        ctx.device.motor.setPower(0, 0);
-        beginScanning(ctx);
-    }
-    return SceneStatus::Running;
-}
+        case kSegmentEnd:
+            completedScanAngleRad_ += currentSegmentAngleRad_;
+            goTo(kPausingIndex, ctx);
+            return;
 
-SceneStatus BottleSearchScene::tickScanning(RobotContext& ctx) {
-    // 毎 tick センサー計測 → 最新値だけ更新（検知判定の前に必ず呼ぶ）
-    calculator_.measure(ctx);
+        case kBottleFound:
+            sampler_.commitDetection(ctx);
+            finish(SceneStatus::Done);
+            return;
 
-    // 黒線検知で探索終了（チャタリング対策: 最大旋回角付近ではスルー）
-    if (shouldAbortByLine(ctx)) {
-        finishSearch(ctx, "黒線検知のため探索終了（未発見）");
-        return SceneStatus::Done;
-    }
-
-    // ボトル検知 → 計測結果を保存（探索は継続する。終了しない）
-    if (bottleJudgement_->judge(ctx)) {
-        calculator_.saveLatestMeasurement();
-        fprintf(ctx.device.fp, "[%s] ボトル検知、探索を継続\n", label_);
-    }
-
-    return runScanStep(ctx);
-}
-
-SceneStatus BottleSearchScene::runScanStep(RobotContext& ctx) {
-    if (scanPhase_ == ScanPhase::Turning) {
-        if (!driveUntil(scanDriving_, segmentAngleJudgement_, ctx)) {
-            return SceneStatus::Running;
+        case kPauseEnd: {
+            constexpr double kAngleEpsilon = 1.0e-6;
+            if (completedScanAngleRad_ + kAngleEpsilon >= config_.maxScanAngleRad) {
+                // 最大旋回角に到達（未発見のまま終了）
+                finish(SceneStatus::Done);
+                return;
+            }
+            beginNextSegment();
+            goTo(kTurningIndex, ctx);
+            return;
         }
-
-        ctx.device.motor.setPower(0, 0);
-        completedScanAngleRad_ += currentSegmentAngleRad_;
-        pauseStartSec_ = ctx.elapsedSec;
-        scanPhase_ = ScanPhase::Pausing;
-        fprintf(ctx.device.fp, "[%s] %.1f度旋回完了、ソナー監視のため停止\n",
-                label_, utility::radToDeg(completedScanAngleRad_));
-        return SceneStatus::Running;
     }
-
-    // 旋回指令を残さないよう、停止フェーズ中は毎tick明示的に停止する。
-    ctx.device.motor.setPower(0, 0);
-    if (ctx.elapsedSec - pauseStartSec_ < config_.scanPauseSec) {
-        return SceneStatus::Running;
-    }
-
-    constexpr double kAngleEpsilon = 1.0e-6;
-    if (completedScanAngleRad_ + kAngleEpsilon >= config_.maxScanAngleRad) {
-        finishSearch(ctx, "最大旋回角に到達（未発見）");
-        return SceneStatus::Done;
-    }
-
-    beginNextScanSegment();
-    fprintf(ctx.device.fp, "[%s] 停止監視完了、次の旋回区間を開始\n", label_);
-    return SceneStatus::Running;
-}
-
-bool BottleSearchScene::shouldAbortByLine(RobotContext& ctx) {
-    const bool onLine = lineJudgement_->judge(ctx);
-
-    // 開始時は右ライン上にいる。最低旋回角を超え、かつラインを外してから終了条件を有効にする。
-    if (!lineAbortArmed_) {
-        const bool armedByAngle = lineAbortArmJudgement_.judge(ctx);
-        if (armedByAngle && !onLine) {
-            lineAbortArmed_ = true;
-        }
-        return false;
-    }
-
-    if (!onLine) {
-        return false;
-    }
-
-    // 最大旋回角付近の黒線検知はチャタリング対策でスルー（最大旋回角到達を優先する）
-    const bool nearMaxAngle =
-        completedScanAngleRad_ >=
-        config_.maxScanAngleRad - config_.lineIgnoreMarginRad;
-    return !nearMaxAngle;
-}
-
-void BottleSearchScene::finishSearch(RobotContext& ctx, const char* reason) {
-    ctx.device.motor.setPower(0, 0);
-    fprintf(ctx.device.fp, "[%s] %s\n", label_, reason);
-}
-
-void BottleSearchScene::beginHeadingAlign(RobotContext& ctx, const char* reason) {
-    setHeadingTarget(recoveryDriving_, recoveryJudgement_, 0.0);
-    recoveryDriving_.reset(ctx);
-    fprintf(ctx.device.fp, "[%s] %s heading=%.2f\n",
-            label_, reason, ctx.odometry.getPosition().heading);
+    finish(SceneStatus::Failed);
 }
 
 }  // namespace kait
