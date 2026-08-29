@@ -2,6 +2,8 @@
 
 namespace kait {
 
+GyroSensor::GyroSensor(void) = default;
+
 void GyroSensor::getAcceleration(Acceleration& accel) {
   gyrosensor_.getAcceleration(accel);
 }
