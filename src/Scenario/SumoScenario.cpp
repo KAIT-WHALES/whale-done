@@ -48,34 +48,35 @@ void SumoScenario::onEnter(RobotContext& ctx) {
         config_.minMoveDistanceMm,
     };
 
-    // 手順1: 右ラインの青マーカーを起点に指定距離だけライントレースする
+    // 右ラインの青マーカーを起点に指定距離だけライントレースする
     sceneRunner_.addScene(std::make_unique<DrivingScene>(
         std::make_unique<LineTrace>(config_.lineTracePower),
         std::make_unique<DistanceJudgement>(config_.lineTraceDistanceMm),
         "Sumo1_LineTrace"));
 
-    // 手順2: 走行体の向きが黒ラインと平行になるように角度を調整する
+    // 走行体の向きが黒ラインと平行になるように角度を調整する
     sceneRunner_.addScene(std::make_unique<DrivingScene>(
         std::make_unique<TurnToHeadingDriving>(0.0, config_.postureTurnPower),
         std::make_unique<HeadingJudgement>(0.0, config_.headingToleranceRad),
         "Sumo2_PostureAlign"));
 
-    // 手順3/4: 左方向へ最大180度その場旋回しながらボトルを探索する。
+    // 左方向へ最大180度その場旋回しながらボトルを探索する。
     // 必ず2回実行する（検知結果はBottlePositionCalculatorに累積され、2回目完了時に確定する）。
     sceneRunner_.addScene(std::make_unique<BottleSearchScene>(
         bottleCalculator_, searchConfig, false, "Sumo3_BottleSearch1"));
     sceneRunner_.addScene(std::make_unique<BottleSearchScene>(
         bottleCalculator_, searchConfig, true, "Sumo4_BottleSearch2"));
 
-    // 緩和UC:01: 探索で未検出だった場合の代替フロー。探索済みの場合は内部でスキップされる
+    // 探索で未検出だった場合の代替フロー。探索済みの場合は内部でスキップされる
     sceneRunner_.addScene(std::make_unique<ForkScanScene>(
         bottleDetection_, "Sumo5_ForkScan"));
 
-    // 手順5: 記録した検知情報をもとにボトルへ接近する（Y軸→X軸(左)の順で移動）
+    // 記録した検知情報をもとにボトルへ接近する（Y軸→X軸(左)の順で移動）
+    // ボトルが未検出の場合はスキップされる
     sceneRunner_.addScene(std::make_unique<BottleApproachScene>(
         bottleDetection_, approachConfig, "Sumo6_BottleApproach"));
 
-    // 手順6: 左側の黒ラインに到達するまでボトルを押し出す
+    // 左側の黒ラインに到達するまでボトルを押し出す
     sceneRunner_.addScene(std::make_unique<DrivingScene>(
         std::make_unique<StraightDriving>(config_.pushPower),
         std::make_unique<LineJudgement>(),
