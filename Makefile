@@ -1,6 +1,8 @@
 .DEFAULT_GOAL := build
 
-APP_IMG ?= kait-etrobocon2026
+# SPIKE-RT の img 名。etrobo workspace に同名ディレクトリが増えないよう、クローンしたフォルダ名を使う
+APP_IMG ?= $(notdir $(abspath $(CURDIR)))
+export APP_IMG
 DOCKER_IMAGE ?= etrobo-basic-builder:latest
 IMAGE_STAMP ?= .docker-image-stamp
 FORCE ?= 0
@@ -123,6 +125,7 @@ endif
 	@echo "  FORCE=1 make docker-image 変更がなくてもDockerイメージを再構築する"
 	@echo "  USE_DOCKER=0|1            0=ホストのSPIKE-RT、1=Docker（未指定時はOSと配置で自動判定）"
 	@echo "  SPIKE_RT_DIR=<path>       SPIKE-RTルート（ネイティブ時は ~/etrobo/spike-rt 等を自動検出）"
+	@echo "  APP_IMG=<name>            SPIKE-RT のプロジェクト名（既定: このディレクトリ名）"
 	@echo "  SKIP_USB_SETUP=1          make upload 時の usb-setup.bat 自動実行を省略する"
 	@echo ""
 	@echo "使い方:"
