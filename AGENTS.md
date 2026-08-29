@@ -40,6 +40,13 @@ BottleDetectionJudgement)を格納する。
 - Sceneパッケージ → Drivingパッケージ / Judgementパッケージ / Calculationパッケージ
 - Drivingパッケージ・Judgementパッケージ → Deviceパッケージ（デバイスへ直接アクセス）
 
+## Git リモート
+
+`origin` はこのアプリ本体（[KAIT-WHALES/whale-done](https://github.com/KAIT-WHALES/whale-done)）を指す。
+`domain-doc` はドキュメント専用リポジトリで、`git push` の既定先ではない。
+
+`origin` が domain-doc を指している、URL に `domain-doc/.git` のような余分な `/` がある、といった状態では fetch / push が失敗する。確認と直し方は `doc/git-remotes.md` を見ること。
+
 ## domain-doc との関係
 
 `doc/domain-doc/` は git subtree として管理されており、単独のリポジトリ

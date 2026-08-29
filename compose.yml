@@ -12,5 +12,9 @@ services:
     device_cgroup_rules:
       - "c 189:* rmw"
     volumes:
+      - spike-rt:/opt/spike-rt
       - ./:/opt/spike-rt/sdk/workspace/${APP_IMG:-kait-etrobocon2026}
       - /dev/bus/usb:/dev/bus/usb
+
+volumes:
+  spike-rt:
