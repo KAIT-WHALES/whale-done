@@ -44,17 +44,36 @@ docs: セットアップ手順を doc/setup.md に分離する
 ### Controlパッケージ
 このリポジトリではロボコンの定石である「ストラテジパターン」を採用する。
 「難所」をシナリオ(Scenario)、難所の中の「状態」をシーン(Scene)と定義する。
-Controlパッケージにはシナリオ・シーンのインターフェース(IScenario, IScene)と、
-それらを実行管理するランナー(ScenarioRunner, SceneRunner)を格納する。
+Controlパッケージにはシナリオ・シーンのインターフェース(IScenario, IScene)、
+それらを実行管理するランナー(ScenarioRunner, SceneRunner)、
+走行/判定の分割単位である区間(Step)を格納する。
 
 ### Scenarioパッケージ
-具象シナリオ(SampleScenario, SumoScenario)を格納する。
+具象シナリオ(SampleScenario, SumoScenario)と、その基底(ScriptScenario)を格納する。
 シナリオは複数のシーンを組み合わせて難所全体の流れを定義する。
 
+**具象シナリオは ScriptScenario を継承し、compose() にシーンの並びを書くだけにする。**
+
+```cpp
+void SumoScenario::compose(Script& s, RobotContext& ctx) {
+    s.scene("1_移動")     .lineTrace(40).untilDistanceMm(100);
+    s.scene("2_姿勢補正") .turnToDeg(0).power(25).toleranceDeg(9);
+    s.scene("3_押し出し") .straight(40).untilBlackLine();
+}
+```
+
 ### Sceneパッケージ
-具象シーン(DrivingScene, BottleSearchScene, ForkScanScene, BottleApproachScene)を格納する。
-具象シーンでは、判定クラスと走行クラスを用いて走行体を制御する。
-※ 改善の余地があるため、このパッケージの構成は厳密なルールとして縛らない。
+シーンの枠組み(StepScene, ActionScene, Script)と、
+分岐を持つ具象シーン(BottleSearchScene, ForkScanScene)を格納する。
+
+**シーンは原則としてクラスを作らず、シナリオの compose() に1行で書く。**
+汎用の ActionScene が「走行1つ + 終了条件いくつか」を担うため、
+単一区間のシーンに専用クラスは要らない。
+クラスを書くのは、**1つのシーンの中で条件によって次にやることが変わるとき**だけ
+（例：BottleSearchScene の 旋回⇄停止 の往復）。
+
+書き方のカタログは `src/Scene/Script.hpp` の先頭と `doc/design/scene-guide.md` にある。
+新しいシーンを作る依頼を受けたら、まずそこを読ませること。
 
 ### Deviceパッケージ
 デバイスインスタンスの二重生成を防ぐためにRobotContext構造体でシングルトーン設計にしている。
@@ -76,6 +95,14 @@ BottleDetectionJudgement)を格納する。
 - Scenarioパッケージ → Sceneパッケージ（シナリオがシーンを組み立てる）
 - Sceneパッケージ → Drivingパッケージ / Judgementパッケージ / Calculationパッケージ
 - Drivingパッケージ・Judgementパッケージ → Deviceパッケージ（デバイスへ直接アクセス）
+
+### 設計の経緯
+
+構造を変える提案をする前に、必ず次を読むこと。過去に検討して却下した設計が記録してある。
+
+- `doc/design/flow-redesign.md` … 走行/判定の分割単位を「区間(Step)」に変えた経緯
+- `doc/design/script-redesign.md` … シーンをクラスから「台本の1行」に変えた経緯
+- `doc/design/scene-guide.md` … 初学者向けのシーンの作り方
 
 ## Git リモート
 

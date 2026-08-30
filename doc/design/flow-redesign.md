@@ -112,16 +112,21 @@ domain-doc側の既知の指摘への対応でもある）。
 
 ## 4. doc/sumo.md とシーンの対応
 
+> **追記（[script-redesign.md](script-redesign.md)）**：この対応表を書いた時点では
+> シーンはすべてクラスだった。その後、単一区間のシーン6つはクラスをやめ、
+> [SumoScenario::compose()](../../src/Scenario/SumoScenario.cpp) の1行になっている。
+> 下表の「シーン」列は、いまは compose() のシーン名を指す。
+
 | doc/sumo.mdの手順 | シーン |
 |---|---|
-| 1. 移動 | [LineTraceScene](../../src/Scene/LineTraceScene.hpp) |
-| 2. 姿勢補正 | [PostureAlignScene](../../src/Scene/PostureAlignScene.hpp) |
-| 3. ボトル探索 | [BottleSearchScene](../../src/Scene/BottleSearchScene.hpp)（旋回Step+停止Step） |
-| 3.末尾「向きを合わせる」 | [TurnToBottleScene](../../src/Scene/TurnToBottleScene.hpp) |
-| 4. 直線アプローチ | [BottleApproachScene](../../src/Scene/BottleApproachScene.hpp) |
-| 5. 押し出し姿勢への旋回 | [PushAlignScene](../../src/Scene/PushAlignScene.hpp) |
-| 6. 押し出し | [PushScene](../../src/Scene/PushScene.hpp) |
-| （代替フロー） | [ForkScanScene](../../src/Scene/ForkScanScene.hpp)（本体は未実装のスタブ） |
+| 1. 移動 | `1_移動`（compose内） |
+| 2. 姿勢補正 | `2_姿勢補正`（compose内） |
+| 3. ボトル探索 | `3_探索` = [BottleSearchScene](../../src/Scene/BottleSearchScene.hpp)（旋回Step+停止Step） |
+| 3.末尾「向きを合わせる」 | `5_向き直り`（compose内） |
+| 4. 直線アプローチ | `6_接近`（compose内） |
+| 5. 押し出し姿勢への旋回 | `7_押出姿勢`（compose内） |
+| 6. 押し出し | `8_押出`（compose内） |
+| （代替フロー） | `4_代替探索` = [ForkScanScene](../../src/Scene/ForkScanScene.hpp)（本体は未実装のスタブ） |
 
 以前の設計は「2回スイープして計測を平均する」実装だったが、doc/sumo.md（本ブランチで
 最新化済み）は「1回のスイープで発見したら即座に停止・記録」というシーケンスに変わった。
@@ -132,9 +137,9 @@ domain-doc側の既知の指摘への対応でもある）。
 ## 5. コースの左右（Lコース/Rコース）
 
 以前は `Calibration::isLeftCourse` がキャリブレーション以外のどこからも参照されて
-おらず、Rコースは未対応だった。`SumoScenario::onEnter` で
-`courseSign = isLeftCourse ? +1.0 : -1.0` を算出し、探索の旋回方向と
-`PushAlignScene` の目標角度にだけ掛けている（他のシーンはコースを知らない）。
+おらず、Rコースは未対応だった。`SumoScenario::compose()` で
+`sign = isLeftCourse ? +1.0 : -1.0` を算出し、探索の旋回方向と
+押し出し姿勢（`7_押出姿勢`）の目標角度にだけ掛けている（他のシーンはコースを知らない）。
 
 ## 6. ジャイロの単位バグ（この再設計と独立に見つかった別件）
 

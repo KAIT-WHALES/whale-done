@@ -31,9 +31,9 @@ Make や Docker の入れ方、ビルドや書き込みで詰まったときは�
 ├── usb-setup.bat     # Windows / WSL で USB を渡す（make upload が自動実行）
 ├── app.cpp / app.cfg / app.h
 ├── src/              # アプリケーション
-│   ├── Control/      # シナリオ・シーンの実行管理
-│   ├── Scenario/     # 難所全体の流れ
-│   ├── Scene/        # 難所の中の状態
+│   ├── Control/      # シナリオ・シーン・区間の実行管理
+│   ├── Scenario/     # 難所全体の流れ（compose()にシーンの並びを書く）
+│   ├── Scene/        # シーンの枠組みと、分岐を持つ具象シーン
 │   ├── driving/      # 走行
 │   ├── Judgement/    # 判定
 │   ├── Device/       # センサ・モータのラッパ
@@ -42,8 +42,10 @@ Make や Docker の入れ方、ビルドや書き込みで詰まったときは�
     ├── setup.md      # Make / Docker の導入
     ├── build.md      # ビルドと書き込み
     ├── git-remotes.md # origin と domain-doc のリモート
+    ├── design/       # 設計の経緯とシーンの作り方
     ├── sumo.md       # ET相撲の攻略メモ
     └── domain-doc/   # 競技・走行体の資料（別リポジトリ）
 ```
 
+シーンやシナリオを新しく作るときは [doc/design/scene-guide.md](doc/design/scene-guide.md) を読んでください。
 パッケージの役割は [AGENTS.md](AGENTS.md)、競技まわりは [doc/domain-doc/](doc/domain-doc/) を参照してください。Git の `origin` は whale-done です。取り違えたときは [doc/git-remotes.md](doc/git-remotes.md) を見てください。
