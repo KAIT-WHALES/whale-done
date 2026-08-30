@@ -23,6 +23,7 @@ public:
     SceneStatus tick(RobotContext& ctx) final;
     void onExit(RobotContext& ctx) final;
     void reset() override;
+    void setLabel(const char* label) final { label_ = label; }
 
 protected:
     static constexpr int kMaxSteps = 4;

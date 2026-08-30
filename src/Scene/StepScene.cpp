@@ -29,8 +29,10 @@ void StepScene::finish(SceneStatus status) {
 void StepScene::onEnter(RobotContext& ctx) {
     ctx.debug.activeScene = label_;
     if (stepCount_ == 0) {
-        // addStep() が1つも呼ばれていない（実装ミス）。安全側に倒して即Failedにする。
-        fprintf(ctx.device.fp, "[%s] onEnter: Stepが1つも登録されていない\n", label_);
+        // 実行できるStepが無い（実装ミス）。安全側に倒して即Failedにする。
+        // ActionScene の場合は「終了条件(until...)の書き忘れ」がこの経路に来る。
+        fprintf(ctx.device.fp,
+                "[%s] onEnter: 実行できるStepがない（終了条件の書き忘れを確認する）\n", label_);
         return;
     }
     onSetup(ctx);
