@@ -23,6 +23,7 @@ public:
     SceneStatus tick(RobotContext& ctx) override;
     void onExit(RobotContext& ctx) override;
     void reset() override;
+    void setLabel(const char* label) override { label_ = label; }
 
 private:
     const char* label_;

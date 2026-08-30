@@ -1,107 +1,105 @@
 #include "SumoScenario.hpp"
 
-#include "../Scene/LineTraceScene.hpp"
-#include "../Scene/PostureAlignScene.hpp"
 #include "../Scene/BottleSearchScene.hpp"
 #include "../Scene/ForkScanScene.hpp"
-#include "../Scene/TurnToBottleScene.hpp"
-#include "../Scene/BottleApproachScene.hpp"
-#include "../Scene/PushAlignScene.hpp"
-#include "../Scene/PushScene.hpp"
-
-#include <cstdio>
+#include "../Calculation/utility.hpp"
 
 namespace kait {
 
-SumoScenario::SumoScenario(const SumoScenarioConfig& config) : config_(config) {}
+namespace {
 
-void SumoScenario::onEnter(RobotContext& ctx) {
-    ctx.debug.activeScenario = "SumoScenario";
-    // 探索セッション開始時に一度だけリセットする
+// ══ 実機で合わせるのはここだけ ═══════════════════════════════════════════
+// 手順1：移動（ライントレース）
+constexpr double kMoveDistanceMm      = 100.0;
+constexpr int    kMovePower           = 40;
+
+// 手順2/4/5：向き直りの共通設定
+constexpr double kHeadingToleranceDeg = 9.0;
+constexpr int    kTurnPower           = 25;
+
+// 手順3：ボトル探索
+constexpr double kScanMaxAngleDeg     = 180.0;
+constexpr double kScanStepAngleDeg    = 30.0;
+constexpr double kScanPauseSec        = 0.3;
+constexpr int    kScanTurnPower       = 25;
+constexpr int32_t kBottleThresholdMm  = 200;
+constexpr double kLineIgnoreMarginDeg = 10.0;  // 最大旋回角付近で黒線検知を無視する余裕角度
+constexpr double kMinArmRotationDeg   = 20.0;  // 開始ラインの誤検知を無視する最低旋回量
+constexpr int    kRequiredHits        = 2;     // 1回の停止で「発見」とみなす最低ヒット数
+
+// 手順6：ボトルへの直線接近
+constexpr int    kApproachPower       = 35;
+constexpr int32_t kApproachStopMm     = 80;    // ソナー実測でここまで近づいたら停止
+constexpr double kApproachMaxMm       = 400.0; // ソナーが不安定な場合の保険（積算走行距離）
+
+// 手順7：押し出し
+constexpr int    kPushPower           = 40;
+// ═════════════════════════════════════════════════════════════════════════
+
+}  // namespace
+
+SumoScenario::SumoScenario()
+    : ScriptScenario("SumoScenario"), bottleSampler_(kBottleThresholdMm) {}
+
+void SumoScenario::compose(Script& s, RobotContext& ctx) {
+    // 探索セッションの開始時に一度だけ、確定済みの検知結果まで含めて消す。
     bottleSampler_.reset();
 
-    // Lコース=+1.0, Rコース=-1.0。フィールドがLコースと線対称なため、
+    // Lコース=+1 / Rコース=-1。フィールドがLコースと線対称なため、
     // 旋回方向と目標方位はこの符号を掛けるだけで両コースに対応する。
-    const double courseSign = ctx.calibration.isLeftCourse ? 1.0 : -1.0;
-
-    const double scanMaxAngleRad = utility::degToRad(config_.scanMaxAngleDeg);
-    const double scanStepAngleRad = utility::degToRad(config_.scanStepAngleDeg);
-
-    sceneRunner_.addScene(std::make_unique<LineTraceScene>(
-        LineTraceScene::Config{config_.lineTraceDistanceMm, config_.lineTracePower}));
-
-    sceneRunner_.addScene(std::make_unique<PostureAlignScene>(
-        PostureAlignScene::Config{config_.headingToleranceRad, config_.postureTurnPower}));
+    const double sign = ctx.calibration.isLeftCourse ? 1.0 : -1.0;
 
     // 探索の旋回方向：Lコースは左（負値）、Rコースは右（正値）
-    const int searchTurnPower =
-        static_cast<int>(-courseSign * static_cast<double>(config_.scanTurnPower));
-    sceneRunner_.addScene(std::make_unique<BottleSearchScene>(
-        bottleSampler_,
-        BottleSearchScene::Config{
-            scanMaxAngleRad,
-            scanStepAngleRad,
-            config_.scanPauseSec,
+    const int searchTurnPower = static_cast<int>(-sign * static_cast<double>(kScanTurnPower));
+
+    s.scene("1_移動")
+        .lineTrace(kMovePower)
+        .untilDistanceMm(kMoveDistanceMm);
+
+    // heading=0 は「前方（灰色の円の方向）」の定義そのものなので、コースの左右に関わらず同じ。
+    s.scene("2_姿勢補正")
+        .turnToDeg(0)
+        .power(kTurnPower)
+        .toleranceDeg(kHeadingToleranceDeg);
+
+    // 旋回⇄停止を往復する本物の状態機械なので、ここだけはシーンクラスのまま。
+    s.scene("3_探索")
+        .use<BottleSearchScene>(bottleSampler_, BottleSearchScene::Config{
+            utility::degToRad(kScanMaxAngleDeg),
+            utility::degToRad(kScanStepAngleDeg),
+            kScanPauseSec,
             searchTurnPower,
-            config_.requiredHits,
-            config_.bottleDetectionThresholdMm,
-            config_.lineIgnoreMarginRad,
-            config_.minArmRotationRad,
-        }));
+            kRequiredHits,
+            kBottleThresholdMm,
+            utility::degToRad(kLineIgnoreMarginDeg),
+            utility::degToRad(kMinArmRotationDeg),
+        });
 
-    // 手順3で未発見だったときだけ実行される代替フロー（スタブ）
-    sceneRunner_.addScene(std::make_unique<ForkScanScene>());
+    // 代替フロー。手順3で見つかっていれば入らない。
+    s.scene("4_代替探索")
+        .use<ForkScanScene>()
+        .skipIf([this](RobotContext&) { return bottleSampler_.found(); });
 
-    sceneRunner_.addScene(std::make_unique<TurnToBottleScene>(
-        bottleSampler_,
-        TurnToBottleScene::Config{config_.headingToleranceRad, config_.turnToBottlePower}));
+    s.scene("5_向き直り")
+        .turnToward(bottleSampler_)
+        .power(kTurnPower)
+        .toleranceDeg(kHeadingToleranceDeg);
 
-    sceneRunner_.addScene(std::make_unique<BottleApproachScene>(
-        bottleSampler_,
-        BottleApproachScene::Config{
-            config_.approachPower,
-            config_.approachStopDistanceMm,
-            config_.approachMaxDistanceMm,
-        }));
+    // 本来の終了条件はソナーの実測値。積算走行距離は保険なので後に書く（＝優先度が低い）。
+    s.scene("6_接近")
+        .straight(kApproachPower)
+        .untilNearerThanMm(bottleSampler_, kApproachStopMm)
+        .orDistanceMm(kApproachMaxMm);
 
-    sceneRunner_.addScene(std::make_unique<PushAlignScene>(
-        PushAlignScene::Config{config_.headingToleranceRad, config_.pushAlignTurnPower, courseSign}));
+    // 押し出し方向が「コースの左側」になるよう向き直る。絶対方位はL/Rで反転する。
+    s.scene("7_押出姿勢")
+        .turnToDeg(sign * 90.0)
+        .power(kTurnPower)
+        .toleranceDeg(kHeadingToleranceDeg);
 
-    sceneRunner_.addScene(std::make_unique<PushScene>(PushScene::Config{config_.pushPower}));
-
-    sceneRunner_.start(ctx);
-    fprintf(ctx.device.fp, "[SumoScenario] onEnter (course=%s)\n",
-            ctx.calibration.isLeftCourse ? "L" : "R");
-}
-
-ScenarioStatus SumoScenario::tick(RobotContext& ctx) {
-    const int prevIndex = sceneRunner_.currentIndex();
-    sceneRunner_.tick(ctx);
-    const int newIndex = sceneRunner_.currentIndex();
-
-    // ET相撲固有の分岐：手順3(探索)で既に発見済みなら、代替フロー(ForkScan)を飛ばす。
-    // (ForkScanScene自体は本実装ではスタブのため、未発見のまま通過した場合は
-    //  そのままTurnToBottleScene以降へ進む。実測なしの状態で押し出しに入る
-    //  フォールバック挙動は、ForkScanScene本体の実装で解消する)
-    if (prevIndex == kBottleSearch && newIndex == kForkScan && bottleSampler_.found()) {
-        sceneRunner_.jumpTo(kTurnToBottle);
-    }
-
-    if (sceneRunner_.finished()) {
-        return ScenarioStatus::Success;
-    }
-    return ScenarioStatus::Running;
-}
-
-void SumoScenario::onExit(RobotContext& ctx) {
-    fprintf(ctx.device.fp, "[SumoScenario] onExit\n");
-    sceneRunner_.reset(ctx);
-    ctx.debug.activeScenario.clear();
-    ctx.debug.activeScene.clear();
-}
-
-void SumoScenario::reset() {
-    sceneRunner_.clear();
+    s.scene("8_押出")
+        .straight(kPushPower)
+        .untilBlackLine();
 }
 
 }  // namespace kait

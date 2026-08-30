@@ -1,75 +1,43 @@
 #include "SampleScenario.hpp"
-#include "../Control/IScene.hpp"
 
 namespace kait {
 
-namespace {
+SampleScenario::SampleScenario() : ScriptScenario("SampleScenario") {}
 
-/// 一定秒数が経過したら Done を返すスタブシーン
-class StubScene : public IScene {
-public:
-    explicit StubScene(const char* label, double durationSec)
-        : label_(label), durationSec_(durationSec), startSec_(0.0), started_(false) {}
+// シナリオは「走らせたいシーンを上から順に書く」だけで作れる。
+// 使える書き方の一覧は src/Scene/Script.hpp の先頭にまとまっている。
+//
+// 覚えることは2つだけ。
+//   1. どう走るか   … straight / lineTrace / spin / turnToDeg / stay
+//   2. いつ止まるか … until... で始まるもの（何個でも書ける。書いた順が優先度）
+void SampleScenario::compose(Script& s, RobotContext& ctx) {
+    (void)ctx;
 
-    void onEnter(RobotContext& ctx) override {
-        ctx.debug.activeScene = label_;
-        started_ = false;
-        fprintf(ctx.device.fp, "[SampleScenario] %s: onEnter\n", label_);
-    }
+    // 300mm まっすぐ進む。
+    s.scene("1_前進")
+        .straight(40)
+        .untilDistanceMm(300.0);
 
-    SceneStatus tick(RobotContext& ctx) override {
-        if (!started_) {
-            startSec_ = ctx.elapsedSec;
-            started_ = true;
-        }
-        if (ctx.elapsedSec - startSec_ >= durationSec_) {
-            return SceneStatus::Done;
-        }
-        return SceneStatus::Running;
-    }
+    // その場で右に90度回る。回りすぎないよう、3秒経ったら諦める保険もつける。
+    // 終了条件は書いた順に評価されるので、「回りきった」が先、「時間切れ」が後。
+    s.scene("2_右に90度")
+        .spin(25)
+        .untilRotationDeg(90.0)
+        .untilSec(3.0);
 
-    void onExit(RobotContext& ctx) override {
-        fprintf(ctx.device.fp, "[SampleScenario] %s: onExit (elapsed=%.2f)\n", label_, ctx.elapsedSec);
-    }
+    // 前方（0度）に向き直る。向き直りは終了条件を書かなくても
+    // 「目標の向きに着いたら止まる」が自動でつく。
+    s.scene("3_前を向く")
+        .turnToDeg(0)
+        .power(25)
+        .toleranceDeg(5.0);
 
-    void reset() override { started_ = false; }
-
-private:
-    const char* label_;
-    double durationSec_;
-    double startSec_;
-    bool started_;
-};
-
-}  // namespace
-
-void SampleScenario::onEnter(RobotContext& ctx) {
-    sceneRunner_.addScene(std::make_unique<StubScene>("Sample1", 1.0));
-    sceneRunner_.addScene(std::make_unique<StubScene>("Sample2", 1.0));
-    sceneRunner_.start(ctx);
-
-    ctx.debug.activeScenario = "SampleScenario";
-    fprintf(ctx.device.fp, "[SampleScenario] onEnter\n");
-}
-
-ScenarioStatus SampleScenario::tick(RobotContext& ctx) {
-    sceneRunner_.tick(ctx);
-
-    if (sceneRunner_.finished()) {
-        return ScenarioStatus::Success;
-    }
-    return ScenarioStatus::Running;
-}
-
-void SampleScenario::onExit(RobotContext& ctx) {
-    fprintf(ctx.device.fp, "[SampleScenario] onExit\n");
-    sceneRunner_.reset(ctx);
-    ctx.debug.activeScenario.clear();
-    ctx.debug.activeScene.clear();
-}
-
-void SampleScenario::reset() {
-    sceneRunner_.clear();
+    // 黒線をなぞって進み、1秒たったら終わる。
+    // skipIf をつけると、条件が真のときだけこのシーンを飛ばせる。
+    s.scene("4_ライントレース")
+        .lineTrace(40)
+        .untilSec(1.0)
+        .skipIf([](RobotContext& c) { return !c.calibration.isLeftCourse; });
 }
 
 }  // namespace kait
