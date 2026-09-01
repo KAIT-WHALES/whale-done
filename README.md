@@ -43,7 +43,11 @@ Make や Docker の入れ方、ビルドや書き込みで詰まったときは�
     ├── build.md      # ビルドと書き込み
     ├── git-remotes.md # origin と domain-doc のリモート
     ├── sumo.md       # ET相撲の攻略メモ
+    ├── trial-run.md  # 試走会プログラム（難所ごとのシナリオ）
     └── domain-doc/   # 競技・走行体の資料（別リポジトリ）
 ```
+
+試走会で難所ごとに走らせる手順は [doc/trial-run.md](doc/trial-run.md) です。
+ハブのボタンで走らせる難所を選べるので、書き込み直しなしで項目を切り替えられます。
 
 パッケージの役割は [AGENTS.md](AGENTS.md)、競技まわりは [doc/domain-doc/](doc/domain-doc/) を参照してください。Git の `origin` は whale-done です。取り違えたときは [doc/git-remotes.md](doc/git-remotes.md) を見てください。

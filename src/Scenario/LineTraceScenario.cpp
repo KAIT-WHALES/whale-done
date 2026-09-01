@@ -1,0 +1,57 @@
+#include "LineTraceScenario.hpp"
+
+#include "../Scene/DrivingScene.hpp"
+#include "../Driving/lineTrace.hpp"
+#include "../Driving/StopDriving.hpp"
+#include "../Judgement/DistanceJudgement.hpp"
+#include "../Judgement/TimeJudgement.hpp"
+
+#include <cstdio>
+
+namespace kait {
+
+LineTraceScenario::LineTraceScenario(const LineTraceScenarioConfig& config)
+    : config_(config) {}
+
+void LineTraceScenario::onEnter(RobotContext& ctx) {
+    ctx.debug.activeScenario = "LineTraceScenario";
+
+    // 指定距離だけライントレースする
+    sceneRunner_.addScene(std::make_unique<DrivingScene>(
+        std::make_unique<LineTrace>(config_.baseSpeed, config_.kp, config_.ki, config_.kd),
+        std::make_unique<DistanceJudgement>(config_.distanceMm),
+        "Line1_Trace"));
+
+    // 止まって結果を確認できるようにする
+    sceneRunner_.addScene(std::make_unique<DrivingScene>(
+        std::make_unique<StopDriving>(),
+        std::make_unique<TimeJudgement>(config_.stopSec),
+        "Line2_Stop"));
+
+    sceneRunner_.start(ctx);
+    fprintf(ctx.device.fp,
+            "[LineTraceScenario] onEnter: speed=%d, kp=%.3f, ki=%.3f, kd=%.3f, %.0f mm\n",
+            config_.baseSpeed, config_.kp, config_.ki, config_.kd, config_.distanceMm);
+}
+
+ScenarioStatus LineTraceScenario::tick(RobotContext& ctx) {
+    sceneRunner_.tick(ctx);
+
+    if (sceneRunner_.finished()) {
+        return ScenarioStatus::Success;
+    }
+    return ScenarioStatus::Running;
+}
+
+void LineTraceScenario::onExit(RobotContext& ctx) {
+    fprintf(ctx.device.fp, "[LineTraceScenario] onExit\n");
+    sceneRunner_.reset(ctx);
+    ctx.debug.activeScenario.clear();
+    ctx.debug.activeScene.clear();
+}
+
+void LineTraceScenario::reset() {
+    sceneRunner_.clear();
+}
+
+}  // namespace kait

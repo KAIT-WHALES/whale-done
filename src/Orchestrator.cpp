@@ -1,7 +1,6 @@
 #include "Orchestrator.hpp"
 #include "Context.hpp"
-#include "Scenario/SampleScenario.hpp"
-#include "Scenario/SumoScenario.hpp"
+#include "Scenario/TrialRunCatalog.hpp"
 
 #include <cstdio>
 #include <serial/serial.h>
@@ -40,6 +39,9 @@ void Orchestrator::prepare(RobotContext& ctx) {
   ctx.device.hubDisplay.scrollText("ME", 100); // Mesuring End
 
   fprintf(ctx.device.fp, "キャリブレーション完了\n");
+
+  // 試走会で走らせる項目（難所ごとのシナリオ）を選ぶ
+  selectTrialRunItem(ctx);
 }
 
 void Orchestrator::update(RobotContext& ctx) {
@@ -98,6 +100,57 @@ void Orchestrator::calibrateCourse(RobotContext& ctx) {
     }
     dly_tsk(10);
   }
+}
+
+void Orchestrator::selectTrialRunItem(RobotContext& ctx) {
+  // 試走会の項目選択。
+  // 左ボタンで前へ、右ボタンで次へ、センターボタンで確定する。
+  // ハブには選択番号(1〜6)を表示し、項目名はBluetoothへ出す。
+  int index = toTrialRunIndex(trialRunItem_);
+
+  fprintf(ctx.device.fp, "試走会で走らせる項目を選択してください。\n");
+  fprintf(ctx.device.fp, "左ボタン:前へ / 右ボタン:次へ / センターボタン:確定\n");
+  for (int i = 0; i < kTrialRunItemCount; ++i) {
+    fprintf(ctx.device.fp, "  %d: %s\n", i + 1, trialRunItemName(toTrialRunItem(i)));
+  }
+  ctx.device.hubDisplay.showNumber(index + 1);
+  fprintf(ctx.device.fp, "現在の選択: %d %s\n", index + 1,
+          trialRunItemName(toTrialRunItem(index)));
+
+  while (1) {
+    if (ctx.device.hubButton.isLeftPressed()) {
+      while (ctx.device.hubButton.isLeftPressed()) {
+        dly_tsk(10);
+      }
+      // 先頭で前へ押したら末尾へ回り込む
+      index = (index + kTrialRunItemCount - 1) % kTrialRunItemCount;
+      ctx.device.hubDisplay.showNumber(index + 1);
+      fprintf(ctx.device.fp, "現在の選択: %d %s\n", index + 1,
+              trialRunItemName(toTrialRunItem(index)));
+    }
+
+    if (ctx.device.hubButton.isRightPressed()) {
+      while (ctx.device.hubButton.isRightPressed()) {
+        dly_tsk(10);
+      }
+      index = (index + 1) % kTrialRunItemCount;
+      ctx.device.hubDisplay.showNumber(index + 1);
+      fprintf(ctx.device.fp, "現在の選択: %d %s\n", index + 1,
+              trialRunItemName(toTrialRunItem(index)));
+    }
+
+    if (ctx.device.hubButton.isCenterPressed()) {
+      while (ctx.device.hubButton.isCenterPressed()) {
+        dly_tsk(10);
+      }
+      break;
+    }
+
+    dly_tsk(10);
+  }
+
+  trialRunItem_ = toTrialRunItem(index);
+  fprintf(ctx.device.fp, "%s を選択しました。\n", trialRunItemName(trialRunItem_));
 }
 
 void Orchestrator::calibrateBlackBrightness(RobotContext& ctx) {
@@ -161,10 +214,11 @@ void Orchestrator::calibrateWhiteBrightness(RobotContext& ctx) {
 }
 
 void Orchestrator::setUpScenario(RobotContext& ctx) {
-    // シナリオの組み立て
+    // prepare()で選んだ試走会の項目に対応するシナリオを組み立てる
     scenarioRunner_.reset(ctx);
-    scenarioRunner_.addScenario(std::make_unique<SumoScenario>());
+    addTrialRunScenarios(scenarioRunner_, trialRunItem_);
     scenarioRunner_.start(ctx);
+    fprintf(ctx.device.fp, "[試走会] %s を実行します。\n", trialRunItemName(trialRunItem_));
 }
 
 } // namespace kait

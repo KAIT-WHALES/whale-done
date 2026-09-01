@@ -48,11 +48,15 @@ Controlパッケージにはシナリオ・シーンのインターフェース(
 それらを実行管理するランナー(ScenarioRunner, SceneRunner)を格納する。
 
 ### Scenarioパッケージ
-具象シナリオ(SampleScenario, SumoScenario)を格納する。
+具象シナリオ(SampleScenario, LineTraceScenario, SumoScenario, BottleDeliveryScenario,
+RallyScenario, GarageScenario)を格納する。
 シナリオは複数のシーンを組み合わせて難所全体の流れを定義する。
+難所ごとに1シナリオを対応させ、試走会では TrialRunCatalog が
+選択された難所のシナリオだけを ScenarioRunner へ積む(`doc/trial-run.md`)。
 
 ### Sceneパッケージ
-具象シーン(DrivingScene, BottleSearchScene, ForkScanScene, BottleApproachScene)を格納する。
+具象シーン(DrivingScene, BottleSearchScene, ForkScanScene, BottleApproachScene,
+ColorReadScene, DeliveryDropScene)を格納する。
 具象シーンでは、判定クラスと走行クラスを用いて走行体を制御する。
 ※ 改善の余地があるため、このパッケージの構成は厳密なルールとして縛らない。
 
@@ -61,16 +65,18 @@ Controlパッケージにはシナリオ・シーンのインターフェース(
 SPIKEAPIのラッパーをDeviceパッケージに格納する。
 
 ### Drivingパッケージ
-具象走行クラス(StraightDriving, TurnDriving, TurnToHeadingDriving, lineTrace)を格納する。
+具象走行クラス(StraightDriving, TurnDriving, TurnToHeadingDriving, lineTrace,
+StopDriving)を格納する。
 ※ 改善の余地があるため、このパッケージの構成は厳密なルールとして縛らない。
 
 ### Judgementパッケージ
 具象判定クラス(AngleJudgement, DistanceJudgement, HeadingJudgement, LineJudgement,
-BottleDetectionJudgement)を格納する。
+BottleDetectionJudgement, TimeJudgement, ColorJudgement)を格納する。
 ※ 改善の余地があるため、このパッケージの構成は厳密なルールとして縛らない。
 
 ### Calculationパッケージ
-自己位置推定(Odometry)やPID制御(PidController)など、計算ロジックを格納する。
+自己位置推定(Odometry)やPID制御(PidController)、色判別(ColorClassifier)など、
+計算ロジックを格納する。デバイスには依存させない。
 
 ### パッケージ間の依存関係
 - Scenarioパッケージ → Sceneパッケージ（シナリオがシーンを組み立てる）

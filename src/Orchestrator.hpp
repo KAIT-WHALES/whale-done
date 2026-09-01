@@ -5,6 +5,7 @@
 #endif
 
 #include "Control/ScenarioRunner.hpp"
+#include "Scenario/TrialRunCatalog.hpp"
 
 namespace kait {
 
@@ -19,8 +20,11 @@ public:
 
 private:
   ScenarioRunner scenarioRunner_;
+  // 試走会で走らせる項目（難所ごとのシナリオ）。prepare()で選択する。
+  TrialRunItem trialRunItem_ {TrialRunItem::LineTrace};
   void calibrateBluetooth(RobotContext& context);
   void calibrateCourse(RobotContext& context);
+  void selectTrialRunItem(RobotContext& context);
   void calibrateBlackBrightness(RobotContext& context);
   void calibrateWhiteBrightness(RobotContext& context);
 };
