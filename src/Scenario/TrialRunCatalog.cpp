@@ -22,8 +22,8 @@ int toTrialRunIndex(TrialRunItem item) {
 const char* trialRunItemName(TrialRunItem item) {
     switch (item) {
         case TrialRunItem::LineTrace:      return "ライントレース調整";
-        case TrialRunItem::Sumo:           return "難所: ET相撲";
         case TrialRunItem::BottleDelivery: return "難所: ボトルデリバリー";
+        case TrialRunItem::Sumo:           return "難所: ET相撲";
         case TrialRunItem::Rally:          return "難所: ETラリー";
         case TrialRunItem::Garage:         return "ガレージ(フィニッシュ)";
         case TrialRunItem::FullCourse:     return "通し走行";
@@ -37,12 +37,12 @@ void addTrialRunScenarios(ScenarioRunner& runner, TrialRunItem item) {
             runner.addScenario(std::make_unique<LineTraceScenario>());
             return;
 
-        case TrialRunItem::Sumo:
-            runner.addScenario(std::make_unique<SumoScenario>());
-            return;
-
         case TrialRunItem::BottleDelivery:
             runner.addScenario(std::make_unique<BottleDeliveryScenario>());
+            return;
+
+        case TrialRunItem::Sumo:
+            runner.addScenario(std::make_unique<SumoScenario>());
             return;
 
         case TrialRunItem::Rally:
@@ -54,11 +54,11 @@ void addTrialRunScenarios(ScenarioRunner& runner, TrialRunItem item) {
             return;
 
         case TrialRunItem::FullCourse:
-            // ガレージに入るとフィニッシュ成立＝競技終了になるため、
-            // 難所を回りきってから最後にガレージへ入る（規約5.14）
+            // コースを回る順序。ガレージに入るとフィニッシュ成立＝競技終了に
+            // なるため、難所を回りきってから最後にガレージへ入る（規約5.14）
             runner.addScenario(std::make_unique<LineTraceScenario>());
-            runner.addScenario(std::make_unique<SumoScenario>());
             runner.addScenario(std::make_unique<BottleDeliveryScenario>());
+            runner.addScenario(std::make_unique<SumoScenario>());
             runner.addScenario(std::make_unique<RallyScenario>());
             runner.addScenario(std::make_unique<GarageScenario>());
             return;

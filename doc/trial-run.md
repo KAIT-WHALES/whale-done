@@ -28,14 +28,16 @@
 
 ## 項目一覧
 
+番号はコースを回る順序に合わせてある。
+
 | # | 項目 | 難所 | 中身 |
 |---|---|---|---|
 | 1 | ライントレース調整 | − | 指定距離だけライントレースして止まる |
-| 2 | ET相撲 | 規約5.15 | 力士ボトルを探索して土俵外へ押し出す |
-| 3 | ボトルデリバリー | 規約5.16 | キャリーボトルの色を読み、同色のドロップゾーンへ運ぶ |
+| 2 | ボトルデリバリー | 規約5.16 | キャリーボトルの色を読み、同色のドロップゾーンへ運ぶ |
+| 3 | ET相撲 | 規約5.15 | 力士ボトルを探索して土俵外へ押し出す |
 | 4 | ETラリー | 規約5.17 | 赤→青→黄の順にゲートを通過する |
 | 5 | ガレージ（フィニッシュ） | 規約5.14 | ガレージへ入って規定時間 完全停止する |
-| 6 | 通し走行 | − | 1〜5を本番の順序で連続実行する |
+| 6 | 通し走行 | − | 1〜5をこの順で連続実行する |
 
 > ガレージはフィニッシュ成立と同時に競技終了になる（規約5.14）。
 > このため通し走行では**最後**に置いてある。
@@ -55,11 +57,7 @@
 全難所の土台になる走行の調整用。`LineTraceScenarioConfig` の
 `baseSpeed` / `kp` / `ki` / `kd` を触って、まっすぐ速く走れる値を探す。
 
-### 2. ET相撲 — `SumoScenario`
-
-攻略の考え方は [doc/sumo.md](sumo.md) を参照。シーン構成もそちらに対応している。
-
-### 3. ボトルデリバリー — `BottleDeliveryScenario`
+### 2. ボトルデリバリー — `BottleDeliveryScenario`
 
 | # | シーン | 中身 |
 |---|---|---|
@@ -79,6 +77,10 @@
 
 置いたあとは `releaseDistanceMm` だけ後退して離れる。
 判定はリザルトポイント提示時なので、置いたあとに触って倒すと0点になる。
+
+### 3. ET相撲 — `SumoScenario`
+
+攻略の考え方は [doc/sumo.md](sumo.md) を参照。シーン構成もそちらに対応している。
 
 ### 4. ETラリー — `RallyScenario`
 
@@ -113,8 +115,8 @@
 | シナリオ | 構造体 | 場所 |
 |---|---|---|
 | ライントレース | `LineTraceScenarioConfig` | `src/Scenario/LineTraceScenario.hpp` |
-| ET相撲 | `SumoScenarioConfig` | `src/Scenario/SumoScenario.hpp` |
 | ボトルデリバリー | `BottleDeliveryScenarioConfig` | `src/Scenario/BottleDeliveryScenario.hpp` |
+| ET相撲 | `SumoScenarioConfig` | `src/Scenario/SumoScenario.hpp` |
 | ETラリー | `RallyScenarioConfig` | `src/Scenario/RallyScenario.hpp` |
 | ガレージ | `GarageScenarioConfig` | `src/Scenario/GarageScenario.hpp` |
 | 色判別のしきい値 | `ColorThresholds` | `src/Calculation/ColorClassifier.hpp` |

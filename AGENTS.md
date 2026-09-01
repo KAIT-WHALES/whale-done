@@ -48,8 +48,8 @@ Controlパッケージにはシナリオ・シーンのインターフェース(
 それらを実行管理するランナー(ScenarioRunner, SceneRunner)を格納する。
 
 ### Scenarioパッケージ
-具象シナリオ(SampleScenario, LineTraceScenario, SumoScenario, BottleDeliveryScenario,
-RallyScenario, GarageScenario)を格納する。
+具象シナリオ(SampleScenario と、コース順に LineTraceScenario, BottleDeliveryScenario,
+SumoScenario, RallyScenario, GarageScenario)を格納する。
 シナリオは複数のシーンを組み合わせて難所全体の流れを定義する。
 難所ごとに1シナリオを対応させ、試走会では TrialRunCatalog が
 選択された難所のシナリオだけを ScenarioRunner へ積む(`doc/trial-run.md`)。
