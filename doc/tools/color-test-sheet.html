@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>カラーセンサ 色認識テストシート（ETロボコン2026 / Re-HackS）</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: "Yu Gothic", "YuGothic", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "IPAGothic", sans-serif;
+    color: #000;
+    background: #fff;
+  }
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .page {
+    width: 190mm;
+    height: 277mm;
+    page-break-after: always;
+    display: flex;
+    flex-direction: column;
+  }
+  .page:last-child { page-break-after: auto; }
+
+  h1 { font-size: 12pt; margin: 0 0 1mm; }
+  .sub { font-size: 7.5pt; line-height: 1.45; margin: 0 0 2mm; }
+  .sub strong { background: #eee; padding: 0 1mm; }
+  .meta {
+    font-size: 7.5pt;
+    border: 0.3mm solid #000;
+    padding: 1.2mm 2mm;
+    margin-bottom: 3mm;
+    display: flex;
+    gap: 6mm;
+  }
+  .meta span { white-space: nowrap; }
+  .u { display: inline-block; border-bottom: 0.25mm solid #000; min-width: 22mm; }
+
+  /* 色パッチ */
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3mm;
+    flex: 1;
+  }
+  .cell {
+    border: 0.3mm solid #000;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .swatch {
+    flex: 1;
+    min-height: 34mm;
+    position: relative;
+  }
+  .swatch .tag {
+    position: absolute;
+    left: 0; top: 0;
+    font-size: 8pt;
+    font-weight: bold;
+    padding: 0.8mm 1.6mm;
+    background: #fff;
+    color: #000;
+    border-right: 0.25mm solid #000;
+    border-bottom: 0.25mm solid #000;
+  }
+  .swatch .hex {
+    position: absolute;
+    right: 1mm; bottom: 0.8mm;
+    font-size: 6pt;
+    padding: 0.3mm 1mm;
+    background: rgba(255,255,255,0.85);
+  }
+  .rec {
+    border-top: 0.3mm solid #000;
+    font-size: 7pt;
+    display: flex;
+    align-items: center;
+    gap: 2mm;
+    padding: 1.2mm 1.6mm;
+    background: #fff;
+  }
+  .rec b { font-weight: normal; }
+  .box {
+    display: inline-block;
+    border-bottom: 0.25mm solid #000;
+    min-width: 9mm;
+    height: 3.4mm;
+  }
+  .box.w { min-width: 13mm; }
+
+  /* グレー階調 */
+  .gray-wrap { margin-top: 3mm; }
+  .cap { font-size: 8pt; font-weight: bold; margin: 0 0 1mm; }
+  .ladder {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    border: 0.3mm solid #000;
+  }
+  .ladder div {
+    height: 16mm;
+    border-right: 0.25mm solid #000;
+    position: relative;
+  }
+  .ladder div:last-child { border-right: none; }
+  .ladder div span {
+    position: absolute;
+    left: 0; top: 0;
+    font-size: 6.5pt;
+    background: #fff;
+    padding: 0.3mm 1mm;
+  }
+  .ladder-rec {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    border: 0.3mm solid #000;
+    border-top: none;
+  }
+  .ladder-rec div {
+    height: 8mm;
+    border-right: 0.25mm solid #000;
+    font-size: 6.5pt;
+    padding: 0.8mm 1mm;
+  }
+  .ladder-rec div:last-child { border-right: none; }
+
+  .note {
+    margin-top: 2.5mm;
+    font-size: 7pt;
+    line-height: 1.5;
+  }
+  .note ul { margin: 0.5mm 0 0; padding-left: 4mm; }
+
+  /* 2ページ目 */
+  table.log {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 7.5pt;
+  }
+  table.log th, table.log td {
+    border: 0.25mm solid #000;
+    padding: 1.4mm 1mm;
+    text-align: center;
+  }
+  table.log th { background: #eee; }
+  table.log td.name { text-align: left; width: 26mm; }
+  table.log tr { height: 8.5mm; }
+  .chip {
+    display: inline-block;
+    width: 4mm; height: 4mm;
+    border: 0.25mm solid #000;
+    vertical-align: -0.7mm;
+    margin-right: 1.5mm;
+  }
+  .matrix th.rot { font-size: 7pt; }
+  .steps { font-size: 8pt; line-height: 1.6; }
+  .steps ol { margin: 1mm 0 0; padding-left: 5mm; }
+  .h2 { font-size: 10pt; margin: 0 0 1.5mm; border-left: 1.5mm solid #000; padding-left: 2mm; }
+  .sec { margin-bottom: 4mm; }
+</style>
+</head>
+<body>
+
+<!-- ===== 1ページ目：色パッチ ===== -->
+<div class="page">
+  <h1>カラーセンサ 色認識テストシート ― ETロボコン2026 / Re-HackS（SPIKE Prime）</h1>
+  <p class="sub">
+    コース上で判別する必要がある色（黒ライン・白地・灰マーカー・赤/青/黄/緑）をA4に並べたもの。
+    印刷は必ず <strong>A4・等倍100%・「用紙に合わせる」オフ</strong>、<strong>カラー最高品質</strong>で。
+    センサはポート E、パッチ中央に <strong>10〜20mm</strong> まで近づけ、外光が入らないよう覆って測る。
+  </p>
+  <div class="meta">
+    <span>日付 <span class="u"></span></span>
+    <span>測定者 <span class="u"></span></span>
+    <span>プリンタ／用紙 <span class="u" style="min-width:38mm"></span></span>
+    <span>照明 <span class="u"></span></span>
+  </div>
+
+  <div class="grid">
+    <div class="cell">
+      <div class="swatch" style="background:#000000">
+        <div class="tag">① 黒（ライン）</div>
+        <div class="hex">#000000</div>
+      </div>
+      <div class="rec"><b>H</b><span class="box"></span><b>S</b><span class="box"></span><b>V</b><span class="box"></span><b>反射</b><span class="box w"></span></div>
+    </div>
+
+    <div class="cell">
+      <div class="swatch" style="background:#ffffff; border:0.25mm dashed #999">
+        <div class="tag">② 白（地色）</div>
+        <div class="hex">#FFFFFF</div>
+      </div>
+      <div class="rec"><b>H</b><span class="box"></span><b>S</b><span class="box"></span><b>V</b><span class="box"></span><b>反射</b><span class="box w"></span></div>
+    </div>
+
+    <div class="cell">
+      <div class="swatch" style="background:#9fa0a0">
+        <div class="tag">③ 灰（円・マーカー）</div>
+        <div class="hex">#9FA0A0</div>
+      </div>
+      <div class="rec"><b>H</b><span class="box"></span><b>S</b><span class="box"></span><b>V</b><span class="box"></span><b>反射</b><span class="box w"></span></div>
+    </div>
+
+    <div class="cell">
+      <div class="swatch" style="background:#c8c9ca">
+        <div class="tag">④ 薄い灰（濃度違い）</div>
+        <div class="hex">#C8C9CA</div>
+      </div>
+      <div class="rec"><b>H</b><span class="box"></span><b>S</b><span class="box"></span><b>V</b><span class="box"></span><b>反射</b><span class="box w"></span></div>
+    </div>
+
+    <div class="cell">
+      <div class="swatch" style="background:#e60012">
+        <div class="tag">⑤ 赤</div>
+        <div class="hex">#E60012</div>
+      </div>
+      <div class="rec"><b>H</b><span class="box"></span><b>S</b><span class="box"></span><b>V</b><span class="box"></span><b>反射</b><span class="box w"></span></div>
+    </div>
+
+    <div class="cell">
+      <div class="swatch" style="background:#0068b7">
+        <div class="tag">⑥ 青</div>
+        <div class="hex">#0068B7</div>
+      </div>
+      <div class="rec"><b>H</b><span class="box"></span><b>S</b><span class="box"></span><b>V</b><span class="box"></span><b>反射</b><span class="box w"></span></div>
+    </div>
+
+    <div class="cell">
+      <div class="swatch" style="background:#fff100">
+        <div class="tag">⑦ 黄</div>
+        <div class="hex">#FFF100</div>
+      </div>
+      <div class="rec"><b>H</b><span class="box"></span><b>S</b><span class="box"></span><b>V</b><span class="box"></span><b>反射</b><span class="box w"></span></div>
+    </div>
+
+    <div class="cell">
+      <div class="swatch" style="background:#009944">
+        <div class="tag">⑧ 緑</div>
+        <div class="hex">#009944</div>
+      </div>
+      <div class="rec"><b>H</b><span class="box"></span><b>S</b><span class="box"></span><b>V</b><span class="box"></span><b>反射</b><span class="box w"></span></div>
+    </div>
+  </div>
+
+  <div class="gray-wrap">
+    <p class="cap">グレー階調（getReflection() の較正用・左から白→黒）</p>
+    <div class="ladder">
+      <div style="background:#ffffff"><span>100%</span></div>
+      <div style="background:#cccccc"><span>80%</span></div>
+      <div style="background:#999999"><span>60%</span></div>
+      <div style="background:#666666"><span>40%</span></div>
+      <div style="background:#333333"><span style="background:#fff">20%</span></div>
+      <div style="background:#000000"><span style="background:#fff">0%</span></div>
+    </div>
+    <div class="ladder-rec">
+      <div>反射</div><div>反射</div><div>反射</div><div>反射</div><div>反射</div><div>反射</div>
+    </div>
+  </div>
+
+  <div class="note">
+    <ul>
+      <li>紙のインクと実際のコースシートでは色が完全には一致しない。<b>絶対値の確認ではなく「色どうしを区別できるか」の切り分けに使うこと。</b>最終的なしきい値は必ず本番コースで取り直す。</li>
+      <li>③④は灰の濃度違い。灰マーカーを白や黒と誤認しないかを見るための比較用。</li>
+      <li>⑦黄と②白、①黒と⑥青は V/反射 が近くなりやすい。混同したら記録して2ページ目の混同表に残す。</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ===== 2ページ目：記録・手順 ===== -->
+<div class="page">
+  <h1>測定記録シート（1ページ目のパッチを測る）</h1>
+
+  <div class="sec">
+    <p class="h2">手順</p>
+    <div class="steps">
+      <ol>
+        <li>シートを平らな机に置き、走行体を実走行と同じ高さ・角度でパッチ中央に置く。</li>
+        <li><code>ColorSensor::getHSV()</code> と <code>getReflection()</code> の値をディスプレイまたはログで読む。</li>
+        <li>各色 3 回測って H/S/V・反射のばらつき（最小〜最大）を記録する。</li>
+        <li>下の混同表で、しきい値がぶつかる組み合わせがないか確認する。</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="sec">
+    <p class="h2">HSV / 反射光 記録</p>
+    <table class="log">
+      <tr>
+        <th rowspan="2">色</th>
+        <th colspan="3">1回目</th>
+        <th colspan="3">2回目</th>
+        <th colspan="3">3回目</th>
+        <th colspan="2">反射光</th>
+        <th rowspan="2">判定結果<br>(getColor)</th>
+      </tr>
+      <tr>
+        <th>H</th><th>S</th><th>V</th>
+        <th>H</th><th>S</th><th>V</th>
+        <th>H</th><th>S</th><th>V</th>
+        <th>最小</th><th>最大</th>
+      </tr>
+      <tr><td class="name"><span class="chip" style="background:#000"></span>① 黒</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td class="name"><span class="chip" style="background:#fff"></span>② 白</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td class="name"><span class="chip" style="background:#9fa0a0"></span>③ 灰</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td class="name"><span class="chip" style="background:#c8c9ca"></span>④ 薄い灰</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td class="name"><span class="chip" style="background:#e60012"></span>⑤ 赤</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td class="name"><span class="chip" style="background:#0068b7"></span>⑥ 青</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td class="name"><span class="chip" style="background:#fff100"></span>⑦ 黄</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td class="name"><span class="chip" style="background:#009944"></span>⑧ 緑</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    </table>
+  </div>
+
+  <div class="sec">
+    <p class="h2">混同チェック（誤認識したら × を書く）</p>
+    <table class="log matrix">
+      <tr>
+        <th></th><th>黒</th><th>白</th><th>灰</th><th>薄灰</th><th>赤</th><th>青</th><th>黄</th><th>緑</th>
+      </tr>
+      <tr><td class="name">黒</td><td style="background:#eee"></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td class="name">白</td><td style="background:#eee"></td><td style="background:#eee"></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td class="name">灰</td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td class="name">薄灰</td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td class="name">赤</td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td></td><td></td><td></td></tr>
+      <tr><td class="name">青</td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td></td><td></td></tr>
+      <tr><td class="name">黄</td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td></td></tr>
+      <tr><td class="name">緑</td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td><td style="background:#eee"></td></tr>
+    </table>
+  </div>
+
+  <div class="sec">
+    <p class="h2">わかったこと・しきい値メモ</p>
+    <div style="border:0.3mm solid #000; height:38mm;"></div>
+  </div>
+</div>
+
+</body>
+</html>

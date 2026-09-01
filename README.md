@@ -43,6 +43,7 @@ Make や Docker の入れ方、ビルドや書き込みで詰まったときは�
     ├── build.md      # ビルドと書き込み
     ├── git-remotes.md # origin と domain-doc のリモート
     ├── sumo.md       # ET相撲の攻略メモ
+    ├── tools/        # 印刷して使う道具（カラーセンサの色認識テストシート）
     └── domain-doc/   # 競技・走行体の資料（別リポジトリ）
 ```
 

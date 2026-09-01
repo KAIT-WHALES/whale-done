@@ -11,3 +11,5 @@
 *.ico binary
 *.srec binary
 *.syms binary
+# PDF は変換しない
+*.pdf binary
