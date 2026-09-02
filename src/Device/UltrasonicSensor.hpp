@@ -19,6 +19,12 @@ namespace kait {
  * pbio はモードを切り替えるたびに 50ms 待つ。`getDistance()` と `getRawDistance()` を
  * 交互に呼ぶと 1 回ごとに 50ms 掛かり、制御周期に間に合わなくなる。
  * どちらか一方に統一して使う。
+ *
+ * ⚠️ **pbio は TRAW にスケーリングを掛けない。**
+ * `pup_device_get_values()` はセンサが送ってきた生値をキャストして返すだけで、
+ * LPF2 が申告する単位情報（RAW/SI レンジ、単位文字列）は uartdev.c で捨てられている。
+ * そのため「TRAW の単位が本当に µs か」「固定オフセットがいくつか」は実測でしか決まらない。
+ * 生値がほしいときは `getRawTimeUs()`、mm 換算がほしいときは `getRawDistance()` を使う。
  */
 class UltrasonicSensor {
 public:
@@ -26,6 +32,8 @@ public:
     static constexpr double kSoundMmPerUs = 343.0 / 2000.0;
     /** これを超える TRAW は測定範囲外とみなす。32767 はエコーなしを表す */
     static constexpr int32_t kRawMaxUs = 30000;
+    /** TRAW が読めなかったときに返す値。実測値と衝突しない番兵にする */
+    static constexpr int32_t kInvalidRawTime = INT32_MIN;
     /** 値が取れなかったときに返す距離 */
     static constexpr double kInvalidDistance = -1.0;
     /** ボトル有無を判定する既定のしきい値[mm] */
@@ -35,6 +43,13 @@ public:
 
     /** SPIKE API の DISTL による距離[mm] */
     int32_t getDistance();
+
+    /**
+     * pbio TRAW の生値。**単位変換もレンジ判定もしない**（較正用）。
+     * pbio エラーのときだけ `kInvalidRawTime` を返す。
+     * エコーなしを表す値（32767 とみられる）もそのまま返るので、呼び出し側で判断すること。
+     */
+    int32_t getRawTimeUs();
 
     /**
      * pbio TRAW から求めた距離[mm]。

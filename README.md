@@ -37,6 +37,7 @@ Make や Docker の入れ方、ビルドや書き込みで詰まったときは�
 │   ├── driving/      # 走行
 │   ├── Judgement/    # 判定
 │   ├── Device/       # センサ・モータのラッパ
+│   ├── Probe/        # センサ特性の実測用（競技では動かさない）
 │   └── Calculation/  # 自己位置推定・PID など
 └── doc/
     ├── setup.md      # Make / Docker の導入

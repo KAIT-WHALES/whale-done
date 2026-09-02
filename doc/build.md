@@ -51,6 +51,27 @@ make clean-cache
 make build
 ```
 
+## TRAW 計測モード
+
+超音波センサの距離補正を調べるための調査用アプリです。競技用のシナリオは動かさず、pbio の TRAW（往復エコー時間の生値）だけを Bluetooth シリアルへ CSV で吐き続けます。
+
+```bash
+TRAW_PROBE=1 make build
+make upload
+```
+
+書き込んだら Bluetooth シリアルで接続してください。ハブに `T` が出ている間は接続待ちです。出力は `seq,us,traw` の3列で、ターミナル側でログをファイルに保存して解析します。
+
+```
+seq,us,traw
+0,0,1234
+1,5012,1234
+```
+
+`traw` は `pup_device_get_values()` が返した値をそのまま出しています（単位換算もフィルタもしていません）。詳細は [`src/Probe/TrawProbe.hpp`](../src/Probe/TrawProbe.hpp) を見てください。
+
+通常のアプリに戻すときは `TRAW_PROBE` を付けずに `make build` し直します。
+
 コンテナに入る:
 
 ```bash

@@ -6,6 +6,10 @@
 
 #include <libcpp/spike/ForceSensor.h>
 
+#if defined(TRAW_PROBE) && TRAW_PROBE
+#include "Probe/TrawProbe.hpp"
+#endif
+
 // どうやらデストラクタを持つオブジェクトをstaticで生成すると、
 // SPIKEが__dso__handleの参照を解決できないためリンクエラーが発生してしまうらしい
 // なので、下のように__dso__handleを定義することで回避する。
@@ -23,6 +27,15 @@ kait::RobotContext* g_context = nullptr;
 void main_task(intptr_t unused) {
   (void)unused;
 
+#if defined(TRAW_PROBE) && TRAW_PROBE
+  // TRAW 計測モード（TRAW_PROBE=1 でビルドしたとき）。
+  // 競技用シナリオも周期ハンドラも動かさず、TRAW の生値だけを吐き続ける。
+  kait::UltrasonicSensor ultrasonicSensor;
+  kait::Display hubDisplay;
+  kait::runTrawProbe(ultrasonicSensor, hubDisplay);  // 戻ってこない
+  ext_tsk();
+  return;
+#else
   // スターター
   spikeapi::ForceSensor forceSensor(EPort::PORT_D);
 
@@ -65,6 +78,7 @@ void main_task(intptr_t unused) {
 
   // main_taskを終了
   ext_tsk();
+#endif
 }
 
 void solution_task(intptr_t unused) {

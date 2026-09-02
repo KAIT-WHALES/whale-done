@@ -10,6 +10,8 @@ QUIET ?= 1
 BUILD_LOG ?= build.log
 UPLOAD_DO_BUILD ?= 0
 SKIP_USB_SETUP ?= 0
+# 1 で TRAW 計測モードのアプリをビルドする（Makefile.inc 参照）
+TRAW_PROBE ?= 0
 
 # ---------------------------------------------------------------------------
 # 実行バックエンド
@@ -127,6 +129,7 @@ endif
 	@echo "  SPIKE_RT_DIR=<path>       SPIKE-RTルート（ネイティブ時は ~/etrobo/spike-rt 等を自動検出）"
 	@echo "  APP_IMG=<name>            SPIKE-RT のプロジェクト名（既定: このディレクトリ名）"
 	@echo "  SKIP_USB_SETUP=1          make upload 時の usb-setup.bat 自動実行を省略する"
+	@echo "  TRAW_PROBE=1              超音波センサのTRAW生値だけを吐く調査用アプリをビルドする"
 	@echo ""
 	@echo "使い方:"
 	@echo "QUIET=0 make build               ビルドログの詳細を表示する"
@@ -208,7 +211,7 @@ build: docker-image native-setup
 			$(MAKE) -C $(SPIKE_WORKSPACE_DIR) img=$(APP_IMG); \
 		fi; \
 	else \
-		$(DOCKER_EXEC) make build FROM_HOST=1 APP_IMG=$(APP_IMG) QUIET=$(QUIET) BUILD_LOG=$(BUILD_LOG); \
+		$(DOCKER_EXEC) make build FROM_HOST=1 APP_IMG=$(APP_IMG) QUIET=$(QUIET) BUILD_LOG=$(BUILD_LOG) TRAW_PROBE=$(TRAW_PROBE); \
 	fi
 	@if [ "$(FROM_HOST)" != "1" ]; then echo "Generated: $(SPIKE_WORKSPACE_DIR)/asp.bin"; fi
 

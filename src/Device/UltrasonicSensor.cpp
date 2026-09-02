@@ -30,9 +30,9 @@ void UltrasonicSensor::primeRawMode() {
     rawPrimed_ = true;
 }
 
-double UltrasonicSensor::getRawDistance() {
+int32_t UltrasonicSensor::getRawTimeUs() {
     if (device_ == nullptr) {
-        return kInvalidDistance;
+        return kInvalidRawTime;
     }
     primeRawMode();
 
@@ -40,10 +40,16 @@ double UltrasonicSensor::getRawDistance() {
     const pbio_error_t err =
         pup_device_get_values(device_, PBIO_IODEV_MODE_PUP_ULTRASONIC_SENSOR__TRAW, &rawUs);
     if (err != PBIO_SUCCESS) {
-        return kInvalidDistance;
+        return kInvalidRawTime;
     }
+    // pbio は生値をそのまま返す。加工は呼び出し側の責務。
+    return rawUs;
+}
+
+double UltrasonicSensor::getRawDistance() {
+    const int32_t rawUs = getRawTimeUs();
     if (rawUs <= 0 || rawUs > kRawMaxUs) {
-        return kInvalidDistance;  // エコーなし（32767）や範囲外
+        return kInvalidDistance;  // pbio エラー・エコーなし（32767）・範囲外
     }
     return static_cast<double>(rawUs) * kSoundMmPerUs;
 }
