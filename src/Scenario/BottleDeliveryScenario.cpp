@@ -3,12 +3,9 @@
 #include "../Scene/DrivingScene.hpp"
 
 #include "../Driving/lineTrace.hpp"
-#include "../Driving/StraightDriving.hpp"
 #include "../Driving/StopDriving.hpp"
-#include "../Driving/TurnToHeadingDriving.hpp"
 
-#include "../Judgement/DistanceJudgement.hpp"
-#include "../Judgement/HeadingJudgement.hpp"
+#include "../Judgement/ColorJudgement.hpp"
 #include "../Judgement/TimeJudgement.hpp"
 
 #include <cstdio>
@@ -22,39 +19,34 @@ void BottleDeliveryScenario::onEnter(RobotContext& ctx) {
     ctx.debug.activeScenario = "BottleDeliveryScenario";
     deliveryPlan_.reset();
 
-    const ColorReadSceneConfig colorConfig {
-        config_.colorSamplingSec,
-        config_.colorMinimumVoteCount,
-        ColorThresholds{},
-    };
-
-    // 手順1: ピックアップポジションまでライントレースする
+    // 1. 青マーカーを検知するまでライントレース（キャリー開始の境目）
     sceneRunner_.addScene(std::make_unique<DrivingScene>(
         std::make_unique<LineTrace>(config_.lineTracePower),
-        std::make_unique<DistanceJudgement>(config_.lineTraceDistanceMm),
-        "Delivery1_LineTrace"));
+        std::make_unique<ColorJudgement>(CourseColor::Blue, config_.blueConsecutiveCount),
+        "Delivery1_ToPickupBlue"));
 
-    // 手順2: 黒ラインと平行になるように角度を調整する
-    sceneRunner_.addScene(std::make_unique<DrivingScene>(
-        std::make_unique<TurnToHeadingDriving>(0.0, config_.postureTurnPower),
-        std::make_unique<HeadingJudgement>(0.0, config_.headingToleranceRad),
-        "Delivery2_PostureAlign"));
+    // 2. アームを上げてボトルを掴む
+    sceneRunner_.addScene(std::make_unique<ArmScene>(
+        ArmSceneConfig{config_.armRaisedDeg, config_.armPower, 5, 2.0},
+        "Delivery2_ArmRaise"));
 
-    // 手順3: キャリーボトルの色を読める位置まで前進する
-    sceneRunner_.addScene(std::make_unique<DrivingScene>(
-        std::make_unique<StraightDriving>(config_.pickupApproachPower),
-        std::make_unique<DistanceJudgement>(config_.pickupApproachMm),
-        "Delivery3_PickupApproach"));
-
-    // 手順4: 停止して色を読み取り、DeliveryPlan に記録する
+    // 3. その場でボトルの色を読み取り、DeliveryPlan に記録する
     sceneRunner_.addScene(std::make_unique<ColorReadScene>(
-        deliveryPlan_, colorConfig, "Delivery4_ColorRead"));
+        deliveryPlan_,
+        ColorReadSceneConfig{config_.colorSamplingSec, config_.colorMinimumVoteCount,
+                             ColorThresholds{}},
+        "Delivery3_ColorRead"));
 
-    // 手順5: 読み取った色に対応するドロップゾーンへ運んで置く
+    // 4. 青線を数えながら走り、色に応じた本数で曲がってゾーンへ入る
     sceneRunner_.addScene(std::make_unique<DeliveryDropScene>(
-        deliveryPlan_, config_.drop, "Delivery5_Drop"));
+        deliveryPlan_, config_.drop, "Delivery4_Drop"));
 
-    // 手順6: 停止して結果を確認できるようにする
+    // 5. アームを下げてボトルを置く
+    sceneRunner_.addScene(std::make_unique<ArmScene>(
+        ArmSceneConfig{config_.armLoweredDeg, config_.armPower, 5, 2.0},
+        "Delivery5_ArmLower"));
+
+    // 6. 停止して結果を確認できるようにする
     sceneRunner_.addScene(std::make_unique<DrivingScene>(
         std::make_unique<StopDriving>(),
         std::make_unique<TimeJudgement>(config_.stopSec),

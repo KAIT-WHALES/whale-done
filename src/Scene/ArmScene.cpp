@@ -1,0 +1,70 @@
+#include "ArmScene.hpp"
+#include <cstdlib>
+#include <cstdio>
+
+namespace kait {
+
+ArmScene::ArmScene(const ArmSceneConfig& config, const char* label)
+    : config_(config),
+      label_(label),
+      startSec_(0.0),
+      started_(false),
+      skip_(false) {}
+
+void ArmScene::onEnter(RobotContext& ctx) {
+    ctx.debug.activeScene = label_;
+    started_ = false;
+    // アーム未搭載ならこのシーンは何もしない
+    skip_ = (ctx.device.armMotor == nullptr);
+    if (skip_) {
+        fprintf(ctx.device.fp, "[%s] アーム未搭載のためスキップ\n", label_);
+        return;
+    }
+    fprintf(ctx.device.fp, "[%s] onEnter: 目標=%ld deg\n",
+            label_, static_cast<long>(config_.targetAngleDeg));
+}
+
+SceneStatus ArmScene::tick(RobotContext& ctx) {
+    if (skip_) {
+        return SceneStatus::Done;
+    }
+
+    if (!started_) {
+        startSec_ = ctx.elapsedSec;
+        started_ = true;
+    }
+
+    ArmMotor& arm = *ctx.device.armMotor;
+    const int32_t diff = config_.targetAngleDeg - arm.getAngle();
+
+    if (std::abs(static_cast<long>(diff)) <= config_.toleranceDeg) {
+        arm.hold();
+        return SceneStatus::Done;
+    }
+
+    // 届かないまま時間切れになったら、その位置で保持して先へ進む。
+    // ここで止まるとシナリオ全体が進まなくなるため。
+    if ((ctx.elapsedSec - startSec_) >= config_.timeoutSec) {
+        arm.hold();
+        fprintf(ctx.device.fp, "[%s] タイムアウト: 残り%ld deg\n",
+                label_, static_cast<long>(diff));
+        return SceneStatus::Done;
+    }
+
+    arm.setPower(diff > 0 ? config_.power : -config_.power);
+    return SceneStatus::Running;
+}
+
+void ArmScene::onExit(RobotContext& ctx) {
+    if (ctx.device.armMotor != nullptr) {
+        ctx.device.armMotor->hold();
+    }
+    fprintf(ctx.device.fp, "[%s] onExit\n", label_);
+}
+
+void ArmScene::reset() {
+    started_ = false;
+    skip_ = false;
+}
+
+}  // namespace kait

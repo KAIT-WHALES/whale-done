@@ -1,39 +1,48 @@
 #pragma once
 
 #include "../Control/IScene.hpp"
-#include "../Judgement/HeadingJudgement.hpp"
+#include "../Judgement/AngleJudgement.hpp"
 #include "../Judgement/DistanceJudgement.hpp"
-#include "../Driving/TurnToHeadingDriving.hpp"
+#include "../Judgement/ColorCountJudgement.hpp"
+#include "../Driving/TurnDriving.hpp"
 #include "../Driving/StraightDriving.hpp"
+#include "../Driving/lineTrace.hpp"
 #include "DeliveryPlan.hpp"
 
 namespace kait {
 
 struct DeliveryDropSceneConfig {
-    // ドロップゾーン（コース右端の赤・青・黄）へ向く絶対角度[rad]
-    double zoneHeadingRad {0.0};
+    // ボトルの色 → 何本目の青線で曲がるか。
+    // 動画の説明どおり 赤=2本目 / 青=3本目 / 黄=4本目。
+    int redLineCount {2};
+    int blueLineCount {3};
+    int yellowLineCount {4};
+    // 色が読めなかったときに向かう本数。
+    // 「色一致5点」は諦めて、どこかのゾーンに置いて「デリバリー1点」を取りにいく
+    int fallbackLineCount {2};
 
-    // 基準点から各ドロップゾーンまでの走行距離[mm]。
-    // ⚠️ 試走会で実測して差し替えること
-    double redZoneDistanceMm {300.0};
-    double blueZoneDistanceMm {400.0};
-    double yellowZoneDistanceMm {500.0};
-    // 色を判別できなかったときに向かう距離。
-    // 「色一致5点」は諦め、どこかのゾーンに置いて「デリバリー1点」を取りにいく
-    double fallbackZoneDistanceMm {400.0};
+    int lineTracePower {40};              // 青線を数えながら走るときの速度
+    int blueConsecutiveCount {3};         // 青と連続何tick見たら1本と数えるか
 
-    double headingToleranceRad {0.15};
-    int turnPower {25};
-    int drivePower {35};
+    double zoneTurnDeg {90.0};            // ドロップゾーンへ向くための旋回角
+    int turnPower {25};                   // 旋回速度（符号は旋回方向。Rコースでは反転する）
+    double zoneEntryMm {150.0};           // 曲がってからドロップゾーンまでの距離
+    int drivePower {30};
 
-    // ボトルを置いたあとに離れる後退距離[mm]。
-    // 判定はリザルトポイント提示時なので、置いたあと触って倒すと0点になる
-    double releaseDistanceMm {80.0};
+    double releaseBackMm {80.0};          // 置いたあとに離れる後退距離
 };
 
 // キャリーボトルをドロップゾーンへ運んで置くシーン（ボトルデリバリー）。
-// ColorReadScene が DeliveryPlan に記録した色から目標距離を決め、
-// 「ゾーンへ旋回 → 直進で運搬 → 後退して離れる」を内部ステートマシンで進める。
+//
+// 動画の説明どおり、走行距離ではなく「青線を何本目まで数えたか」で
+// ドロップゾーンを選ぶ。ColorReadScene が DeliveryPlan に入れた色から本数を決め、
+//
+//   青線を数えながらライントレース → N本目で曲がる → ゾーンへ入る
+//   → アームを下げて置く（ArmSceneが担当） → 後退して離れる → 向きを戻す
+//
+// の順に内部ステートマシンで進める。
+// 「置いて離れる」までをこのシーンが持つのは、判定がリザルトポイント提示時であり
+// 置いたあとに触って倒すと0点になるため。
 class DeliveryDropScene : public IScene {
 public:
     DeliveryDropScene(DeliveryPlan& plan,
@@ -47,27 +56,33 @@ public:
 
 private:
     enum class State {
-        TurningToZone,   // ドロップゾーンの方向へ旋回する
-        DrivingToZone,   // ゾーンまで直進してボトルを運ぶ
-        Releasing,       // ボトルを置いて後退し、触れない位置まで離れる
+        CountingLines,   // 青線を数えながらライントレース
+        TurningToZone,   // N本目で曲がってドロップゾーンを向く
+        DrivingToZone,   // ゾーンまで直進してボトルを置く位置に着ける
+        Releasing,       // 後退してボトルから離れる
+        TurningBack,     // 向きを戻してライントレースに復帰できるようにする
         Completed,
     };
 
-    // DeliveryPlan の色から運搬距離を決める
-    double resolveZoneDistanceMm() const;
+    // DeliveryPlan の色から「何本目で曲がるか」を決める
+    int resolveTargetLineCount() const;
+    // コースのL/Rで旋回方向を反転させた旋回パワー
+    int turnPowerFor(const RobotContext& ctx) const;
 
     DeliveryPlan& plan_;
     DeliveryDropSceneConfig config_;
     const char* label_;
 
-    TurnToHeadingDriving turnDriving_;
-    HeadingJudgement headingJudgement_;
-    StraightDriving carryDriving_;
-    StraightDriving releaseDriving_;
+    LineTrace lineTrace_;
+    ColorCountJudgement blueLineCount_;
+    TurnDriving turnDriving_;
+    AngleJudgement turnJudgement_;
+    StraightDriving forwardDriving_;
+    StraightDriving backwardDriving_;
     DistanceJudgement distanceJudgement_;
 
     State state_;
-    double zoneDistanceMm_;
+    int targetLineCount_;
 };
 
 }  // namespace kait

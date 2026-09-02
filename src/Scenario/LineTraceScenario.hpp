@@ -14,6 +14,12 @@ struct LineTraceScenarioConfig {
     double kd {0.0};                 // Dゲイン
     double distanceMm {1000.0};      // 走行距離
     double stopSec {1.0};            // 走り終わったあとの停止時間
+
+    // true にすると距離ではなく「青マーカーを検知するまで」走る。
+    // 本番のシナリオ切り替えは青マーカー検知が境目なので、
+    // その閾値（ColorThresholds）を試走会で追い込むときに使う
+    bool stopAtBlueMarker {false};
+    int blueConsecutiveCount {3};
 };
 
 // ライントレース調整シナリオ（難所ではなく、全難所の土台となる走行の調整用）。

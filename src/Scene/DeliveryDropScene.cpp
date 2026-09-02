@@ -4,54 +4,77 @@
 
 namespace kait {
 
+namespace {
+constexpr double kPi = 3.14159265358979;
+}  // namespace
+
 DeliveryDropScene::DeliveryDropScene(DeliveryPlan& plan,
                                      const DeliveryDropSceneConfig& config,
                                      const char* label)
     : plan_(plan),
       config_(config),
       label_(label),
-      turnDriving_(config.zoneHeadingRad, config.turnPower),
-      headingJudgement_(config.zoneHeadingRad, config.headingToleranceRad),
-      carryDriving_(config.drivePower),
-      releaseDriving_(-config.drivePower),
-      distanceJudgement_(0.0),
-      state_(State::TurningToZone),
-      zoneDistanceMm_(0.0) {}
+      lineTrace_(config.lineTracePower),
+      blueLineCount_(CourseColor::Blue, config.fallbackLineCount,
+                     config.blueConsecutiveCount),
+      turnDriving_(config.turnPower),
+      turnJudgement_(config.zoneTurnDeg * kPi / 180.0),
+      forwardDriving_(config.drivePower),
+      backwardDriving_(-config.drivePower),
+      distanceJudgement_(config.zoneEntryMm),
+      state_(State::CountingLines),
+      targetLineCount_(config.fallbackLineCount) {}
+
+int DeliveryDropScene::resolveTargetLineCount() const {
+    if (!plan_.identified()) {
+        return config_.fallbackLineCount;
+    }
+    switch (plan_.color()) {
+        case CourseColor::Red:    return config_.redLineCount;
+        case CourseColor::Blue:   return config_.blueLineCount;
+        case CourseColor::Yellow: return config_.yellowLineCount;
+        default:                  return config_.fallbackLineCount;
+    }
+}
+
+int DeliveryDropScene::turnPowerFor(const RobotContext& ctx) const {
+    // LコースとRコースは左右対称なので、ドロップゾーンへ曲がる向きが逆になる
+    return ctx.calibration.isLeftCourse ? config_.turnPower : -config_.turnPower;
+}
 
 void DeliveryDropScene::onEnter(RobotContext& ctx) {
     ctx.debug.activeScene = label_;
-    state_ = State::TurningToZone;
-    zoneDistanceMm_ = resolveZoneDistanceMm();
+    state_ = State::CountingLines;
+    targetLineCount_ = resolveTargetLineCount();
 
-    setHeadingTarget(turnDriving_, headingJudgement_, config_.zoneHeadingRad);
-    distanceJudgement_.setTargetDistance(zoneDistanceMm_);
-    distanceJudgement_.reset();
+    blueLineCount_.setTargetCount(targetLineCount_);
+    blueLineCount_.reset();
+    lineTrace_.inspection(ctx);
 
-    fprintf(ctx.device.fp, "[%s] onEnter: 色=%s%s, 運搬距離=%.1f mm\n",
+    fprintf(ctx.device.fp, "[%s] onEnter: 色=%s%s → %d本目の青線で曲がる\n",
             label_, toColorName(plan_.color()),
             plan_.identified() ? "" : "(判別失敗→デリバリー1点狙い)",
-            zoneDistanceMm_);
-}
-
-double DeliveryDropScene::resolveZoneDistanceMm() const {
-    if (!plan_.identified()) {
-        // 色が読めなかった場合はどこかのゾーンに置いて1点を取りにいく
-        return config_.fallbackZoneDistanceMm;
-    }
-    switch (plan_.color()) {
-        case CourseColor::Red:    return config_.redZoneDistanceMm;
-        case CourseColor::Blue:   return config_.blueZoneDistanceMm;
-        case CourseColor::Yellow: return config_.yellowZoneDistanceMm;
-        default:                  return config_.fallbackZoneDistanceMm;
-    }
+            targetLineCount_);
 }
 
 SceneStatus DeliveryDropScene::tick(RobotContext& ctx) {
     switch (state_) {
-        case State::TurningToZone:
-            if (driveUntil(turnDriving_, headingJudgement_, ctx)) {
+        case State::CountingLines:
+            // 青線を数えながらライントレースし、N本目に達したら曲がる
+            if (driveUntil(lineTrace_, blueLineCount_, ctx)) {
                 ctx.device.motor.setPower(0, 0);
-                distanceJudgement_.setTargetDistance(zoneDistanceMm_);
+                turnDriving_ = TurnDriving(turnPowerFor(ctx));
+                turnJudgement_.reset();
+                fprintf(ctx.device.fp, "[%s] %d本目の青線を検知 → 旋回\n",
+                        label_, targetLineCount_);
+                state_ = State::TurningToZone;
+            }
+            return SceneStatus::Running;
+
+        case State::TurningToZone:
+            if (driveUntil(turnDriving_, turnJudgement_, ctx)) {
+                ctx.device.motor.setPower(0, 0);
+                distanceJudgement_.setTargetDistance(config_.zoneEntryMm);
                 distanceJudgement_.reset();
                 fprintf(ctx.device.fp, "[%s] ドロップゾーンへの旋回完了\n", label_);
                 state_ = State::DrivingToZone;
@@ -59,20 +82,31 @@ SceneStatus DeliveryDropScene::tick(RobotContext& ctx) {
             return SceneStatus::Running;
 
         case State::DrivingToZone:
-            if (driveUntil(carryDriving_, distanceJudgement_, ctx)) {
+            if (driveUntil(forwardDriving_, distanceJudgement_, ctx)) {
                 ctx.device.motor.setPower(0, 0);
-                distanceJudgement_.setTargetDistance(config_.releaseDistanceMm);
+                distanceJudgement_.setTargetDistance(config_.releaseBackMm);
                 distanceJudgement_.reset();
-                fprintf(ctx.device.fp, "[%s] ドロップゾーンへの運搬完了\n", label_);
+                fprintf(ctx.device.fp, "[%s] ドロップゾーン到着（ここでアームを下げる）\n", label_);
                 state_ = State::Releasing;
             }
             return SceneStatus::Running;
 
         case State::Releasing:
-            // 置いたあとに触れて倒すと0点になるため、後退して離れる
-            if (driveUntil(releaseDriving_, distanceJudgement_, ctx)) {
+            // 置いたボトルに触れて倒すと0点になるので後退して離れる
+            if (driveUntil(backwardDriving_, distanceJudgement_, ctx)) {
                 ctx.device.motor.setPower(0, 0);
-                fprintf(ctx.device.fp, "[%s] ボトルから離脱完了\n", label_);
+                turnDriving_ = TurnDriving(-turnPowerFor(ctx));
+                turnJudgement_.reset();
+                fprintf(ctx.device.fp, "[%s] ボトルから離脱 → 向きを戻す\n", label_);
+                state_ = State::TurningBack;
+            }
+            return SceneStatus::Running;
+
+        case State::TurningBack:
+            // ライントレースへ復帰できる向きに戻す
+            if (driveUntil(turnDriving_, turnJudgement_, ctx)) {
+                ctx.device.motor.setPower(0, 0);
+                fprintf(ctx.device.fp, "[%s] 復帰完了\n", label_);
                 state_ = State::Completed;
                 return SceneStatus::Done;
             }
@@ -90,8 +124,11 @@ void DeliveryDropScene::onExit(RobotContext& ctx) {
 }
 
 void DeliveryDropScene::reset() {
-    state_ = State::TurningToZone;
-    zoneDistanceMm_ = 0.0;
+    state_ = State::CountingLines;
+    targetLineCount_ = config_.fallbackLineCount;
+    blueLineCount_.reset();
+    turnJudgement_.reset();
+    distanceJudgement_.reset();
 }
 
 }  // namespace kait

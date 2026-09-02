@@ -9,6 +9,9 @@ namespace kait {
 
 // ET相撲シナリオの調整可能パラメータ（doc/sumo.mdの手順1〜6に対応）
 struct SumoScenarioConfig {
+    // 手順0: 起点となる青マーカーを探す（キャリーから相撲へ移る境目）
+    int blueConsecutiveCount {3};               // 青と連続何tick見たら検知とみなすか
+
     double lineTraceDistanceMm {100.0};         // 手順1: 青マーカーからのライントレース距離
     int lineTracePower {40};                    // 手順1: ライントレースの基準速度
 
@@ -33,6 +36,8 @@ struct SumoScenarioConfig {
 // 判定パッケージ・走行パッケージを組み合わせたシーンの列として構築する。
 //
 // シーン構成:
+//   手順0 青マーカー検知            : DrivingScene(LineTrace, ColorJudgement(Blue))
+//                                  ＝キャリーから相撲へ移る境目。ここが手順1の起点になる
 //   手順1 LineTrace                : DrivingScene(LineTrace, DistanceJudgement)
 //   手順2 姿勢補正                  : DrivingScene(TurnToHeadingDriving, HeadingJudgement)
 //   手順3/4 ボトル探索（必ず2回）    : BottleSearchScene × 2（両方とも探索を完走し、
@@ -55,13 +60,14 @@ public:
 private:
     // シーン列のインデックス（onEnterでのaddScene順と対応させる）
     enum SceneIndex {
-        kLineTrace = 0,
-        kPostureAlign = 1,
-        kSearchAttempt1 = 2,
-        kSearchAttempt2 = 3,
-        kForkScan = 4,
-        kBottleApproach = 5,
-        kPush = 6,
+        kFindBlueMarker = 0,
+        kLineTrace = 1,
+        kPostureAlign = 2,
+        kSearchAttempt1 = 3,
+        kSearchAttempt2 = 4,
+        kForkScan = 5,
+        kBottleApproach = 6,
+        kPush = 7,
     };
 
     SumoScenarioConfig config_;

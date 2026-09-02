@@ -12,6 +12,7 @@
 #include "../Judgement/DistanceJudgement.hpp"
 #include "../Judgement/HeadingJudgement.hpp"
 #include "../Judgement/LineJudgement.hpp"
+#include "../Judgement/ColorJudgement.hpp"
 
 #include <cstdio>
 
@@ -47,6 +48,13 @@ void SumoScenario::onEnter(RobotContext& ctx) {
         config_.approachPower,
         config_.minMoveDistanceMm,
     };
+
+    // 起点となる青マーカーを検知するまでライントレースする。
+    // キャリーから相撲へ移る境目であり、ここから先が手順1の「指定距離」になる
+    sceneRunner_.addScene(std::make_unique<DrivingScene>(
+        std::make_unique<LineTrace>(config_.lineTracePower),
+        std::make_unique<ColorJudgement>(CourseColor::Blue, config_.blueConsecutiveCount),
+        "Sumo0_FindBlueMarker"));
 
     // 右ラインの青マーカーを起点に指定距離だけライントレースする
     sceneRunner_.addScene(std::make_unique<DrivingScene>(

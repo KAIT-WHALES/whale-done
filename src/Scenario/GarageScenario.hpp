@@ -8,7 +8,11 @@ namespace kait {
 // ガレージ（規約5.14 フィニッシュ）シナリオの調整可能パラメータ。
 // ⚠️ 距離・角度は暫定値。試走会で実測して差し替えること。
 struct GarageScenarioConfig {
-    double approachDistanceMm {800.0};   // ガレージ手前までのライントレース距離
+    // ガレージへ向かう区間の入口となる青マーカー
+    bool enterFromBlueMarker {true};
+    int blueConsecutiveCount {3};
+
+    double approachDistanceMm {800.0};   // 青マーカーからガレージ手前までのライントレース距離
     int lineTracePower {40};
 
     double entryHeadingDeg {90.0};       // ガレージへ向く絶対角度[deg]
@@ -30,6 +34,7 @@ struct GarageScenarioConfig {
 // 3秒のカウント中に動くと以後そのターンでは二度と成立しない（＝3点を捨てる）。
 //
 // シーン構成:
+//   0. 入口の青マーカー検知 : DrivingScene(LineTrace, ColorJudgement(Blue))
 //   1. ガレージ手前まで走行 : DrivingScene(LineTrace, DistanceJudgement)
 //   2. ガレージへ向けて旋回 : DrivingScene(TurnToHeadingDriving, HeadingJudgement)
 //   3. ガレージへ進入       : DrivingScene(StraightDriving, DistanceJudgement)

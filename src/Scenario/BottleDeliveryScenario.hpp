@@ -2,6 +2,7 @@
 
 #include "../Control/IScenario.hpp"
 #include "../Control/SceneRunner.hpp"
+#include "../Scene/ArmScene.hpp"
 #include "../Scene/ColorReadScene.hpp"
 #include "../Scene/DeliveryDropScene.hpp"
 #include "../Scene/DeliveryPlan.hpp"
@@ -11,43 +12,43 @@ namespace kait {
 // ボトルデリバリー（規約5.16）シナリオの調整可能パラメータ。
 // ⚠️ 距離・角度は「難所組立図」が手元に無いため暫定値。試走会で実測して差し替えること。
 struct BottleDeliveryScenarioConfig {
-    // 手順1: ピックアップポジションまでのライントレース
-    double lineTraceDistanceMm {600.0};
     int lineTracePower {40};
 
-    // 手順2: 姿勢補正
-    double headingToleranceRad {0.15};
-    int postureTurnPower {25};
+    // ピックアップ位置の青マーカーを何tick連続で見たら検知とみなすか
+    int blueConsecutiveCount {3};
 
-    // 手順3: キャリーボトルへの接近
-    double pickupApproachMm {120.0};
-    int pickupApproachPower {30};
+    // アームの角度[deg]。上げてボトルを掴み、下げて置く
+    int32_t armRaisedDeg {90};
+    int32_t armLoweredDeg {0};
+    int armPower {40};
 
-    // 手順4: 色の読み取り
+    // 色の読み取り
     double colorSamplingSec {1.0};
     int colorMinimumVoteCount {5};
 
-    // 手順5: ドロップゾーンへの運搬
+    // ドロップゾーンへの運搬
     DeliveryDropSceneConfig drop {};
 
-    // 手順6: 走り終わったあとの停止時間
-    double stopSec {1.0};
+    // 走り終わったあとの停止時間
+    double stopSec {0.5};
 };
 
 // ボトルデリバリー シナリオ（難所: 規約5.16）。
 //
-// 課題は「ピックアップポジションのキャリーボトル（赤・青・黄のいずれか）を
-// 同じ色のドロップゾーンへ運ぶ」こと。色一致で5点、どこかのゾーンに置けば1点。
-// ボトルの色はスタート準備時に決まり、リクエストできない（規約5.16.1）ため
-// 走行中にカラーセンサで読み取る必要がある。
+// 動画で説明された流れをそのままシーン列にしたもの。
+// シナリオの区切りは走行距離ではなく **青マーカーの検知** で決まる。
 //
-// シーン構成:
-//   手順1 ライントレース   : DrivingScene(LineTrace, DistanceJudgement)
-//   手順2 姿勢補正         : DrivingScene(TurnToHeadingDriving, HeadingJudgement)
-//   手順3 ボトルへ接近     : DrivingScene(StraightDriving, DistanceJudgement)
-//   手順4 色の読み取り     : ColorReadScene（結果を DeliveryPlan に記録）
-//   手順5 ゾーンへ運搬     : DeliveryDropScene（DeliveryPlan の色から距離を決める）
-//   手順6 停止             : DrivingScene(StopDriving, TimeJudgement)
+//   1. 青マーカーまでライントレース      ← ここがキャリー開始の境目
+//   2. アームを上げてボトルを掴む
+//   3. その場でボトルの色を読み取る
+//   4. 青線を数えながらライントレースし、色に応じた本数で曲がって置く
+//        赤=2本目 / 青=3本目 / 黄=4本目
+//   5. アームを下げてボトルを置き、離れて向きを戻す
+//   6. 停止
+//
+// ボトルの色はスタート準備時に決まりリクエストできない（規約5.16.1）ため、
+// 走行中に読む必要がある。読めなかった場合も止まらず、
+// 「デリバリー1点」狙いのフォールバックへ倒す。
 class BottleDeliveryScenario : public IScenario {
 public:
     explicit BottleDeliveryScenario(

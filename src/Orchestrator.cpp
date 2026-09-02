@@ -42,6 +42,11 @@ void Orchestrator::prepare(RobotContext& ctx) {
 
   // 試走会で走らせる項目（難所ごとのシナリオ）を選ぶ
   selectTrialRunItem(ctx);
+
+  // ETラリーを走らせるなら、当日公開されたゲート配置を選ぶ
+  if (trialRunItem_ == TrialRunItem::Rally || trialRunItem_ == TrialRunItem::FullCourse) {
+    selectRallyGatePattern(ctx);
+  }
 }
 
 void Orchestrator::update(RobotContext& ctx) {
@@ -153,6 +158,54 @@ void Orchestrator::selectTrialRunItem(RobotContext& ctx) {
   fprintf(ctx.device.fp, "%s を選択しました。\n", trialRunItemName(trialRunItem_));
 }
 
+void Orchestrator::selectRallyGatePattern(RobotContext& ctx) {
+  // ETラリーのゲート配置の選択。
+  // ゲート配置は大会当日の試走前に公開される（規約6.3.1）ので、
+  // スタート前のここで人間がハブのボタンから当日の配置を指定する。
+  // 左ボタンで前へ、右ボタンで次へ、センターボタンで確定する。
+  int index = toRallyGatePatternIndex(rallyGatePattern_);
+
+  fprintf(ctx.device.fp, "ETラリーのゲート配置を選択してください。\n");
+  fprintf(ctx.device.fp, "左ボタン:前へ / 右ボタン:次へ / センターボタン:確定\n");
+  for (int i = 0; i < kRallyGatePatternCount; ++i) {
+    fprintf(ctx.device.fp, "  %d: %s\n", i + 1, rallyGatePatternName(toRallyGatePattern(i)));
+  }
+  ctx.device.hubDisplay.showChar(static_cast<char>('A' + index));
+  fprintf(ctx.device.fp, "現在の選択: %s\n", rallyGatePatternName(toRallyGatePattern(index)));
+
+  while (1) {
+    if (ctx.device.hubButton.isLeftPressed()) {
+      while (ctx.device.hubButton.isLeftPressed()) {
+        dly_tsk(10);
+      }
+      index = (index + kRallyGatePatternCount - 1) % kRallyGatePatternCount;
+      ctx.device.hubDisplay.showChar(static_cast<char>('A' + index));
+      fprintf(ctx.device.fp, "現在の選択: %s\n", rallyGatePatternName(toRallyGatePattern(index)));
+    }
+
+    if (ctx.device.hubButton.isRightPressed()) {
+      while (ctx.device.hubButton.isRightPressed()) {
+        dly_tsk(10);
+      }
+      index = (index + 1) % kRallyGatePatternCount;
+      ctx.device.hubDisplay.showChar(static_cast<char>('A' + index));
+      fprintf(ctx.device.fp, "現在の選択: %s\n", rallyGatePatternName(toRallyGatePattern(index)));
+    }
+
+    if (ctx.device.hubButton.isCenterPressed()) {
+      while (ctx.device.hubButton.isCenterPressed()) {
+        dly_tsk(10);
+      }
+      break;
+    }
+
+    dly_tsk(10);
+  }
+
+  rallyGatePattern_ = toRallyGatePattern(index);
+  fprintf(ctx.device.fp, "%s を選択しました。\n", rallyGatePatternName(rallyGatePattern_));
+}
+
 void Orchestrator::calibrateBlackBrightness(RobotContext& ctx) {
   // 黒ラインの輝度測定
   bool blackCalibrated = false;
@@ -216,7 +269,7 @@ void Orchestrator::calibrateWhiteBrightness(RobotContext& ctx) {
 void Orchestrator::setUpScenario(RobotContext& ctx) {
     // prepare()で選んだ試走会の項目に対応するシナリオを組み立てる
     scenarioRunner_.reset(ctx);
-    addTrialRunScenarios(scenarioRunner_, trialRunItem_);
+    addTrialRunScenarios(scenarioRunner_, trialRunItem_, rallyGatePattern_);
     scenarioRunner_.start(ctx);
     fprintf(ctx.device.fp, "[試走会] %s を実行します。\n", trialRunItemName(trialRunItem_));
 }

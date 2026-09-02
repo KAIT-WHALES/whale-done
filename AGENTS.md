@@ -56,13 +56,16 @@ SumoScenario, RallyScenario, GarageScenario)を格納する。
 
 ### Sceneパッケージ
 具象シーン(DrivingScene, BottleSearchScene, ForkScanScene, BottleApproachScene,
-ColorReadScene, DeliveryDropScene)を格納する。
+ColorReadScene, DeliveryDropScene, ArmScene)を格納する。
 具象シーンでは、判定クラスと走行クラスを用いて走行体を制御する。
 ※ 改善の余地があるため、このパッケージの構成は厳密なルールとして縛らない。
 
 ### Deviceパッケージ
 デバイスインスタンスの二重生成を防ぐためにRobotContext構造体でシングルトーン設計にしている。
-SPIKEAPIのラッパーをDeviceパッケージに格納する。
+SPIKEAPIのラッパー(ColorSensor, GyroSensor, MotorController, Display, Button,
+UltrasonicSensor, Clock, ArmMotor)をDeviceパッケージに格納する。
+搭載されていない可能性があるデバイス(ArmMotor)は参照ではなくポインタで持ち、
+nullptrのとき対応するシーンが自分をスキップする。
 
 ### Drivingパッケージ
 具象走行クラス(StraightDriving, TurnDriving, TurnToHeadingDriving, lineTrace,
@@ -71,7 +74,9 @@ StopDriving)を格納する。
 
 ### Judgementパッケージ
 具象判定クラス(AngleJudgement, DistanceJudgement, HeadingJudgement, LineJudgement,
-BottleDetectionJudgement, TimeJudgement, ColorJudgement)を格納する。
+BottleDetectionJudgement, TimeJudgement, ColorJudgement, ColorCountJudgement)を格納する。
+シナリオの切り替えの境目は走行距離ではなく青マーカーの検知(ColorJudgement)で表す
+(`doc/trial-run.md`)。
 ※ 改善の余地があるため、このパッケージの構成は厳密なルールとして縛らない。
 
 ### Calculationパッケージ

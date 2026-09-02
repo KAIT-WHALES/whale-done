@@ -10,6 +10,7 @@
 #include "../Judgement/DistanceJudgement.hpp"
 #include "../Judgement/HeadingJudgement.hpp"
 #include "../Judgement/TimeJudgement.hpp"
+#include "../Judgement/ColorJudgement.hpp"
 
 #include <cstdio>
 
@@ -26,6 +27,14 @@ void GarageScenario::onEnter(RobotContext& ctx) {
     ctx.debug.activeScenario = "GarageScenario";
 
     const double entryHeadingRad = config_.entryHeadingDeg * kPi / 180.0;
+
+    // ガレージへ向かう区間の入口となる青マーカーを検知する
+    if (config_.enterFromBlueMarker) {
+        sceneRunner_.addScene(std::make_unique<DrivingScene>(
+            std::make_unique<LineTrace>(config_.lineTracePower),
+            std::make_unique<ColorJudgement>(CourseColor::Blue, config_.blueConsecutiveCount),
+            "Garage0_FindBlueMarker"));
+    }
 
     // ガレージ手前までライントレースする
     sceneRunner_.addScene(std::make_unique<DrivingScene>(

@@ -11,6 +11,7 @@
 #include "Device/UltrasonicSensor.hpp"
 #include "Device/Clock.hpp"
 #include "Device/Button.hpp" // キャリブレーションでのみ使用するため、いるかどうか検討。
+#include "Device/ArmMotor.hpp"
 
 // SPIKE-RT (TOPPERS/ASP3) のヘッダで alignof マクロが定義されると
 // C++標準ライブラリのテンプレートインスタンス化時にエラーになるため解除する
@@ -28,6 +29,10 @@ struct Device {
   UltrasonicSensor& ultrasonicSensor;
   Clock& clock;
   FILE* fp;
+  // アームは載っていない走行体もあるので、参照ではなくポインタで持つ。
+  // nullptr のときアーム関連のシーンは自分をスキップする。
+  // 使う場合は app.cpp でインスタンスを生成してここへアドレスを入れる。
+  ArmMotor* armMotor {nullptr};
 };
 
 struct Calibration {

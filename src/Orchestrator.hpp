@@ -22,9 +22,12 @@ private:
   ScenarioRunner scenarioRunner_;
   // 試走会で走らせる項目（難所ごとのシナリオ）。prepare()で選択する。
   TrialRunItem trialRunItem_ {TrialRunItem::LineTrace};
+  // ETラリーのゲート配置。当日の試走前に公開されるため prepare() で人間が選ぶ。
+  RallyGatePattern rallyGatePattern_ {RallyGatePattern::A};
   void calibrateBluetooth(RobotContext& context);
   void calibrateCourse(RobotContext& context);
   void selectTrialRunItem(RobotContext& context);
+  void selectRallyGatePattern(RobotContext& context);
   void calibrateBlackBrightness(RobotContext& context);
   void calibrateWhiteBrightness(RobotContext& context);
 };

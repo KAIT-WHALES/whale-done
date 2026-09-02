@@ -5,10 +5,12 @@
 #include "../Driving/StraightDriving.hpp"
 #include "../Driving/StopDriving.hpp"
 #include "../Driving/TurnToHeadingDriving.hpp"
+#include "../Driving/lineTrace.hpp"
 
 #include "../Judgement/DistanceJudgement.hpp"
 #include "../Judgement/HeadingJudgement.hpp"
 #include "../Judgement/TimeJudgement.hpp"
+#include "../Judgement/ColorJudgement.hpp"
 
 #include <cstdio>
 
@@ -22,19 +24,59 @@ double toRadians(double degrees) {
 }
 }  // namespace
 
-std::vector<RallyWaypoint> defaultRallyWaypoints() {
-    // ⚠️ 暫定値。当日のゲート配置を実測して差し替えること。
-    return {
-        { 0.0,   500.0, "Rally_RedGate" },
-        { 90.0,  400.0, "Rally_BlueGate" },
-        { 180.0, 500.0, "Rally_YellowGate" },
-    };
+RallyGatePattern toRallyGatePattern(int index) {
+    if (index < 0 || index >= kRallyGatePatternCount) {
+        return RallyGatePattern::A;
+    }
+    return static_cast<RallyGatePattern>(index);
+}
+
+int toRallyGatePatternIndex(RallyGatePattern pattern) {
+    return static_cast<int>(pattern);
+}
+
+const char* rallyGatePatternName(RallyGatePattern pattern) {
+    switch (pattern) {
+        case RallyGatePattern::A: return "ゲート配置A";
+        case RallyGatePattern::B: return "ゲート配置B";
+        case RallyGatePattern::C: return "ゲート配置C";
+        default:                  return "不明";
+    }
+}
+
+std::vector<RallyWaypoint> rallyWaypointsFor(RallyGatePattern pattern) {
+    // ⚠️ すべて暫定値。当日公開される配置に合わせて実測値へ差し替えること。
+    // 動画の説明どおり「真ん中からスタートして回り、真ん中に戻る」形にしてある。
+    switch (pattern) {
+        case RallyGatePattern::B:
+            return {
+                {   0.0, 400.0, "Rally_RedGate" },
+                { -90.0, 400.0, "Rally_BlueGate" },
+                { 180.0, 400.0, "Rally_YellowGate" },
+                {  90.0, 400.0, "Rally_BackToCenter" },
+            };
+        case RallyGatePattern::C:
+            return {
+                {  90.0, 500.0, "Rally_RedGate" },
+                {   0.0, 400.0, "Rally_BlueGate" },
+                { -90.0, 500.0, "Rally_YellowGate" },
+                { 180.0, 400.0, "Rally_BackToCenter" },
+            };
+        case RallyGatePattern::A:
+        default:
+            return {
+                {   0.0, 500.0, "Rally_RedGate" },
+                {  90.0, 400.0, "Rally_BlueGate" },
+                { 180.0, 500.0, "Rally_YellowGate" },
+                { -90.0, 400.0, "Rally_BackToCenter" },
+            };
+    }
 }
 
 RallyScenario::RallyScenario(const RallyScenarioConfig& config)
     : config_(config) {
     if (config_.waypoints.empty()) {
-        config_.waypoints = defaultRallyWaypoints();
+        config_.waypoints = rallyWaypointsFor(config_.gatePattern);
     }
 }
 
@@ -66,8 +108,27 @@ void RallyScenario::addWaypointScenes(const RallyWaypoint& waypoint) {
 void RallyScenario::onEnter(RobotContext& ctx) {
     ctx.debug.activeScenario = "RallyScenario";
 
-    fprintf(ctx.device.fp, "[RallyScenario] onEnter: %d周回 × %u区間\n",
+    // 相撲までで時間を使い切っていたらラリーは諦め、ガレージへ向かう。
+    // フィニッシュ3点とチェックポイントのほうが重いため（doc/domain-doc の戦略）
+    skipped_ = (config_.skipAfterSec > 0.0 && ctx.elapsedSec >= config_.skipAfterSec);
+    if (skipped_) {
+        fprintf(ctx.device.fp,
+                "[RallyScenario] 経過%.1f秒 >= %.1f秒 のためラリーを諦めてゴールへ\n",
+                ctx.elapsedSec, config_.skipAfterSec);
+        return;
+    }
+
+    fprintf(ctx.device.fp, "[RallyScenario] onEnter: %s / %d周回 × %u区間\n",
+            rallyGatePatternName(config_.gatePattern),
             config_.lapCount, static_cast<unsigned>(config_.waypoints.size()));
+
+    // 入口の青マーカーを検知するまでライントレースする（相撲からラリーへ移る境目）
+    if (config_.enterFromBlueMarker) {
+        sceneRunner_.addScene(std::make_unique<DrivingScene>(
+            std::make_unique<LineTrace>(config_.lineTracePower),
+            std::make_unique<ColorJudgement>(CourseColor::Blue, config_.blueConsecutiveCount),
+            "Rally0_FindBlueMarker"));
+    }
 
     for (int lap = 0; lap < config_.lapCount; ++lap) {
         for (const auto& waypoint : config_.waypoints) {
@@ -81,6 +142,10 @@ void RallyScenario::onEnter(RobotContext& ctx) {
 }
 
 ScenarioStatus RallyScenario::tick(RobotContext& ctx) {
+    if (skipped_) {
+        return ScenarioStatus::Skipped;
+    }
+
     sceneRunner_.tick(ctx);
 
     if (sceneRunner_.finished()) {
@@ -98,6 +163,7 @@ void RallyScenario::onExit(RobotContext& ctx) {
 
 void RallyScenario::reset() {
     sceneRunner_.clear();
+    skipped_ = false;
 }
 
 }  // namespace kait

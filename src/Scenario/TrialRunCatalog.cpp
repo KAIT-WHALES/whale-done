@@ -31,7 +31,22 @@ const char* trialRunItemName(TrialRunItem item) {
     }
 }
 
-void addTrialRunScenarios(ScenarioRunner& runner, TrialRunItem item) {
+namespace {
+
+// キャリブレーションで選んだゲート配置を反映したラリー設定を作る。
+// skipAfterSec は通し走行のときだけ入れる（単体で試走するときは時間で諦めない）。
+RallyScenarioConfig makeRallyConfig(RallyGatePattern gatePattern, double skipAfterSec) {
+    RallyScenarioConfig config;
+    config.gatePattern = gatePattern;
+    config.waypoints = rallyWaypointsFor(gatePattern);
+    config.skipAfterSec = skipAfterSec;
+    return config;
+}
+
+}  // namespace
+
+void addTrialRunScenarios(ScenarioRunner& runner, TrialRunItem item,
+                          RallyGatePattern gatePattern) {
     switch (item) {
         case TrialRunItem::LineTrace:
             runner.addScenario(std::make_unique<LineTraceScenario>());
@@ -46,7 +61,8 @@ void addTrialRunScenarios(ScenarioRunner& runner, TrialRunItem item) {
             return;
 
         case TrialRunItem::Rally:
-            runner.addScenario(std::make_unique<RallyScenario>());
+            runner.addScenario(std::make_unique<RallyScenario>(
+                makeRallyConfig(gatePattern, 0.0)));
             return;
 
         case TrialRunItem::Garage:
@@ -55,11 +71,17 @@ void addTrialRunScenarios(ScenarioRunner& runner, TrialRunItem item) {
 
         case TrialRunItem::FullCourse:
             // コースを回る順序。ガレージに入るとフィニッシュ成立＝競技終了に
-            // なるため、難所を回りきってから最後にガレージへ入る（規約5.14）
-            runner.addScenario(std::make_unique<LineTraceScenario>());
+            // なるため、難所を回りきってから最後にガレージへ入る（規約5.14）。
+            //
+            // 先頭にライントレース調整シナリオは積まない。
+            // スタート直後のライントレースは BottleDeliveryScenario の1シーン目
+            // （最初の青マーカーまで走る）が兼ねており、
+            // ここに固定距離の走行を挟むとその青マーカーを行き過ぎてしまうため。
             runner.addScenario(std::make_unique<BottleDeliveryScenario>());
             runner.addScenario(std::make_unique<SumoScenario>());
-            runner.addScenario(std::make_unique<RallyScenario>());
+            // 時間が残っていなければラリーは自分でSkippedを返してガレージへ譲る
+            runner.addScenario(std::make_unique<RallyScenario>(
+                makeRallyConfig(gatePattern, kFullCourseRallySkipSec)));
             runner.addScenario(std::make_unique<GarageScenario>());
             return;
     }
