@@ -15,9 +15,10 @@ void ArmScene::onEnter(RobotContext& ctx) {
     ctx.debug.activeScene = label_;
     started_ = false;
     // アーム未搭載ならこのシーンは何もしない
-    skip_ = (ctx.device.armMotor == nullptr);
+    // 未搭載（nullptr）でも、挿さっていない（hasError）でもスキップする
+    skip_ = (ctx.device.armMotor == nullptr) || !ctx.device.armMotor->isConnected();
     if (skip_) {
-        fprintf(ctx.device.fp, "[%s] アーム未搭載のためスキップ\n", label_);
+        fprintf(ctx.device.fp, "[%s] アームが見つからないためスキップ\n", label_);
         return;
     }
     fprintf(ctx.device.fp, "[%s] onEnter: 目標=%ld deg\n",

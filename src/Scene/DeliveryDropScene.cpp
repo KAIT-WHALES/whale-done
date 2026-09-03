@@ -22,6 +22,7 @@ DeliveryDropScene::DeliveryDropScene(DeliveryPlan& plan,
       forwardDriving_(config.drivePower),
       backwardDriving_(-config.drivePower),
       distanceJudgement_(config.zoneEntryMm),
+      lineJudgement_(),
       state_(State::CountingLines),
       targetLineCount_(config.fallbackLineCount) {}
 
@@ -50,6 +51,10 @@ void DeliveryDropScene::onEnter(RobotContext& ctx) {
     blueLineCount_.setTargetCount(targetLineCount_);
     blueLineCount_.reset();
     lineTrace_.inspection(ctx);
+
+    // ET相撲が同じ本数だけ戻れるように、何本目まで行ったかを引き継ぐ
+    ctx.mission.deliveryBlueLineCount = targetLineCount_;
+    ctx.mission.bottleColor = plan_.color();
 
     fprintf(ctx.device.fp, "[%s] onEnter: 色=%s%s → %d本目の青線で曲がる\n",
             label_, toColorName(plan_.color()),
@@ -84,23 +89,34 @@ SceneStatus DeliveryDropScene::tick(RobotContext& ctx) {
         case State::DrivingToZone:
             if (driveUntil(forwardDriving_, distanceJudgement_, ctx)) {
                 ctx.device.motor.setPower(0, 0);
-                distanceJudgement_.setTargetDistance(config_.releaseBackMm);
+                // 線まで戻る場合も、見つからないときのために上限距離を入れておく
+                distanceJudgement_.setTargetDistance(
+                    config_.backUntilLine ? config_.maxReleaseBackMm : config_.releaseBackMm);
                 distanceJudgement_.reset();
-                fprintf(ctx.device.fp, "[%s] ドロップゾーン到着（ここでアームを下げる）\n", label_);
+                lineJudgement_.reset();
+                fprintf(ctx.device.fp, "[%s] ドロップゾーン到着 → ボトルを置いて後退する\n", label_);
                 state_ = State::Releasing;
             }
             return SceneStatus::Running;
 
-        case State::Releasing:
-            // 置いたボトルに触れて倒すと0点になるので後退して離れる
-            if (driveUntil(backwardDriving_, distanceJudgement_, ctx)) {
+        case State::Releasing: {
+            // 置いたボトルに触れて倒すと0点になるので後退して離れる。
+            // 行きと同じだけ戻らないと線から外れたまま次のシナリオへ渡ってしまうため、
+            // 既定では黒線を検知するまで下がる。
+            const bool reachedLine = config_.backUntilLine && lineJudgement_.judge(ctx);
+            const bool reachedLimit = distanceJudgement_.judge(ctx);
+            if (reachedLine || reachedLimit) {
                 ctx.device.motor.setPower(0, 0);
                 turnDriving_ = TurnDriving(-turnPowerFor(ctx));
                 turnJudgement_.reset();
-                fprintf(ctx.device.fp, "[%s] ボトルから離脱 → 向きを戻す\n", label_);
+                fprintf(ctx.device.fp, "[%s] ボトルから離脱（%s）→ 向きを戻す\n",
+                        label_, reachedLine ? "線を検知" : "上限距離");
                 state_ = State::TurningBack;
+                return SceneStatus::Running;
             }
+            backwardDriving_.run(ctx);
             return SceneStatus::Running;
+        }
 
         case State::TurningBack:
             // ライントレースへ復帰できる向きに戻す
@@ -129,6 +145,7 @@ void DeliveryDropScene::reset() {
     blueLineCount_.reset();
     turnJudgement_.reset();
     distanceJudgement_.reset();
+    lineJudgement_.reset();
 }
 
 }  // namespace kait

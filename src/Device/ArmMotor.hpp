@@ -4,21 +4,27 @@
 
 namespace kait {
 
-// ボトルを持ち上げる／下ろすアームのモータ。
+// ボトルを持ち上げる／下ろすアームのモータ（ポートC）。
 //
-// ⚠️ 接続ポートは未確定。走行モータが A/B、フォースセンサが D、
-//    カラーセンサが E、超音波が F を使っているので既定を PORT_C にしてあるが、
-//    実機で確認して合わせること。
+// 向きは SpikeMCP の機体側と同じ COUNTERCLOCKWISE で組む
+// （KAIT-WHALES/SpikeMCP src/Device/MotorController.cpp）。
+// これで「正の値で上がる」になる。
 //
-// SPIKE API の Motor に角度指定で動かすAPIが無いため、
-// 目標角度への追従は ArmScene 側のtickループで行う。
-// ここは薄いラッパーに留める。
+// spikeapi::Motor はコンストラクタで reset_count = true なので、
+// 生成した時点の位置（＝電源投入時の下がっている位置）が0度になる。
+//
+// つながっていないポートを触ると SPIKE-RT 側でヌル参照になって落ちるため、
+// hasError() で有無を確かめてから操作する。アームを外した走行体でも
+// そのまま起動できるようにするための保険。
 class ArmMotor {
 public:
     explicit ArmMotor(EPort port = EPort::PORT_C);
 
+    // アームがつながっているか。false のとき操作は全て何もしない
+    bool isConnected();
+
     void setPower(int power);
-    // 現在角度[deg]（resetAngle()を呼んだ位置が0度）
+    // 現在角度[deg]（生成した位置が0度）
     int32_t getAngle();
     // その位置で保持する（規約5.11の「完全停止」を満たす）
     void hold();

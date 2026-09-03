@@ -4,6 +4,7 @@
 #include "../Judgement/AngleJudgement.hpp"
 #include "../Judgement/DistanceJudgement.hpp"
 #include "../Judgement/ColorCountJudgement.hpp"
+#include "../Judgement/LineJudgement.hpp"
 #include "../Driving/TurnDriving.hpp"
 #include "../Driving/StraightDriving.hpp"
 #include "../Driving/lineTrace.hpp"
@@ -29,7 +30,13 @@ struct DeliveryDropSceneConfig {
     double zoneEntryMm {150.0};           // 曲がってからドロップゾーンまでの距離
     int drivePower {30};
 
-    double releaseBackMm {80.0};          // 置いたあとに離れる後退距離
+    // 置いたあとの後退。既定は「黒線を検知するまで下がる」。
+    // 前進(zoneEntryMm)より後退が短いと線から外れたまま次のシナリオへ渡してしまうので、
+    // 線まで戻ることを終了条件にする。
+    // backUntilLine を false にすると releaseBackMm だけ下がる（線を見失うときの保険）。
+    bool backUntilLine {true};
+    double releaseBackMm {150.0};         // backUntilLine が false のときの後退距離
+    double maxReleaseBackMm {400.0};      // 線が見つからないときに諦める上限距離
 };
 
 // キャリーボトルをドロップゾーンへ運んで置くシーン（ボトルデリバリー）。
@@ -80,6 +87,7 @@ private:
     StraightDriving forwardDriving_;
     StraightDriving backwardDriving_;
     DistanceJudgement distanceJudgement_;
+    LineJudgement lineJudgement_;
 
     State state_;
     int targetLineCount_;

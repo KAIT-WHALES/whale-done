@@ -3,6 +3,7 @@
 #include <string>
 
 #include "Calculation/Odometry.hpp"
+#include "Calculation/ColorClassifier.hpp"
 
 #include "Device/ColorSensor.hpp"
 #include "Device/GyroSensor.hpp"
@@ -42,6 +43,17 @@ struct Calibration {
   bool isLeftCourse {true};
 };
 
+// シナリオをまたいで引き継ぐ走行中の情報。
+// ScenarioRunner はシナリオ間で何もリセットしないので、
+// 前のシナリオが残した結果はここに置いて次へ渡す。
+struct Mission {
+  // デリバリーで何本目の青線まで行ってドロップしたか。
+  // ET相撲が同じ本数だけ戻るために使う。
+  int deliveryBlueLineCount {0};
+  // 読み取ったキャリーボトルの色（ログと確認用）
+  CourseColor bottleColor {CourseColor::Unknown};
+};
+
 struct Debug {
   std::string activeScenario;
   std::string activeScene;
@@ -53,6 +65,7 @@ struct RobotContext {
   double elapsedSec {0.0};       // 競技開始からの経過時間（秒）
   Device device;
   Calibration calibration;
+  Mission mission;
   Debug debug;
   Odometry odometry;             // 自己位置推定
 };

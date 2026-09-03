@@ -13,9 +13,14 @@ public:
     void inspection(RobotContext& ctx) override;
     void run(RobotContext& ctx) override;
 
+    // 直近の旋回操作量。0に近いほど「線に沿って素直に走れている」ことを表す。
+    // 姿勢リセット（線と平行になった瞬間を捕まえる）の判定に使う。
+    double lastTurn() const { return lastTurn_; }
+
 private:
     int baseSpeed_;
     PidController pidController_;
+    double lastTurn_ {0.0};
 };
 
 }  // namespace kait

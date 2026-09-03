@@ -36,19 +36,19 @@ void main_task(intptr_t unused) {
   kait::Clock clock;
 
   // ボトルデリバリーでボトルを掴むアーム（ポートC、正の値で上がる）。
-  // 電源投入時の下がっている位置が0度。
-  // 既定では生成していない（armMotorがnullptrならArmSceneが自分をスキップするので、
-  // アーム無しの状態でも動作を確認できる）。使うときは次の2行を有効にする。
-  //      static kait::ArmMotor armMotor(EPort::PORT_C);
-  //      context.device.armMotor = &armMotor;
-  //    armMotor は main_task 終了後も参照されるので static にすること。
+  // 生成した時点の位置＝電源投入時の下がっている位置が0度になる。
+  // 挿さっていない場合は ArmMotor 側が hasError() で気づいて何もしないので、
+  // アームを外した走行体でもそのまま起動できる。
+  // main_task が ext_tsk() で終わったあとも solution_task から参照されるので static にする
+  static kait::ArmMotor armMotor;
 
   // 静的に確保することで main_task が終了した後も、コンテキストを保持できるようにする。
   // Device構造体に各デバイスの参照を格納し、RobotContextを初期化する。
   static kait::RobotContext context {
     0.008,
     0.0,
-    { colorSensor, gyroSensor, motor, hubDisplay, hubButton, ultrasonicSensor, clock, nullptr }
+    { colorSensor, gyroSensor, motor, hubDisplay, hubButton, ultrasonicSensor, clock,
+      nullptr, &armMotor }
   };
   // ポインタなので、contextのアドレスを渡してあげる(直接インスタンスは渡せない。)
   g_context = &context;

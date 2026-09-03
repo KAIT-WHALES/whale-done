@@ -38,6 +38,15 @@ struct RallyScenarioConfig {
     int lapCount {1};              // 何周回ぶん繰り返すか（1周回5点/2周回10点/3周回15点）
     RallyGateSceneConfig gateConfig {};
 
+    // お団子までの行き方。ライントレースで2個目の青まで行き、
+    // そこで90度旋回して直進すればお団子の線に出られる。
+    int approachBlueCount {2};     // 何個目の青で曲がるか
+    int lineTracePower {40};
+    int blueConsecutiveCount {3};
+    double dangoTurnDeg {90.0};
+    int dangoTurnPower {25};
+    int findLinePower {30};
+
     // 競技開始からこの秒数を過ぎていたらラリーを丸ごと諦めてガレージへ向かう。
     // 動画の「相撲のあと時間があったらラリー、なかったらゴール」に対応する。
     // 0以下なら時間で諦めない（単体で試走するときはこちら）。
@@ -51,10 +60,11 @@ struct RallyScenarioConfig {
 // ゲートが縦向きか横向きかで、そのまま真っすぐ通るか、
 // 90度曲がって通ってバックして戻り、また90度曲がるかを切り替える。
 //
-// 相撲からこのシナリオへは「ライン復帰完了」で移ってくるので、
-// 先頭に青マーカー検知は入れない（お団子の色マーカーが位置の基準になる）。
+// 相撲からこのシナリオへは「ライン復帰完了」で移ってくる。
 //
-// シーン構成: gates × lapCount ぶん RallyGateScene を並べるだけ。
+// シーン構成:
+//   お団子まで: ライントレースで2個目の青 → 90度旋回 → ラインが見つかるまで直進
+//   そのあと  : gates × lapCount ぶん RallyGateScene を並べる
 class RallyScenario : public IScenario {
 public:
     explicit RallyScenario(const RallyScenarioConfig& config = RallyScenarioConfig{});

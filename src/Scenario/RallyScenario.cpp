@@ -1,5 +1,18 @@
 #include "RallyScenario.hpp"
+
+#include "../Scene/DrivingScene.hpp"
+#include "../Driving/lineTrace.hpp"
+#include "../Driving/StraightDriving.hpp"
+#include "../Driving/TurnDriving.hpp"
+#include "../Judgement/ColorCountJudgement.hpp"
+#include "../Judgement/AngleJudgement.hpp"
+#include "../Judgement/LineJudgement.hpp"
+
 #include <cstdio>
+
+namespace {
+constexpr double kPi = 3.14159265358979;
+}  // namespace
 
 namespace kait {
 
@@ -76,6 +89,24 @@ void RallyScenario::onEnter(RobotContext& ctx) {
     fprintf(ctx.device.fp, "[RallyScenario] onEnter: %s / %d周回 × %uゲート\n",
             rallyGatePatternName(config_.gatePattern),
             config_.lapCount, static_cast<unsigned>(config_.gates.size()));
+
+    // お団子まで行く。ライントレースで2個目の青まで進み、
+    // そこで90度旋回して直進すればお団子の線に出られる
+    sceneRunner_.addScene(std::make_unique<DrivingScene>(
+        std::make_unique<LineTrace>(config_.lineTracePower),
+        std::make_unique<ColorCountJudgement>(CourseColor::Blue, config_.approachBlueCount,
+                                              config_.blueConsecutiveCount),
+        "Rally0a_ToNthBlue"));
+
+    sceneRunner_.addScene(std::make_unique<DrivingScene>(
+        std::make_unique<TurnDriving>(config_.dangoTurnPower),
+        std::make_unique<AngleJudgement>(config_.dangoTurnDeg * kPi / 180.0),
+        "Rally0b_TurnToDango"));
+
+    sceneRunner_.addScene(std::make_unique<DrivingScene>(
+        std::make_unique<StraightDriving>(config_.findLinePower),
+        std::make_unique<LineJudgement>(),
+        "Rally0c_ToDango"));
 
     for (int lap = 0; lap < config_.lapCount; ++lap) {
         for (const auto& gate : config_.gates) {

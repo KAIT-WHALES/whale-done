@@ -9,11 +9,17 @@ namespace kait {
 
 // ET相撲シナリオの調整可能パラメータ（doc/sumo.mdの手順1〜6に対応）
 struct SumoScenarioConfig {
-    // 手順0: 起点となる青マーカーを探す（キャリーから相撲へ移る境目）
+    // 手順0: デリバリーで行った本数だけ青線を戻り、お団子まで行く
     int blueConsecutiveCount {3};               // 青と連続何tick見たら検知とみなすか
+    double dangoTurnDeg {90.0};                 // お団子側へ向くための旋回角
+    int dangoTurnPower {25};                    // その旋回速度
+    double findLineMaxMm {600.0};               // 直進してもラインが見つからないときの上限
+    int findLinePower {30};                     // ラインを探すときの直進速度
 
-    double lineTraceDistanceMm {100.0};         // 手順1: 青マーカーからのライントレース距離
-    int lineTracePower {40};                    // 手順1: ライントレースの基準速度
+    // 手順1: お団子の青丸からボトル探索位置までの前進量。
+    // 実測値（コース図から起こした値ではない）。
+    double dangoAdvanceMm {147.6};
+    int lineTracePower {40};                    // ライントレースの基準速度
 
     double headingToleranceRad {0.15};          // 手順2/3/5: 角度整合の許容誤差（約9度）
     int postureTurnPower {25};                  // 手順2: 姿勢補正の旋回速度
@@ -46,9 +52,15 @@ struct SumoScenarioConfig {
 // 判定パッケージ・走行パッケージを組み合わせたシーンの列として構築する。
 //
 // シーン構成:
-//   手順0 青マーカー検知            : DrivingScene(LineTrace, ColorJudgement(Blue))
-//                                  ＝キャリーから相撲へ移る境目。ここが手順1の起点になる
-//   手順1 LineTrace                : DrivingScene(LineTrace, DistanceJudgement)
+//   手順0a お団子へ戻る             : DrivingScene(LineTrace, ColorCountJudgement(Blue, N))
+//                                   N はデリバリーが ctx.mission に残した本数。
+//                                   来た道を同じ本数だけ戻る
+//   手順0b お団子側へ旋回            : DrivingScene(TurnDriving, AngleJudgement(90度))
+//   手順0c ラインを探す              : DrivingScene(StraightDriving, LineJudgement)
+//   手順0d お団子の青丸まで          : DrivingScene(LineTrace, ColorJudgement(Blue))
+//   手順0e 姿勢リセット              : HeadingResetScene（線と平行になった向きを0にする）
+//   手順1 前進                      : DrivingScene(StraightDriving, DistanceJudgement)
+//                                   お団子の青丸から dangoAdvanceMm だけ進む
 //   手順2 姿勢補正                  : DrivingScene(TurnToHeadingDriving, HeadingJudgement)
 //   手順3/4 ボトル探索（必ず2回）    : BottleSearchScene × 2（両方とも探索を完走し、
 //                                  検知結果をBottlePositionCalculatorで累積・平均する）
@@ -74,15 +86,19 @@ public:
 private:
     // シーン列のインデックス（onEnterでのaddScene順と対応させる）
     enum SceneIndex {
-        kFindBlueMarker = 0,
-        kLineTrace = 1,
-        kPostureAlign = 2,
-        kSearchAttempt1 = 3,
-        kSearchAttempt2 = 4,
-        kForkScan = 5,
-        kBottleApproach = 6,
-        kPush = 7,
-        kRelease = 8,
+        kReturnToNthBlue = 0,
+        kTurnToDango = 1,
+        kFindLine = 2,
+        kToDangoBlue = 3,
+        kHeadingReset = 4,
+        kAdvance = 5,
+        kPostureAlign = 6,
+        kSearchAttempt1 = 7,
+        kSearchAttempt2 = 8,
+        kForkScan = 9,
+        kBottleApproach = 10,
+        kPush = 11,
+        kRelease = 12,
     };
 
     SumoScenarioConfig config_;

@@ -14,6 +14,10 @@
 #include "../Judgement/HeadingJudgement.hpp"
 #include "../Judgement/LineJudgement.hpp"
 #include "../Judgement/ColorJudgement.hpp"
+#include "../Judgement/ColorCountJudgement.hpp"
+#include "../Judgement/AngleJudgement.hpp"
+#include "../Scene/HeadingResetScene.hpp"
+#include "../Driving/TurnDriving.hpp"
 
 #include <cstdio>
 
@@ -50,18 +54,46 @@ void SumoScenario::onEnter(RobotContext& ctx) {
         config_.minMoveDistanceMm,
     };
 
-    // 起点となる青マーカーを検知するまでライントレースする。
-    // キャリーから相撲へ移る境目であり、ここから先が手順1の「指定距離」になる
+    // デリバリーで行った本数だけ青線を戻る。
+    // ctx.mission の値は onEnter 時点で確定しているので、ここで読む。
+    const int returnLineCount =
+        (ctx.mission.deliveryBlueLineCount > 0) ? ctx.mission.deliveryBlueLineCount : 1;
+    fprintf(ctx.device.fp, "[SumoScenario] デリバリーの%d本目まで戻る\n", returnLineCount);
+
+    sceneRunner_.addScene(std::make_unique<DrivingScene>(
+        std::make_unique<LineTrace>(config_.lineTracePower),
+        std::make_unique<ColorCountJudgement>(CourseColor::Blue, returnLineCount,
+                                              config_.blueConsecutiveCount),
+        "Sumo0a_ReturnToNthBlue"));
+
+    // お団子側へ90度旋回する
+    sceneRunner_.addScene(std::make_unique<DrivingScene>(
+        std::make_unique<TurnDriving>(config_.dangoTurnPower),
+        std::make_unique<AngleJudgement>(config_.dangoTurnDeg * kPi / 180.0),
+        "Sumo0b_TurnToDango"));
+
+    // ラインが見つかるまで直進する
+    sceneRunner_.addScene(std::make_unique<DrivingScene>(
+        std::make_unique<StraightDriving>(config_.findLinePower),
+        std::make_unique<LineJudgement>(),
+        "Sumo0c_FindLine"));
+
+    // 見つけたラインをたどってお団子の青丸まで行く
     sceneRunner_.addScene(std::make_unique<DrivingScene>(
         std::make_unique<LineTrace>(config_.lineTracePower),
         std::make_unique<ColorJudgement>(CourseColor::Blue, config_.blueConsecutiveCount),
-        "Sumo0_FindBlueMarker"));
+        "Sumo0d_ToDangoBlue"));
 
-    // 右ラインの青マーカーを起点に指定距離だけライントレースする
+    // 線と平行になった向きを新しい heading=0 にする。
+    // 以降の姿勢補正・探索・接近はこの向きを基準に動く
+    sceneRunner_.addScene(std::make_unique<HeadingResetScene>(
+        HeadingResetSceneConfig{}, "Sumo0e_HeadingReset"));
+
+    // お団子の青丸からボトル探索位置まで前進する
     sceneRunner_.addScene(std::make_unique<DrivingScene>(
-        std::make_unique<LineTrace>(config_.lineTracePower),
-        std::make_unique<DistanceJudgement>(config_.lineTraceDistanceMm),
-        "Sumo1_LineTrace"));
+        std::make_unique<StraightDriving>(config_.findLinePower),
+        std::make_unique<DistanceJudgement>(config_.dangoAdvanceMm),
+        "Sumo1_Advance"));
 
     // 走行体の向きが黒ラインと平行になるように角度を調整する
     sceneRunner_.addScene(std::make_unique<DrivingScene>(

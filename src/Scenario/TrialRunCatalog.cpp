@@ -21,7 +21,7 @@ int toTrialRunIndex(TrialRunItem item) {
 
 const char* trialRunItemName(TrialRunItem item) {
     switch (item) {
-        case TrialRunItem::LineTrace:      return "ライントレース調整";
+        case TrialRunItem::LineTrace:      return "ライントレース";
         case TrialRunItem::BottleDelivery: return "難所: ボトルデリバリー";
         case TrialRunItem::Sumo:           return "難所: ET相撲";
         case TrialRunItem::Rally:          return "難所: ETラリー";

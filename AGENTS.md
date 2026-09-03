@@ -56,7 +56,8 @@ SumoScenario, RallyScenario, GarageScenario)を格納する。
 
 ### Sceneパッケージ
 具象シーン(DrivingScene, BottleSearchScene, ForkScanScene, BottleApproachScene,
-BottlePickupScene, DeliveryDropScene, ArmScene, SumoReleaseScene, RallyGateScene)を格納する。
+BottlePickupScene, DeliveryDropScene, ArmScene, SumoReleaseScene, RallyGateScene,
+HeadingResetScene)を格納する。
 具象シーンでは、判定クラスと走行クラスを用いて走行体を制御する。
 ※ 改善の余地があるため、このパッケージの構成は厳密なルールとして縛らない。
 
@@ -66,10 +67,11 @@ SPIKEAPIのラッパー(ColorSensor, GyroSensor, MotorController, Display, Butto
 UltrasonicSensor, Clock, ArmMotor)をDeviceパッケージに格納する。
 ポートは A=右モータ / B=左モータ / C=アーム / D=フォースセンサ /
 E=カラーセンサ / F=超音波センサ。
+アームモータはCOUNTERCLOCKWISEで組み、正の値で上がる。
 カラーセンサはアームの基部にあり、アームを上げると前を向く。
 そのためアームを上げている間はライントレースができない。
-搭載されていない可能性があるデバイス(ArmMotor)は参照ではなくポインタで持ち、
-nullptrのとき対応するシーンが自分をスキップする。
+挿さっていないポートを触るとSPIKE-RT側でヌル参照になって落ちるので、
+spikeapi::Motor::hasError()で有無を確かめてから操作すること。
 
 ### Drivingパッケージ
 具象走行クラス(StraightDriving, TurnDriving, TurnToHeadingDriving, lineTrace,
@@ -87,6 +89,11 @@ BottleDetectionJudgement, TimeJudgement, ColorJudgement, ColorCountJudgement)を
 ### Calculationパッケージ
 自己位置推定(Odometry)やPID制御(PidController)、色判別(ColorClassifier)、
 アームのP制御(ArmControl)など、計算ロジックを格納する。デバイスには依存させない。
+
+### シナリオ間の引き継ぎ
+ScenarioRunnerはシナリオ間で何もリセットしない。
+前のシナリオの結果を次へ渡すときはRobotContextのMission構造体に置く
+(例: デリバリーが何本目の青線まで行ったかをET相撲が使う)。
 
 ### パッケージ間の依存関係
 - Scenarioパッケージ → Sceneパッケージ（シナリオがシーンを組み立てる）

@@ -5,8 +5,10 @@
 #include "../Driving/lineTrace.hpp"
 #include "../Driving/StopDriving.hpp"
 
-#include "../Judgement/ColorJudgement.hpp"
+#include "../Judgement/LineJudgement.hpp"
 #include "../Judgement/TimeJudgement.hpp"
+#include "../Judgement/AngleJudgement.hpp"
+#include "../Driving/TurnDriving.hpp"
 
 #include <cstdio>
 
@@ -19,11 +21,13 @@ void BottleDeliveryScenario::onEnter(RobotContext& ctx) {
     ctx.debug.activeScenario = "BottleDeliveryScenario";
     deliveryPlan_.reset();
 
-    // 1. 青マーカーを検知するまでライントレース（キャリー開始の境目）
+    // 1. 黒線を検知するまでライントレース。
+    //    スタート位置が青線の上なので、まず青を抜けて黒線に乗り直す。
+    //    こうしておかないと、次に青を探すときに足元の青をそのまま拾ってしまう
     sceneRunner_.addScene(std::make_unique<DrivingScene>(
         std::make_unique<LineTrace>(config_.lineTracePower),
-        std::make_unique<ColorJudgement>(CourseColor::Blue, config_.blueConsecutiveCount),
-        "Delivery1_ToPickupBlue"));
+        std::make_unique<LineJudgement>(),
+        "Delivery1_ToBlackLine"));
 
     // 2. アームを上げる。カラーセンサも一緒に前を向き、コース面が見えなくなる
     sceneRunner_.addScene(std::make_unique<ArmScene>(
@@ -48,11 +52,17 @@ void BottleDeliveryScenario::onEnter(RobotContext& ctx) {
     sceneRunner_.addScene(std::make_unique<DeliveryDropScene>(
         deliveryPlan_, config_.drop, "Delivery5_Drop"));
 
-    // 6. 停止して結果を確認できるようにする
+    // 6. 来た向きと逆（ガレージ側）を向く。この向きのままET相撲へ渡す
+    sceneRunner_.addScene(std::make_unique<DrivingScene>(
+        std::make_unique<TurnDriving>(config_.finishTurnPower),
+        std::make_unique<AngleJudgement>(config_.finishTurnDeg * 3.14159265358979 / 180.0),
+        "Delivery6_TurnToGarage"));
+
+    // 7. 停止して結果を確認できるようにする
     sceneRunner_.addScene(std::make_unique<DrivingScene>(
         std::make_unique<StopDriving>(),
         std::make_unique<TimeJudgement>(config_.stopSec),
-        "Delivery6_Stop"));
+        "Delivery7_Stop"));
 
     sceneRunner_.start(ctx);
     fprintf(ctx.device.fp, "[BottleDeliveryScenario] onEnter\n");
