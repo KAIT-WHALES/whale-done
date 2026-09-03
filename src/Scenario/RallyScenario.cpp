@@ -25,31 +25,30 @@ const char* rallyGatePatternName(RallyGatePattern pattern) {
 
 std::vector<RallyGate> rallyGatesFor(RallyGatePattern pattern) {
     // 通過順は 赤→青→黄（規約5.17.3）。
-    // ゲートの向きは 赤=横 / 青=縦 / 黄=横（規約5.17.2）なので、
-    // 縦向きの青だけ「90度曲がって通り、バックして戻る」形にしてある。
+    // ゲートの向きは 赤=横 / 青=縦 / 黄=横（規約5.17.2）。
+    // **青（縦）だけそのまま真っすぐ通り、赤と黄（横）は90度曲がって通る。**
     //
     // ⚠️ rowMarker（お団子のどの色で縦位置を合わせるか）と passMm は暫定値。
     //    当日公開される配置を実測して差し替えること。
-    //    向きと通り方の対応も、実機で通れるか確かめてから確定させること。
     switch (pattern) {
         case RallyGatePattern::B:
             return {
-                { CourseColor::Red,    false, 400.0, "Rally_RedGate" },
-                { CourseColor::Blue,   true,  400.0, "Rally_BlueGate" },
-                { CourseColor::Yellow, false, 400.0, "Rally_YellowGate" },
+                { CourseColor::Red,    true,  400.0, "Rally_RedGate" },
+                { CourseColor::Blue,   false, 400.0, "Rally_BlueGate" },
+                { CourseColor::Yellow, true,  400.0, "Rally_YellowGate" },
             };
         case RallyGatePattern::C:
             return {
-                { CourseColor::Yellow, false, 500.0, "Rally_RedGate" },
-                { CourseColor::Green,  true,  400.0, "Rally_BlueGate" },
-                { CourseColor::Red,    false, 500.0, "Rally_YellowGate" },
+                { CourseColor::Yellow, true,  500.0, "Rally_RedGate" },
+                { CourseColor::Green,  false, 400.0, "Rally_BlueGate" },
+                { CourseColor::Red,    true,  500.0, "Rally_YellowGate" },
             };
         case RallyGatePattern::A:
         default:
             return {
-                { CourseColor::Blue,   false, 500.0, "Rally_RedGate" },
-                { CourseColor::Red,    true,  400.0, "Rally_BlueGate" },
-                { CourseColor::Yellow, false, 500.0, "Rally_YellowGate" },
+                { CourseColor::Blue,   true,  500.0, "Rally_RedGate" },
+                { CourseColor::Red,    false, 400.0, "Rally_BlueGate" },
+                { CourseColor::Yellow, true,  500.0, "Rally_YellowGate" },
             };
     }
 }
