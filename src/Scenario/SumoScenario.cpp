@@ -4,6 +4,7 @@
 #include "../Scene/BottleSearchScene.hpp"
 #include "../Scene/ForkScanScene.hpp"
 #include "../Scene/BottleApproachScene.hpp"
+#include "../Scene/SumoReleaseScene.hpp"
 
 #include "../Driving/lineTrace.hpp"
 #include "../Driving/StraightDriving.hpp"
@@ -89,6 +90,19 @@ void SumoScenario::onEnter(RobotContext& ctx) {
         std::make_unique<StraightDriving>(config_.pushPower),
         std::make_unique<LineJudgement>(),
         "Sumo7_Push"));
+
+    // 少し進む → バックしてボトルを離す（アームは動かさない）→ 軸足旋回でライン復帰。
+    // 相撲シナリオの終わりはこの「ライン復帰完了」であり、青マーカー検知ではない
+    const SumoReleaseSceneConfig releaseConfig {
+        config_.overrunMm,
+        config_.overrunPower,
+        config_.releaseBackMm,
+        config_.releaseBackPower,
+        config_.recoveryPivotPower,
+        config_.recoveryMaxAngleDeg,
+    };
+    sceneRunner_.addScene(std::make_unique<SumoReleaseScene>(
+        releaseConfig, "Sumo8_ReleaseAndRecover"));
 
     sceneRunner_.start(ctx);
     fprintf(ctx.device.fp, "[SumoScenario] onEnter\n");

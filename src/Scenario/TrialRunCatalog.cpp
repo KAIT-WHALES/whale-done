@@ -38,7 +38,7 @@ namespace {
 RallyScenarioConfig makeRallyConfig(RallyGatePattern gatePattern, double skipAfterSec) {
     RallyScenarioConfig config;
     config.gatePattern = gatePattern;
-    config.waypoints = rallyWaypointsFor(gatePattern);
+    config.gates = rallyGatesFor(gatePattern);
     config.skipAfterSec = skipAfterSec;
     return config;
 }

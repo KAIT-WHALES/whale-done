@@ -30,6 +30,16 @@ struct SumoScenarioConfig {
     double minMoveDistanceMm {10.0};            // 手順5: 移動不要とみなす距離
 
     int pushPower {40};                         // 手順6: 押し出し速度
+
+    // 手順7: 押し出し後の離脱とライン復帰。
+    // 黒線を検知したら少し進み、バックしてボトルを置き去りにする。
+    // アームは動かさない（バックするとボトルが自然に外れる）。
+    double overrunMm {40.0};                    // 黒線検知後に進む距離
+    int overrunPower {30};
+    double releaseBackMm {120.0};               // ボトルを離すために下がる距離
+    int releaseBackPower {30};
+    int recoveryPivotPower {25};                // ライン復帰の軸足旋回の出力
+    double recoveryMaxAngleDeg {180.0};         // 旋回しても線に戻れないときの打ち切り角
 };
 
 // ET相撲シナリオ：doc/sumo.mdの動作シーケンス（手順1〜6）を
@@ -45,6 +55,10 @@ struct SumoScenarioConfig {
 //   緩和UC:01 フォーク走査           : ForkScanScene（2回の探索で検知が0回のときだけ実行）
 //   手順5 接近・回り込み            : BottleApproachScene（Y軸→X軸(左)の順で移動）
 //   手順6 押し出し                  : DrivingScene(StraightDriving, LineJudgement)
+//   手順7 離脱とライン復帰           : SumoReleaseScene
+//                                  ＝黒線検知→少し進む→バックしてボトルを離す
+//                                    →軸足旋回で黒線へ復帰。ここで相撲は終わり。
+//                                    （次のシナリオへは青マーカーではなく「復帰完了」で移る）
 //
 // 各シーンが BottleDetection を見て自身の実行可否を内部で判断する。
 // シナリオは分岐を持たず、SceneRunner::tick を呼ぶだけである。
@@ -68,6 +82,7 @@ private:
         kForkScan = 5,
         kBottleApproach = 6,
         kPush = 7,
+        kRelease = 8,
     };
 
     SumoScenarioConfig config_;

@@ -35,7 +35,7 @@ struct DeliveryDropSceneConfig {
 // キャリーボトルをドロップゾーンへ運んで置くシーン（ボトルデリバリー）。
 //
 // 動画の説明どおり、走行距離ではなく「青線を何本目まで数えたか」で
-// ドロップゾーンを選ぶ。ColorReadScene が DeliveryPlan に入れた色から本数を決め、
+// ドロップゾーンを選ぶ。BottlePickupScene が DeliveryPlan に入れた色から本数を決め、
 //
 //   青線を数えながらライントレース → N本目で曲がる → ゾーンへ入る
 //   → アームを下げて置く（ArmSceneが担当） → 後退して離れる → 向きを戻す

@@ -35,10 +35,10 @@ void main_task(intptr_t unused) {
   kait::UltrasonicSensor ultrasonicSensor;
   kait::Clock clock;
 
-  // ボトルデリバリーでボトルを掴むアーム。
-  // ⚠️ 接続ポートが未確定なので既定では生成していない。
-  //    生成すると存在しないポートを触る可能性があり、起動時の挙動が不定になるため。
-  //    実機のポートを確認したら次の2行を有効にする（既定は PORT_C）。
+  // ボトルデリバリーでボトルを掴むアーム（ポートC、正の値で上がる）。
+  // 電源投入時の下がっている位置が0度。
+  // 既定では生成していない（armMotorがnullptrならArmSceneが自分をスキップするので、
+  // アーム無しの状態でも動作を確認できる）。使うときは次の2行を有効にする。
   //      static kait::ArmMotor armMotor(EPort::PORT_C);
   //      context.device.armMotor = &armMotor;
   //    armMotor は main_task 終了後も参照されるので static にすること。

@@ -51,7 +51,8 @@ SceneStatus ArmScene::tick(RobotContext& ctx) {
         return SceneStatus::Done;
     }
 
-    arm.setPower(diff > 0 ? config_.power : -config_.power);
+    // 目標に近づくほど弱め、ただし向きごとの最低出力までは底上げする
+    arm.setPower(armPower(static_cast<double>(diff), config_.power, config_.control));
     return SceneStatus::Running;
 }
 

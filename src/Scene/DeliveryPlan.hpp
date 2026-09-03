@@ -12,7 +12,7 @@ public:
     // 全状態を初期化する（BottleDeliveryScenario::onEnter が呼ぶ）
     void reset();
 
-    // 判別した色を記録する（ColorReadScene が呼ぶ）。
+    // 判別した色を記録する（BottlePickupScene が呼ぶ）。
     // CourseColor::Unknown を渡した場合は「判別できなかった」として扱う。
     void setColor(CourseColor color);
 

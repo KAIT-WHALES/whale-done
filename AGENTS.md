@@ -56,7 +56,7 @@ SumoScenario, RallyScenario, GarageScenario)を格納する。
 
 ### Sceneパッケージ
 具象シーン(DrivingScene, BottleSearchScene, ForkScanScene, BottleApproachScene,
-ColorReadScene, DeliveryDropScene, ArmScene)を格納する。
+BottlePickupScene, DeliveryDropScene, ArmScene, SumoReleaseScene, RallyGateScene)を格納する。
 具象シーンでは、判定クラスと走行クラスを用いて走行体を制御する。
 ※ 改善の余地があるため、このパッケージの構成は厳密なルールとして縛らない。
 
@@ -64,12 +64,17 @@ ColorReadScene, DeliveryDropScene, ArmScene)を格納する。
 デバイスインスタンスの二重生成を防ぐためにRobotContext構造体でシングルトーン設計にしている。
 SPIKEAPIのラッパー(ColorSensor, GyroSensor, MotorController, Display, Button,
 UltrasonicSensor, Clock, ArmMotor)をDeviceパッケージに格納する。
+ポートは A=右モータ / B=左モータ / C=アーム / D=フォースセンサ /
+E=カラーセンサ / F=超音波センサ。
+カラーセンサはアームの基部にあり、アームを上げると前を向く。
+そのためアームを上げている間はライントレースができない。
 搭載されていない可能性があるデバイス(ArmMotor)は参照ではなくポインタで持ち、
 nullptrのとき対応するシーンが自分をスキップする。
 
 ### Drivingパッケージ
 具象走行クラス(StraightDriving, TurnDriving, TurnToHeadingDriving, lineTrace,
-StopDriving)を格納する。
+StopDriving, PivotTurnDriving)を格納する。
+TurnDrivingは左右逆回転の超信地旋回、PivotTurnDrivingは片輪を軸にした軸足旋回。
 ※ 改善の余地があるため、このパッケージの構成は厳密なルールとして縛らない。
 
 ### Judgementパッケージ
@@ -80,8 +85,8 @@ BottleDetectionJudgement, TimeJudgement, ColorJudgement, ColorCountJudgement)を
 ※ 改善の余地があるため、このパッケージの構成は厳密なルールとして縛らない。
 
 ### Calculationパッケージ
-自己位置推定(Odometry)やPID制御(PidController)、色判別(ColorClassifier)など、
-計算ロジックを格納する。デバイスには依存させない。
+自己位置推定(Odometry)やPID制御(PidController)、色判別(ColorClassifier)、
+アームのP制御(ArmControl)など、計算ロジックを格納する。デバイスには依存させない。
 
 ### パッケージ間の依存関係
 - Scenarioパッケージ → Sceneパッケージ（シナリオがシーンを組み立てる）

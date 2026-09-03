@@ -25,26 +25,28 @@ void BottleDeliveryScenario::onEnter(RobotContext& ctx) {
         std::make_unique<ColorJudgement>(CourseColor::Blue, config_.blueConsecutiveCount),
         "Delivery1_ToPickupBlue"));
 
-    // 2. アームを上げてボトルを掴む
+    // 2. アームを上げる。カラーセンサも一緒に前を向き、コース面が見えなくなる
     sceneRunner_.addScene(std::make_unique<ArmScene>(
-        ArmSceneConfig{config_.armRaisedDeg, config_.armPower, 5, 2.0},
+        ArmSceneConfig{config_.armRaisedDeg, config_.armPower, 5, 3.0, ArmControlConfig{}},
         "Delivery2_ArmRaise"));
 
-    // 3. その場でボトルの色を読み取り、DeliveryPlan に記録する
-    sceneRunner_.addScene(std::make_unique<ColorReadScene>(
+    // 3. 直進しながら前方のボトルの色を読む（アームが上がっているので走査できない）
+    sceneRunner_.addScene(std::make_unique<BottlePickupScene>(
         deliveryPlan_,
-        ColorReadSceneConfig{config_.colorSamplingSec, config_.colorMinimumVoteCount,
-                             ColorThresholds{}},
-        "Delivery3_ColorRead"));
+        BottlePickupSceneConfig{config_.pickupApproachPower,
+                                config_.pickupMaxApproachMm,
+                                config_.pickupRequiredConsecutive,
+                                ColorThresholds{}},
+        "Delivery3_Pickup"));
 
-    // 4. 青線を数えながら走り、色に応じた本数で曲がってゾーンへ入る
-    sceneRunner_.addScene(std::make_unique<DeliveryDropScene>(
-        deliveryPlan_, config_.drop, "Delivery4_Drop"));
-
-    // 5. アームを下げてボトルを置く
+    // 4. アームを下げてボトルを掴む。センサもコース面へ戻りライントレースが再開できる
     sceneRunner_.addScene(std::make_unique<ArmScene>(
-        ArmSceneConfig{config_.armLoweredDeg, config_.armPower, 5, 2.0},
-        "Delivery5_ArmLower"));
+        ArmSceneConfig{config_.armLoweredDeg, config_.armPower, 5, 3.0, ArmControlConfig{}},
+        "Delivery4_ArmLower"));
+
+    // 5. 青線を数えながら走り、色に応じた本数で曲がってゾーンへ入れて置く
+    sceneRunner_.addScene(std::make_unique<DeliveryDropScene>(
+        deliveryPlan_, config_.drop, "Delivery5_Drop"));
 
     // 6. 停止して結果を確認できるようにする
     sceneRunner_.addScene(std::make_unique<DrivingScene>(

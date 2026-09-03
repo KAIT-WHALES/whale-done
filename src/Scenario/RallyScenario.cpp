@@ -1,28 +1,7 @@
 #include "RallyScenario.hpp"
-
-#include "../Scene/DrivingScene.hpp"
-
-#include "../Driving/StraightDriving.hpp"
-#include "../Driving/StopDriving.hpp"
-#include "../Driving/TurnToHeadingDriving.hpp"
-#include "../Driving/lineTrace.hpp"
-
-#include "../Judgement/DistanceJudgement.hpp"
-#include "../Judgement/HeadingJudgement.hpp"
-#include "../Judgement/TimeJudgement.hpp"
-#include "../Judgement/ColorJudgement.hpp"
-
 #include <cstdio>
 
 namespace kait {
-
-namespace {
-constexpr double kPi = 3.14159265358979;
-
-double toRadians(double degrees) {
-    return degrees * kPi / 180.0;
-}
-}  // namespace
 
 RallyGatePattern toRallyGatePattern(int index) {
     if (index < 0 || index >= kRallyGatePatternCount) {
@@ -44,64 +23,41 @@ const char* rallyGatePatternName(RallyGatePattern pattern) {
     }
 }
 
-std::vector<RallyWaypoint> rallyWaypointsFor(RallyGatePattern pattern) {
-    // ⚠️ すべて暫定値。当日公開される配置に合わせて実測値へ差し替えること。
-    // 動画の説明どおり「真ん中からスタートして回り、真ん中に戻る」形にしてある。
+std::vector<RallyGate> rallyGatesFor(RallyGatePattern pattern) {
+    // 通過順は 赤→青→黄（規約5.17.3）。
+    // ゲートの向きは 赤=横 / 青=縦 / 黄=横（規約5.17.2）なので、
+    // 縦向きの青だけ「90度曲がって通り、バックして戻る」形にしてある。
+    //
+    // ⚠️ rowMarker（お団子のどの色で縦位置を合わせるか）と passMm は暫定値。
+    //    当日公開される配置を実測して差し替えること。
+    //    向きと通り方の対応も、実機で通れるか確かめてから確定させること。
     switch (pattern) {
         case RallyGatePattern::B:
             return {
-                {   0.0, 400.0, "Rally_RedGate" },
-                { -90.0, 400.0, "Rally_BlueGate" },
-                { 180.0, 400.0, "Rally_YellowGate" },
-                {  90.0, 400.0, "Rally_BackToCenter" },
+                { CourseColor::Red,    false, 400.0, "Rally_RedGate" },
+                { CourseColor::Blue,   true,  400.0, "Rally_BlueGate" },
+                { CourseColor::Yellow, false, 400.0, "Rally_YellowGate" },
             };
         case RallyGatePattern::C:
             return {
-                {  90.0, 500.0, "Rally_RedGate" },
-                {   0.0, 400.0, "Rally_BlueGate" },
-                { -90.0, 500.0, "Rally_YellowGate" },
-                { 180.0, 400.0, "Rally_BackToCenter" },
+                { CourseColor::Yellow, false, 500.0, "Rally_RedGate" },
+                { CourseColor::Green,  true,  400.0, "Rally_BlueGate" },
+                { CourseColor::Red,    false, 500.0, "Rally_YellowGate" },
             };
         case RallyGatePattern::A:
         default:
             return {
-                {   0.0, 500.0, "Rally_RedGate" },
-                {  90.0, 400.0, "Rally_BlueGate" },
-                { 180.0, 500.0, "Rally_YellowGate" },
-                { -90.0, 400.0, "Rally_BackToCenter" },
+                { CourseColor::Blue,   false, 500.0, "Rally_RedGate" },
+                { CourseColor::Red,    true,  400.0, "Rally_BlueGate" },
+                { CourseColor::Yellow, false, 500.0, "Rally_YellowGate" },
             };
     }
 }
 
 RallyScenario::RallyScenario(const RallyScenarioConfig& config)
     : config_(config) {
-    if (config_.waypoints.empty()) {
-        config_.waypoints = rallyWaypointsFor(config_.gatePattern);
-    }
-}
-
-void RallyScenario::addWaypointScenes(const RallyWaypoint& waypoint) {
-    const double headingRad = toRadians(waypoint.headingDeg);
-
-    // ゲートの方向を向く
-    sceneRunner_.addScene(std::make_unique<DrivingScene>(
-        std::make_unique<TurnToHeadingDriving>(headingRad, config_.turnPower),
-        std::make_unique<HeadingJudgement>(headingRad, config_.headingToleranceRad),
-        "Rally_Turn"));
-
-    // ゲートを通過するまで直進する。
-    // 「走行体全体」が通過して初めて成立する（規約5.17.3）ので、
-    // 車体の全長ぶん通り抜ける距離を設定すること。
-    sceneRunner_.addScene(std::make_unique<DrivingScene>(
-        std::make_unique<StraightDriving>(config_.drivePower),
-        std::make_unique<DistanceJudgement>(waypoint.distanceMm),
-        waypoint.label));
-
-    if (config_.gatePauseSec > 0.0) {
-        sceneRunner_.addScene(std::make_unique<DrivingScene>(
-            std::make_unique<StopDriving>(),
-            std::make_unique<TimeJudgement>(config_.gatePauseSec),
-            "Rally_Pause"));
+    if (config_.gates.empty()) {
+        config_.gates = rallyGatesFor(config_.gatePattern);
     }
 }
 
@@ -118,23 +74,18 @@ void RallyScenario::onEnter(RobotContext& ctx) {
         return;
     }
 
-    fprintf(ctx.device.fp, "[RallyScenario] onEnter: %s / %d周回 × %u区間\n",
+    fprintf(ctx.device.fp, "[RallyScenario] onEnter: %s / %d周回 × %uゲート\n",
             rallyGatePatternName(config_.gatePattern),
-            config_.lapCount, static_cast<unsigned>(config_.waypoints.size()));
-
-    // 入口の青マーカーを検知するまでライントレースする（相撲からラリーへ移る境目）
-    if (config_.enterFromBlueMarker) {
-        sceneRunner_.addScene(std::make_unique<DrivingScene>(
-            std::make_unique<LineTrace>(config_.lineTracePower),
-            std::make_unique<ColorJudgement>(CourseColor::Blue, config_.blueConsecutiveCount),
-            "Rally0_FindBlueMarker"));
-    }
+            config_.lapCount, static_cast<unsigned>(config_.gates.size()));
 
     for (int lap = 0; lap < config_.lapCount; ++lap) {
-        for (const auto& waypoint : config_.waypoints) {
-            fprintf(ctx.device.fp, "  [%d周目] %s: %.0f度 / %.0f mm\n",
-                    lap + 1, waypoint.label, waypoint.headingDeg, waypoint.distanceMm);
-            addWaypointScenes(waypoint);
+        for (const auto& gate : config_.gates) {
+            fprintf(ctx.device.fp, "  [%d周目] %s: %sマーカー / %s / %.0f mm\n",
+                    lap + 1, gate.label, toColorName(gate.rowMarker),
+                    gate.turnBeforePass ? "90度曲がって通る" : "そのまま直進",
+                    gate.passMm);
+            sceneRunner_.addScene(
+                std::make_unique<RallyGateScene>(gate, config_.gateConfig));
         }
     }
 

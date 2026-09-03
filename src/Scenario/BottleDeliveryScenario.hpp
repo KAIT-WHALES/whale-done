@@ -3,7 +3,7 @@
 #include "../Control/IScenario.hpp"
 #include "../Control/SceneRunner.hpp"
 #include "../Scene/ArmScene.hpp"
-#include "../Scene/ColorReadScene.hpp"
+#include "../Scene/BottlePickupScene.hpp"
 #include "../Scene/DeliveryDropScene.hpp"
 #include "../Scene/DeliveryPlan.hpp"
 
@@ -17,14 +17,18 @@ struct BottleDeliveryScenarioConfig {
     // ピックアップ位置の青マーカーを何tick連続で見たら検知とみなすか
     int blueConsecutiveCount {3};
 
-    // アームの角度[deg]。上げてボトルを掴み、下げて置く
-    int32_t armRaisedDeg {90};
+    // アームの角度[deg]。電源投入時の下がった位置が0で、正の値で上がる。
+    // 上げるとカラーセンサも前を向くのでボトルの色が読め、
+    // 下げるとボトルを掴みつつセンサがコース面に戻る。
+    // 60度はSpikeMCPの実機検証で使われている値。
+    int32_t armRaisedDeg {60};
     int32_t armLoweredDeg {0};
-    int armPower {40};
+    int armPower {30};
 
-    // 色の読み取り
-    double colorSamplingSec {1.0};
-    int colorMinimumVoteCount {5};
+    // ボトルへ寄りながら色を読む区間
+    int pickupApproachPower {30};
+    double pickupMaxApproachMm {400.0};
+    int pickupRequiredConsecutive {3};
 
     // ドロップゾーンへの運搬
     DeliveryDropSceneConfig drop {};
@@ -39,12 +43,17 @@ struct BottleDeliveryScenarioConfig {
 // シナリオの区切りは走行距離ではなく **青マーカーの検知** で決まる。
 //
 //   1. 青マーカーまでライントレース      ← ここがキャリー開始の境目
-//   2. アームを上げてボトルを掴む
-//   3. その場でボトルの色を読み取る
-//   4. 青線を数えながらライントレースし、色に応じた本数で曲がって置く
+//   2. アームを上げる（カラーセンサが前を向く）
+//   3. 直進しながら前方のボトルの色を読む
+//   4. アームを下げてボトルを掴む（センサがコース面に戻る）
+//   5. 青線を数えながらライントレースし、色に応じた本数で曲がって置く
 //        赤=2本目 / 青=3本目 / 黄=4本目
-//   5. アームを下げてボトルを置き、離れて向きを戻す
 //   6. 停止
+//
+// カラーセンサはアームの基部にあり、アームを上げると前を向く
+// （doc/domain-doc/detail/04_走行体Re-HackS.md）。
+// アームが上がっている間はコース面が見えないので、2〜3の区間は
+// ライントレースではなく直進で進む。
 //
 // ボトルの色はスタート準備時に決まりリクエストできない（規約5.16.1）ため、
 // 走行中に読む必要がある。読めなかった場合も止まらず、
