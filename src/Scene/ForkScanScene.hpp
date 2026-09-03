@@ -1,23 +1,51 @@
 #pragma once
 
 #include "../Control/IScene.hpp"
+#include "../Driving/StraightDriving.hpp"
+#include "../Driving/TurnDriving.hpp"
+#include "../Judgement/DistanceJudgement.hpp"
+#include "../Judgement/AngleJudgement.hpp"
 #include "BottleDetection.hpp"
+#include <cstdint>
 
 namespace kait {
 
+// フォーク走査の調整値。
+// 既定は KAIT-WHALES/poc-forkrunning の app.c に合わせてある。
+struct ForkScanSceneConfig {
+    double tineForwardMm {500.0};   // 1本ぶん進む距離（poc: FORWARD_MM）
+    double tineShiftMm {80.0};      // 次の1本へ横にずらす距離（poc: SIDE_MM）
+    int tineCount {10};             // 何本ぶん走査するか（poc: REPEAT_COUNT）
+    int drivePower {40};            // 直進の出力（poc: MOTOR_POWER）
+    int turnPower {35};             // 旋回の出力（poc: TURN_POWER）
+    double turnDeg {90.0};
+
+    // これ以内に何かあればボトルとみなす。
+    // 探索シーンと同じく DISTL（getDistance）で見る。
+    // TRAW（getRawDistance）と混ぜるとモード切替に毎回50msかかるため揃えること。
+    int32_t detectionThresholdMm {200};
+    int requiredConsecutive {3};    // 連続何tick検知したら確定とするか
+};
+
 // フォーク走査シーン（ET相撲 緩和UC:01: 代替フロー）。
-// ボトル探索シーン（2回）が検知を1回もできず BottleDetection::found() が false の場合のみ実行される
-// （doc/ET相撲_シーケンス図.md §8 SD-6 参照）。
 //
-// onEnter で detection_.found() を確認し:
-//   - true  : 探索済みとして即座にシーンを終わりさせ、次シーン（=BottleApproach）へ遷移する
-//   - false : 走査を実行し、detection_.markHandled() を呼んで
-//             後続の BottleApproachScene が自身をスキップするように伝える
+// ボトル探索シーン（2回）が検知を1回もできず BottleDetection::found() が false の
+// ときだけ実行される。土俵を櫛の歯（フォーク）のようになぞって総当たりで探す。
 //
-// 走査本体はスタブ（doc 記載の動きは今後の実装で追加する）。
+// 1本ぶんの動き（poc-forkrunning の run_sequence_once と同じ）:
+//   前進 tineForwardMm → 後退 tineForwardMm → 90度旋回
+//   → 横へ tineShiftMm → 270度旋回（元の向きへ戻る）
+// これを tineCount 本ぶん繰り返す。旋回は全て同じ向きなので、
+// 1本ごとに合計360度回って向きが元へ戻る。
+//
+// 前進中と横移動中は毎tick超音波を見て、ボトルを見つけた時点で走査を打ち切る。
+// そのとき走行体はボトルの正面・至近にいるので、接近シーンは要らない。
+// だから detection_.markHandled() を呼び、後続の BottleApproachScene に
+// 自分をスキップさせて、そのまま押し出しへ渡す。
 class ForkScanScene : public IScene {
 public:
     ForkScanScene(BottleDetection& detection,
+                  const ForkScanSceneConfig& config = ForkScanSceneConfig{},
                   const char* label = "ForkScanScene");
 
     void onEnter(RobotContext& ctx) override;
@@ -26,9 +54,37 @@ public:
     void reset() override;
 
 private:
+    enum class State {
+        Forward,    // 1本ぶん前進する（ボトルを探しながら）
+        Back,       // 同じだけ後退して元の位置へ戻る
+        TurnOut,    // 横へ向くために90度旋回
+        Shift,      // 次の1本へ横move（ここでもボトルを探す）
+        TurnBack,   // 270度旋回して元の向きへ戻る
+        Completed,
+    };
+
+    // 超音波でボトルを見つけたか（連続検知で確定する）
+    bool detectedBottle(RobotContext& ctx);
+    // コースのL/Rで旋回方向を反転させた旋回パワー
+    int turnPowerFor(const RobotContext& ctx) const;
+    // 次の状態へ移りつつ、その状態の判定を初期化する
+    void beginStraight(double distanceMm, int power);
+    void beginTurn(const RobotContext& ctx, double degrees);
+
     BottleDetection& detection_;
+    ForkScanSceneConfig config_;
     const char* label_;
-    bool skip_ {false};  // onEnter で決定（true: 走査本体を実行しない）
+
+    StraightDriving driving_;
+    TurnDriving turnDriving_;
+    DistanceJudgement distanceJudgement_;
+    AngleJudgement turnJudgement_;
+
+    State state_;
+    int tineIndex_;         // 何本目を走査しているか
+    int consecutive_;       // 超音波が連続で閾値以内を返した回数
+    bool skip_;             // onEnter で決定（true: 走査本体を実行しない）
+    bool found_;            // 走査中にボトルを見つけたか
 };
 
 }  // namespace kait

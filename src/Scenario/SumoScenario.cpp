@@ -116,7 +116,7 @@ void SumoScenario::onEnter(RobotContext& ctx) {
 
     // 探索で未検出だった場合の代替フロー。探索済みの場合は内部でスキップされる
     sceneRunner_.addScene(std::make_unique<ForkScanScene>(
-        bottleDetection_, "Sumo5_ForkScan"));
+        bottleDetection_, ForkScanSceneConfig{}, "Sumo5_ForkScan"));
 
     // 記録した検知情報をもとにボトルへ接近する（Y軸→X軸(左)の順で移動）
     // ボトルが未検出の場合はスキップされる
@@ -149,6 +149,10 @@ void SumoScenario::onEnter(RobotContext& ctx) {
 ScenarioStatus SumoScenario::tick(RobotContext& ctx) {
     sceneRunner_.tick(ctx);
 
+    // シーンが失敗して止まったときは、シナリオも失敗として上へ伝える
+    if (sceneRunner_.failed()) {
+        return ScenarioStatus::Failed;
+    }
     if (sceneRunner_.finished()) {
         return ScenarioStatus::Success;
     }

@@ -1,5 +1,6 @@
 #include "SceneRunner.hpp"
 #include "../Context.hpp"
+#include <cstdio>
 
 namespace kait {
 
@@ -10,6 +11,7 @@ void SceneRunner::addScene(std::unique_ptr<IScene> scene) {
 void SceneRunner::start(RobotContext& ctx) {
     currentIndex_ = scenes_.empty() ? -1 : 0;
     entered_ = false;
+    failed_ = false;
 }
 
 void SceneRunner::tick(RobotContext& ctx) {
@@ -32,10 +34,19 @@ void SceneRunner::tick(RobotContext& ctx) {
     scene->onExit(ctx);
 
     if (status == SceneStatus::Failed) {
-        // シーンが失敗した場合は全体を終了状態にする
-        // currentIndex_ = static_cast<int>(scenes_.size());
+        // その場で止めて、どこで失敗したかを伝えてから走行を終える。
+        // 同じシーンへ戻すと延々とやり直して走り続けてしまうため、
+        // ここで終了状態にする。
+        ctx.device.motor.setPower(0, 0);
+        ctx.debug.failureReason = ctx.debug.activeScene;
+        fprintf(ctx.device.fp,
+                "[失敗] シナリオ「%s」のシーン「%s」で停止しました。\n"
+                "       このシーンが完了条件を満たせなかったため走行を打ち切ります。\n",
+                ctx.debug.activeScenario.c_str(), ctx.debug.activeScene.c_str());
+        ctx.device.hubDisplay.showChar('F');  // Failed
+        failed_ = true;
+        currentIndex_ = static_cast<int>(scenes_.size());
         entered_ = false;
-        // 任意のシーンに戻る
         return;
     }
 
@@ -72,6 +83,7 @@ void SceneRunner::clear() {
     scenes_.clear();
     currentIndex_ = -1;
     entered_ = false;
+    failed_ = false;
 }
 
 // デバッグ用

@@ -126,6 +126,12 @@ ETラリーだけは相撲からライン復帰で入ってくるので、お団
 | `Skipped` | 次のシナリオへ進む（`continueOnSkipped = true`） |
 | `Failed` | そこで走行を打ち切る（`continueOnFailed = false`） |
 
+シーンが `Failed` を返すと、`SceneRunner` は**その場でモータを止め**、
+どのシナリオのどのシーンで止まったかを Bluetooth へ出し、ハブに `F` を表示する。
+同じシーンへ戻してやり直すことはしない（延々と走り続けてしまうため）。
+シナリオは `Failed` を上へ返し、走行はそこで終わる。
+止まった位置は `ctx.debug.failureReason` に残る。
+
 ETラリーが時間切れで自分を飛ばすときは `Skipped` を返すので、ガレージへ進む。
 
 ## 各シナリオの構成
@@ -222,7 +228,7 @@ ET相撲が同じ本数だけ戻るのに使う。
 | 2 | Sumo2_PostureAlign | 黒ラインと平行になるよう姿勢補正（heading=0） |
 | 3 | Sumo3_BottleSearch1 | 左へ最大180度、30度ずつ旋回しながら超音波で探索 |
 | 4 | Sumo4_BottleSearch2 | 同じ条件で2回目。検知結果を累積して確定させる |
-| 5 | Sumo5_ForkScan | 2回で0回検知のときだけ実行する総当たり走査 |
+| 5 | Sumo5_ForkScan | 2回で0回検知のときだけ実行するフォーク走査 |
 | 6 | Sumo6_BottleApproach | マンハッタン経路で接近（Y軸移動 → X軸(左)移動の順） |
 | 7 | Sumo7_Push | 黒線に到達するまでボトルを押し出す |
 | 8 | Sumo8_ReleaseAndRecover | 離脱とライン復帰（`SumoReleaseScene`） |
@@ -237,6 +243,30 @@ ET相撲が同じ本数だけ戻るのに使う。
 デリバリーはガレージ側を向いて終わるので、相撲は**来た道を戻るところから**始まる。
 `Sumo0e_HeadingReset` で線基準に向きを取り直してから 147.6mm 進むので、
 以降の探索・接近はこの向きを基準に動く。
+
+`Sumo5_ForkScan` は探索が2回とも空振りしたときの代替フロー（緩和UC:01）。
+土俵を櫛の歯（フォーク）のようになぞって総当たりで探す。
+1本ぶんの動きは [KAIT-WHALES/poc-forkrunning](https://github.com/KAIT-WHALES/poc-forkrunning)
+の `run_sequence_once()` と同じ。
+
+| # | 状態 | 中身 |
+|---|---|---|
+| 1 | Forward | 1本ぶん前進（既定500mm）。毎tick超音波でボトルを探す |
+| 2 | Back | 同じだけ後退して元の位置へ |
+| 3 | TurnOut | 90度旋回 |
+| 4 | Shift | 横へ80mm。ここでもボトルを探す |
+| 5 | TurnBack | 270度旋回して元の向きへ戻る |
+
+旋回は全て同じ向きなので、1本あたり合計360度回って向きが元に戻る。
+これを既定10本ぶん繰り返す。
+
+見つけた時点で走査を打ち切る。そのとき走行体はボトルの正面・至近にいるので
+接近シーンは要らず、`markHandled()` で `Sumo6_BottleApproach` を飛ばして
+そのまま押し出しへ渡す。
+
+> 超音波は探索シーンと同じ **DISTL（`getDistance`）** で見ている。
+> TRAW（`getRawDistance`）と混ぜるとモード切替に毎回50msかかり、
+> 制御周期に間に合わなくなるため（`src/Device/UltrasonicSensor.hpp`）。
 
 `Sumo8_ReleaseAndRecover` の内部は次の順で進む。
 
@@ -407,6 +437,7 @@ SPIKE-RT 側でヌル参照になって落ちるが、`spikeapi::Motor::hasError
 | Judgement | `TimeJudgement` | 経過時間が目標秒数に達したか |
 | Judgement | `ColorJudgement` | 目標の色を連続して検知したか（＝シナリオの区切り） |
 | Judgement | `ColorCountJudgement` | 目標の色をN回目に検知したか（＝ドロップゾーンの選択） |
+| Judgement | `AnyJudgement` | 2つの判定のどちらかが成立したか（探索の上限つけに使う） |
 | Scene | `DeliveryPlan` | 判別した色を読み取りシーンと運搬シーンで共有する |
 | Scene | `BottlePickupScene` | 直進しながら前方のボトルの色を読む |
 | Scene | `DeliveryDropScene` | 青線を数え、色に応じたドロップゾーンへ運んで置く |

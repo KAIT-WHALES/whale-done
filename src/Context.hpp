@@ -58,6 +58,9 @@ struct Debug {
   std::string activeScenario;
   std::string activeScene;
   std::string activePhase;
+  // シーンが Failed を返して走行を止めたときの理由。
+  // 空でなければ「どこで何が起きて止まったか」を表す。
+  std::string failureReason;
 };
 
 struct RobotContext {

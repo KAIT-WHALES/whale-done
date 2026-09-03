@@ -71,6 +71,10 @@ void BottleDeliveryScenario::onEnter(RobotContext& ctx) {
 ScenarioStatus BottleDeliveryScenario::tick(RobotContext& ctx) {
     sceneRunner_.tick(ctx);
 
+    // シーンが失敗して止まったときは、シナリオも失敗として上へ伝える
+    if (sceneRunner_.failed()) {
+        return ScenarioStatus::Failed;
+    }
     if (sceneRunner_.finished()) {
         return ScenarioStatus::Success;
     }

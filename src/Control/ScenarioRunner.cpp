@@ -1,5 +1,6 @@
 #include "ScenarioRunner.hpp"
 #include "../Context.hpp"
+#include <cstdio>
 
 namespace kait {
 
@@ -46,8 +47,16 @@ void ScenarioRunner::tick(RobotContext& ctx) {
     // シナリオの終了状態に応じて、次のシナリオに進むか判定する。
     // Successの場合は常にtrue、Failed/Skippedの場合はScenarioRunnerPolicyに従う
     if (!shouldAdvance(status)) {
-        // 遷移条件を満たさない場合はシナリオを中断する。
-        // 現状だとこのまま走行を終了する。
+        // 遷移条件を満たさない場合はシナリオを中断し、走行を終了する
+        ctx.device.motor.setPower(0, 0);
+        if (status == ScenarioStatus::Failed) {
+            fprintf(ctx.device.fp,
+                    "[中断] %d番目のシナリオが失敗したため走行を終了します。"
+                    "（失敗したシーン: %s）\n",
+                    currentIndex_ + 1,
+                    ctx.debug.failureReason.empty() ? "不明"
+                                                    : ctx.debug.failureReason.c_str());
+        }
         currentIndex_ = static_cast<int>(scenarios_.size());
         entered_ = false;
         return;
@@ -87,6 +96,7 @@ void ScenarioRunner::reset(RobotContext& ctx) {
     clear();
     ctx.debug.activeScenario.clear();
     ctx.debug.activeScene.clear();
+    ctx.debug.failureReason.clear();
 }
 
 }  // namespace kait

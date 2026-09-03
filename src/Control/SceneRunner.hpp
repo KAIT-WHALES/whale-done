@@ -27,6 +27,10 @@ public:
     /// 現在のシーンインデックスを返す。
     int currentIndex() const;
 
+    /// シーンが Failed を返して停止したか。
+    /// true のとき finished() も true になり、シナリオは Failed を返すべき。
+    bool failed() const { return failed_; }
+
     void clear();
     void reset(RobotContext& ctx);
 
@@ -34,6 +38,7 @@ private:
     std::vector<std::unique_ptr<IScene>> scenes_;
     int currentIndex_ {-1};
     bool entered_ {false};
+    bool failed_ {false};
 };
 
 }  // namespace kait
