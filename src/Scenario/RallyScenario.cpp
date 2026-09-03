@@ -7,6 +7,8 @@
 #include "../Judgement/ColorCountJudgement.hpp"
 #include "../Judgement/AngleJudgement.hpp"
 #include "../Judgement/LineJudgement.hpp"
+#include "../Judgement/DistanceJudgement.hpp"
+#include "../Judgement/AnyJudgement.hpp"
 
 #include <cstdio>
 
@@ -98,14 +100,20 @@ void RallyScenario::onEnter(RobotContext& ctx) {
                                               config_.blueConsecutiveCount),
         "Rally0a_ToNthBlue"));
 
+    // L/Rコースは左右対称なので向きを反転させる
+    const int dangoTurnPower =
+        ctx.calibration.isLeftCourse ? config_.dangoTurnPower : -config_.dangoTurnPower;
     sceneRunner_.addScene(std::make_unique<DrivingScene>(
-        std::make_unique<TurnDriving>(config_.dangoTurnPower),
+        std::make_unique<TurnDriving>(dangoTurnPower),
         std::make_unique<AngleJudgement>(config_.dangoTurnDeg * kPi / 180.0),
         "Rally0b_TurnToDango"));
 
+    // 見つからないまま走り続けるとコースから出てしまうので上限距離で打ち切る
     sceneRunner_.addScene(std::make_unique<DrivingScene>(
         std::make_unique<StraightDriving>(config_.findLinePower),
-        std::make_unique<LineJudgement>(),
+        std::make_unique<AnyJudgement>(
+            std::make_unique<LineJudgement>(),
+            std::make_unique<DistanceJudgement>(config_.findLineMaxMm)),
         "Rally0c_ToDango"));
 
     for (int lap = 0; lap < config_.lapCount; ++lap) {

@@ -84,22 +84,6 @@ public:
     void reset() override;
 
 private:
-    // シーン列のインデックス（onEnterでのaddScene順と対応させる）
-    enum SceneIndex {
-        kReturnToNthBlue = 0,
-        kTurnToDango = 1,
-        kFindLine = 2,
-        kToDangoBlue = 3,
-        kHeadingReset = 4,
-        kAdvance = 5,
-        kPostureAlign = 6,
-        kSearchAttempt1 = 7,
-        kSearchAttempt2 = 8,
-        kForkScan = 9,
-        kBottleApproach = 10,
-        kPush = 11,
-        kRelease = 12,
-    };
 
     SumoScenarioConfig config_;
     SceneRunner sceneRunner_;

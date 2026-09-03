@@ -1,5 +1,6 @@
 #include "Orchestrator.hpp"
 #include "Context.hpp"
+#include "Calculation/utility.hpp"
 #include "Scenario/TrialRunCatalog.hpp"
 
 #include <cstdio>
@@ -55,7 +56,8 @@ void Orchestrator::update(RobotContext& ctx) {
   // 自己位置推定を毎tick更新する
   int32_t leftEncoder = ctx.device.motor.getLeftEncoder();
   int32_t rightEncoder = ctx.device.motor.getRightEncoder();
-  double heading = static_cast<double>(ctx.device.gyroSensor.getHeading());
+  // getHeading() は度を返す。Odometry も判定クラスもラジアンで扱うのでここで変換する
+  double heading = utility::degToRad(static_cast<double>(ctx.device.gyroSensor.getHeading()));
   ctx.odometry.update(leftEncoder, rightEncoder, heading);
   scenarioRunner_.tick(ctx);
 }

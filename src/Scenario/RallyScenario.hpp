@@ -46,6 +46,7 @@ struct RallyScenarioConfig {
     double dangoTurnDeg {90.0};
     int dangoTurnPower {25};
     int findLinePower {30};
+    double findLineMaxMm {600.0};  // 直進してもラインが見つからないときの上限
 
     // 競技開始からこの秒数を過ぎていたらラリーを丸ごと諦めてガレージへ向かう。
     // 動画の「相撲のあと時間があったらラリー、なかったらゴール」に対応する。
