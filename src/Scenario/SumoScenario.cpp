@@ -45,7 +45,7 @@ void SumoScenario::onEnter(RobotContext& ctx) {
         config_.headingToleranceRad,
         config_.approachTurnPower,
         config_.approachPower,
-        config_.minMoveDistanceMm,
+        config_.catchDistanceMm,
     };
 
     // 右ラインの青マーカーを起点に指定距離だけライントレースする

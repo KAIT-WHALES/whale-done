@@ -24,7 +24,7 @@ struct SumoScenarioConfig {
 
     int approachTurnPower {25};                 // 手順5: 接近時の旋回速度
     int approachPower {35};                     // 手順5: 接近時の直進速度
-    double minMoveDistanceMm {10.0};            // 手順5: 移動不要とみなす距離
+    double catchDistanceMm {60.0};              // 手順5: 超音波センサ実測値でボトルをキャッチしたとみなす距離（目標50mm+余裕10mm）
 
     int pushPower {40};                         // 手順6: 押し出し速度
 };
@@ -38,7 +38,7 @@ struct SumoScenarioConfig {
 //   手順3/4 ボトル探索（必ず2回）    : BottleSearchScene × 2（両方とも探索を完走し、
 //                                  検知結果をBottlePositionCalculatorで累積・平均する）
 //   緩和UC:01 フォーク走査           : ForkScanScene（2回の探索で検知が0回のときだけ実行）
-//   手順5 接近・回り込み            : BottleApproachScene（Y軸→X軸(左)の順で移動）
+//   手順5 接近・キャッチ            : BottleApproachScene（ボトル方位へ旋回→超音波センサ実測値で直進しキャッチ→左（押し出し方向）へ旋回）
 //   手順6 押し出し                  : DrivingScene(StraightDriving, LineJudgement)
 //
 // 各シーンが BottleDetection を見て自身の実行可否を内部で判断する。

@@ -35,6 +35,10 @@ struct Calibration {
   int whiteBrightness {60};
   int targetBrightness {30};
   bool isLeftCourse {true};
+
+  // 実測して埋めるHSVしきい値。ColorSensor::HSV { h, s, v } の3値のみ。
+  // h: 0-359 [deg]（色相）, s: 0-100 [%]（彩度）, v: 0-100 [%]（明度）
+  ColorSensor::HSV targetHsv {0, 0, 0};
 };
 
 struct Debug {
