@@ -28,17 +28,22 @@ struct CalibratedColor {
     int32_t valueMin {0},      valueMax {0};
 };
 
-// 実測値から窓を広げる余裕。走行中はセンサの高さや環境光で値が動くので、
-// 測ったときの範囲そのままだと狭すぎる。
-struct ColorWindowMargin {
-    int32_t hue {12};         // 色相はもっとも安定するので狭め
-    int32_t saturation {15};
-    int32_t value {20};       // 明度は距離と環境光で一番動くので広め
-};
-
 // H/S/V が窓の中に入っているか
 bool withinColorWindow(int32_t hue, int32_t saturation, int32_t value,
                        const CalibratedColor& window);
+
+// コードで固定した青の判定窓。
+// 以前は起動時にハブのボタンで実測して埋めていたが、会場ごとにここを
+// 直接書き換える運用に変えたため、ボタン操作によるキャリブレーションは廃止した。
+// ⚠️ 下の値は暫定値。会場で実測して置き換えること
+//   （センサを青マーカーの上で少し動かしながら ctx.device.colorSensor.getHSV() の
+//    出力を見て、見えた範囲に少し余裕を足した値にする）。
+constexpr CalibratedColor kFixedBlueWindow {
+    /* valid           */ true,
+    /* hueMin, hueMax  */ 193, 227,
+    /* saturationMin, saturationMax */ 43, 81,
+    /* valueMin, valueMax */ 24, 72,
+};
 
 // 色判別のしきい値。試走会でコースの照明に合わせて調整する前提で、
 // すべて外から差し替えられるようにしている。
@@ -58,24 +63,12 @@ struct ColorThresholds {
     int32_t blueHueMax {265};    // [165,265) が青
     int32_t redHueMin {330};     // [330,360) も赤
 
-    // 実測した青の判定窓。valid のときは色相帯ではなくこの窓で青を決める。
+    // 青の判定窓。valid のときは色相帯ではなくこの窓で青を決める。
     // 窓から外れたものは、色相が青の帯に入っていても青とはみなさない。
-    CalibratedColor blue {};
+    // 既定でコード固定値（kFixedBlueWindow）が入っているので、
+    // キャリブレーションしなくてもこの窓で判定される。
+    CalibratedColor blue {kFixedBlueWindow};
 };
-
-// 実測した青マーカーの H/S/V の範囲から判定窓を作って組み込む。
-//
-// 色相の帯はコース印刷と会場照明で動くので、既定値のままだと
-// 会場によっては青を拾えない。シナリオの区切りが青の検知なので、
-// ここがずれると何も切り替わらなくなる。
-//
-// 測定中に見えた最小・最大に margin を足したものを窓にする。
-// あわせて色相帯も窓に合わせて寄せておく（窓が無効なときの保険）。
-ColorThresholds calibrateBlue(const ColorThresholds& base,
-                              int32_t hueMin, int32_t hueMax,
-                              int32_t saturationMin, int32_t saturationMax,
-                              int32_t valueMin, int32_t valueMax,
-                              const ColorWindowMargin& margin = ColorWindowMargin{});
 
 // HSV値からコース上の色を判別する。
 // 判別できない場合は CourseColor::Unknown を返す。

@@ -55,16 +55,6 @@ CourseColor classifyHsv(int32_t hue, int32_t saturation, int32_t value,
     return CourseColor::Unknown;
 }
 
-namespace {
-
-int32_t clampTo(int32_t value, int32_t low, int32_t high) {
-    if (value < low)  return low;
-    if (value > high) return high;
-    return value;
-}
-
-}  // namespace
-
 bool withinColorWindow(int32_t hue, int32_t saturation, int32_t value,
                        const CalibratedColor& window) {
     if (!window.valid) {
@@ -77,48 +67,6 @@ bool withinColorWindow(int32_t hue, int32_t saturation, int32_t value,
     return h >= window.hueMin && h <= window.hueMax &&
            saturation >= window.saturationMin && saturation <= window.saturationMax &&
            value >= window.valueMin && value <= window.valueMax;
-}
-
-ColorThresholds calibrateBlue(const ColorThresholds& base,
-                              int32_t hueMin, int32_t hueMax,
-                              int32_t saturationMin, int32_t saturationMax,
-                              int32_t valueMin, int32_t valueMax,
-                              const ColorWindowMargin& margin) {
-    ColorThresholds t = base;
-
-    CalibratedColor w;
-    w.valid = true;
-    w.hueMin = clampTo(hueMin - margin.hue, 0, 359);
-    w.hueMax = clampTo(hueMax + margin.hue, 0, 359);
-    w.saturationMin = clampTo(saturationMin - margin.saturation, 0, 100);
-    w.saturationMax = clampTo(saturationMax + margin.saturation, 0, 100);
-    w.valueMin = clampTo(valueMin - margin.value, 0, 100);
-    w.valueMax = clampTo(valueMax + margin.value, 0, 100);
-    t.blue = w;
-
-    // 窓が使えないときのために色相帯も寄せておく。
-    // 隣の帯とぶつからないよう丸め、帯が潰れないようにする
-    int32_t lower = w.hueMin;
-    int32_t upper = w.hueMax + 1;
-    if (lower < t.yellowHueMax + 5) {
-        lower = t.yellowHueMax + 5;
-    }
-    if (upper > t.redHueMin - 5) {
-        upper = t.redHueMin - 5;
-    }
-    if (upper <= lower + 10) {
-        upper = lower + 10;
-    }
-    t.greenHueMax = lower;
-    t.blueHueMax = upper;
-
-    // 測った彩度より高いしきい値だと、その青が無彩色に落ちてしまう
-    const int32_t saturationFloor = saturationMin - 8;
-    if (saturationFloor < t.achromaticSaturation) {
-        t.achromaticSaturation = (saturationFloor > 5) ? saturationFloor : 5;
-    }
-
-    return t;
 }
 
 const char* toColorName(CourseColor color) {

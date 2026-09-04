@@ -42,13 +42,9 @@ struct Calibration {
   int targetBrightness {30};
   bool isLeftCourse {true};
 
-  // 色判別のしきい値。青マーカーの実測値でここを更新する。
-  // 色の検知がシナリオの区切りそのものなので、
-  // 会場照明に合っていないと切り替えが起きない。
+  // 色判別のしきい値。青はコード固定（ColorClassifier.hpp の
+  // kFixedBlueWindow）なので、起動時のキャリブレーションでは触らない。
   ColorThresholds colorThresholds {};
-  bool blueCalibrated {false};
-  int32_t measuredBlueHue {0};
-  int32_t measuredBlueSaturation {0};
 
   // 実測して埋めるHSVのしきい値。h/s/vをそれぞれ min〜max の範囲で持つ
   // （CalibratedColor、ColorClassifier.hpp参照）。
