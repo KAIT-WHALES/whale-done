@@ -26,7 +26,7 @@ struct DeliveryDropSceneConfig {
     int blueConsecutiveCount {3};         // 青と連続何tick見たら1本と数えるか
 
     double zoneTurnDeg {90.0};            // ドロップゾーンへ向くための旋回角
-    int turnPower {40};                   // 旋回速度（符号は旋回方向。Rコースでは反転する）
+    int turnPower {-40};                   // 旋回速度（符号は旋回方向。Rコースでは反転する）
     double zoneEntryMm {150.0};           // 曲がってからドロップゾーンまでの距離
     int drivePower {40};
 

@@ -20,12 +20,12 @@ struct BottleDeliveryScenarioConfig {
     // 上げるとカラーセンサも前を向くのでボトルの色が読め、
     // 下げるとボトルを掴みつつセンサがコース面に戻る。
     // 60度はSpikeMCPの実機検証で使われている値。
-    int32_t armRaisedDeg {60};
+    int32_t armRaisedDeg {90};
     // 下げ切りの目標。0が電源投入時の位置だが、許容誤差5度ぶん手前で
     // 止まるとカラーセンサが前を向いたままになり、ライントレースができない。
     // 少しマイナス側を狙って機械的な下限へ押し当てる。
-    int32_t armLoweredDeg {-15};
-    int armPower {40};
+    int32_t armLoweredDeg {-65};
+    int armPower {80};
 
     // ボトルへ寄りながら色を読む区間
     int pickupApproachPower {40};
