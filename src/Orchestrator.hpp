@@ -30,6 +30,7 @@ private:
   void selectRallyGatePattern(RobotContext& context);
   void calibrateBlackBrightness(RobotContext& context);
   void calibrateWhiteBrightness(RobotContext& context);
+  void calibrateBlueMarker(RobotContext& context);
 };
 
 }

@@ -15,10 +15,10 @@ namespace kait {
 // 「色から外れて再び検知した」ときだけ1本として数える（立ち上がり検出）。
 class ColorCountJudgement : public IJudgement {
 public:
+    // しきい値はキャリブレーションの実測値（ctx.calibration.colorThresholds）を使う
     explicit ColorCountJudgement(CourseColor targetColor,
                                  int targetCount,
-                                 int requiredConsecutiveCount = 3,
-                                 const ColorThresholds& thresholds = ColorThresholds{});
+                                 int requiredConsecutiveCount = 3);
     bool judge(RobotContext& ctx) override;
     void reset() override;
 
@@ -32,7 +32,6 @@ private:
     CourseColor targetColor_;
     int targetCount_;
     int requiredConsecutiveCount_;
-    ColorThresholds thresholds_;
 
     int consecutiveCount_;  // 連続して目標色を見ているtick数
     int count_;             // 数えた本数

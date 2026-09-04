@@ -29,7 +29,8 @@ SceneStatus BottlePickupScene::tick(RobotContext& ctx) {
     // アームが上がっているのでセンサは前を向いている。前方の色を見る
     ColorSensor::HSV hsv {};
     ctx.device.colorSensor.getHSV(hsv);
-    const CourseColor seen = classifyHsv(hsv.h, hsv.s, hsv.v, config_.thresholds);
+    const CourseColor seen =
+        classifyHsv(hsv.h, hsv.s, hsv.v, ctx.calibration.colorThresholds);
 
     const bool isBottleColor = (seen == CourseColor::Red ||
                                 seen == CourseColor::Blue ||

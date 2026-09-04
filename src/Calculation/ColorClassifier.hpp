@@ -34,6 +34,20 @@ struct ColorThresholds {
     int32_t redHueMin {330};     // [330,360) も赤
 };
 
+// 実測した青マーカーのHSVをもとに、青の色相帯を測った値の中心へ寄せる。
+//
+// 色相の帯はコース印刷と会場照明で動くので、既定値のままだと
+// 会場によっては青を拾えない。シナリオの区切りが青の検知なので、
+// ここがずれると何も切り替わらなくなる。
+//
+// measuredHue を中心に ±hueTolerance を青の帯とし、
+// 隣の帯（緑側・赤側）とぶつからないように丸める。
+// 測った彩度が低いときは、無彩色とみなす閾値もそれより下へ下げる。
+ColorThresholds calibrateBlueBand(const ColorThresholds& base,
+                                  int32_t measuredHue,
+                                  int32_t measuredSaturation,
+                                  int32_t hueTolerance = 35);
+
 // HSV値からコース上の色を判別する。
 // 判別できない場合は CourseColor::Unknown を返す。
 CourseColor classifyHsv(int32_t hue, int32_t saturation, int32_t value,

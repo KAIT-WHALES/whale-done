@@ -3,18 +3,17 @@
 namespace kait {
 
 ColorJudgement::ColorJudgement(CourseColor targetColor,
-                               int requiredConsecutiveCount,
-                               const ColorThresholds& thresholds)
+                               int requiredConsecutiveCount)
     : targetColor_(targetColor),
       requiredConsecutiveCount_(requiredConsecutiveCount),
-      thresholds_(thresholds),
       consecutiveCount_(0) {}
 
 bool ColorJudgement::judge(RobotContext& ctx) {
     ColorSensor::HSV hsv {};
     ctx.device.colorSensor.getHSV(hsv);
 
-    const CourseColor detected = classifyHsv(hsv.h, hsv.s, hsv.v, thresholds_);
+    const CourseColor detected =
+        classifyHsv(hsv.h, hsv.s, hsv.v, ctx.calibration.colorThresholds);
     if (detected == targetColor_) {
         ++consecutiveCount_;
     } else {

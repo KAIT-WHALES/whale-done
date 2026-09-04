@@ -4,12 +4,10 @@ namespace kait {
 
 ColorCountJudgement::ColorCountJudgement(CourseColor targetColor,
                                          int targetCount,
-                                         int requiredConsecutiveCount,
-                                         const ColorThresholds& thresholds)
+                                         int requiredConsecutiveCount)
     : targetColor_(targetColor),
       targetCount_(targetCount),
       requiredConsecutiveCount_(requiredConsecutiveCount),
-      thresholds_(thresholds),
       consecutiveCount_(0),
       count_(0),
       onMarker_(false) {}
@@ -17,7 +15,8 @@ ColorCountJudgement::ColorCountJudgement(CourseColor targetColor,
 bool ColorCountJudgement::judge(RobotContext& ctx) {
     ColorSensor::HSV hsv {};
     ctx.device.colorSensor.getHSV(hsv);
-    const CourseColor detected = classifyHsv(hsv.h, hsv.s, hsv.v, thresholds_);
+    const CourseColor detected =
+        classifyHsv(hsv.h, hsv.s, hsv.v, ctx.calibration.colorThresholds);
 
     if (detected == targetColor_) {
         ++consecutiveCount_;

@@ -42,6 +42,45 @@ CourseColor classifyHsv(int32_t hue, int32_t saturation, int32_t value,
     return CourseColor::Unknown;
 }
 
+ColorThresholds calibrateBlueBand(const ColorThresholds& base,
+                                  int32_t measuredHue,
+                                  int32_t measuredSaturation,
+                                  int32_t hueTolerance) {
+    ColorThresholds t = base;
+
+    int32_t hue = measuredHue % 360;
+    if (hue < 0) {
+        hue += 360;
+    }
+
+    int32_t lower = hue - hueTolerance;   // 青の下限（緑との境）
+    int32_t upper = hue + hueTolerance;   // 青の上限（赤との境）
+
+    // 黄との境より下、赤の下限より上へはみ出さないように丸める。
+    // 帯が潰れないよう、最低でも10度ぶんは残す。
+    if (lower < t.yellowHueMax + 5) {
+        lower = t.yellowHueMax + 5;
+    }
+    if (upper > t.redHueMin - 5) {
+        upper = t.redHueMin - 5;
+    }
+    if (upper <= lower + 10) {
+        upper = lower + 10;
+    }
+
+    t.greenHueMax = lower;
+    t.blueHueMax = upper;
+
+    // 測った彩度より高い閾値だと、その青が無彩色（白黒）に落ちてしまう。
+    // 余裕を持って下げておく
+    const int32_t saturationFloor = measuredSaturation - 8;
+    if (saturationFloor < t.achromaticSaturation) {
+        t.achromaticSaturation = (saturationFloor > 5) ? saturationFloor : 5;
+    }
+
+    return t;
+}
+
 const char* toColorName(CourseColor color) {
     switch (color) {
         case CourseColor::Black:  return "黒";

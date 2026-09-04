@@ -39,8 +39,7 @@ void BottleDeliveryScenario::onEnter(RobotContext& ctx) {
         deliveryPlan_,
         BottlePickupSceneConfig{config_.pickupApproachPower,
                                 config_.pickupMaxApproachMm,
-                                config_.pickupRequiredConsecutive,
-                                ColorThresholds{}},
+                                config_.pickupRequiredConsecutive},
         "Delivery3_Pickup"));
 
     // 4. アームを下げてボトルを掴む。センサもコース面へ戻りライントレースが再開できる

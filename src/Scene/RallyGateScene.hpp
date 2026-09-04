@@ -36,7 +36,6 @@ struct RallyGateSceneConfig {
     int turnPower {25};
     double turnDeg {90.0};
     int colorConsecutiveCount {3};
-    ColorThresholds thresholds {};
 };
 
 // ETラリーのゲート1つを通過するシーン。

@@ -41,6 +41,14 @@ struct Calibration {
   int whiteBrightness {60};
   int targetBrightness {30};
   bool isLeftCourse {true};
+
+  // 色判別のしきい値。青マーカーの実測値でここを更新する。
+  // 色の検知がシナリオの区切りそのものなので、
+  // 会場照明に合っていないと切り替えが起きない。
+  ColorThresholds colorThresholds {};
+  bool blueCalibrated {false};
+  int32_t measuredBlueHue {0};
+  int32_t measuredBlueSaturation {0};
 };
 
 // シナリオをまたいで引き継ぐ走行中の情報。
