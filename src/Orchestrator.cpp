@@ -273,17 +273,20 @@ void Orchestrator::calibrateWhiteBrightness(RobotContext& ctx) {
 }
 
 void Orchestrator::calibrateBlueMarker(RobotContext& ctx) {
-  // 青マーカーの上にセンサを置いて実測し、青の色相帯をその値の中心へ寄せる。
+  // 青マーカーの上にセンサを置いて実測し、H/S/V の3軸で判定窓を作る。
+  // 色相だけだと影や光沢のような「青っぽいだけのもの」を拾ってしまうので、
+  // 測定中に見えた振れ幅を記録して、そのマーカーらしさで弾けるようにする。
   // 操作は黒/白の輝度測定と同じ（左で測定開始、右で確定）。
   ctx.device.hubDisplay.showChar('C');  // Color
   fprintf(ctx.device.fp, "青マーカーの上にセンサを配置してください。\n");
   fprintf(ctx.device.fp, "左ボタンで測定を開始し、右ボタンで確定します。\n");
+  fprintf(ctx.device.fp, "測定中は少し動かして、実際に走るときの振れ幅を含めてください。\n");
 
   bool measuring = false;
-  long hueSum = 0;
-  long saturationSum = 0;
-  long valueSum = 0;
   long samples = 0;
+  int32_t hueMin = 0, hueMax = 0;
+  int32_t satMin = 0, satMax = 0;
+  int32_t valMin = 0, valMax = 0;
 
   while (1) {
     if (ctx.device.hubButton.isLeftPressed() && !measuring) {
@@ -294,12 +297,25 @@ void Orchestrator::calibrateBlueMarker(RobotContext& ctx) {
     if (measuring) {
       ColorSensor::HSV hsv {};
       ctx.device.colorSensor.getHSV(hsv);
-      hueSum += hsv.h;
-      saturationSum += hsv.s;
-      valueSum += hsv.v;
+      const int32_t h = static_cast<int32_t>(hsv.h);
+      const int32_t sat = static_cast<int32_t>(hsv.s);
+      const int32_t val = static_cast<int32_t>(hsv.v);
+
+      if (samples == 0) {
+        hueMin = hueMax = h;
+        satMin = satMax = sat;
+        valMin = valMax = val;
+      } else {
+        if (h < hueMin)   hueMin = h;
+        if (h > hueMax)   hueMax = h;
+        if (sat < satMin) satMin = sat;
+        if (sat > satMax) satMax = sat;
+        if (val < valMin) valMin = val;
+        if (val > valMax) valMax = val;
+      }
       ++samples;
       // 色相を表示して、狙った値が出ているか目で見て分かるようにする
-      ctx.device.hubDisplay.showNumber(static_cast<int>(hsv.h % 100));
+      ctx.device.hubDisplay.showNumber(static_cast<int>(h % 100));
     }
 
     if (ctx.device.hubButton.isRightPressed() && measuring) {
@@ -314,35 +330,36 @@ void Orchestrator::calibrateBlueMarker(RobotContext& ctx) {
     return;
   }
 
-  const int32_t hue = static_cast<int32_t>(hueSum / samples);
-  const int32_t saturation = static_cast<int32_t>(saturationSum / samples);
-  const int32_t value = static_cast<int32_t>(valueSum / samples);
-
-  ctx.calibration.measuredBlueHue = hue;
-  ctx.calibration.measuredBlueSaturation = saturation;
+  ctx.calibration.measuredBlueHue = (hueMin + hueMax) / 2;
+  ctx.calibration.measuredBlueSaturation = (satMin + satMax) / 2;
   ctx.calibration.colorThresholds =
-      calibrateBlueBand(ctx.calibration.colorThresholds, hue, saturation);
+      calibrateBlue(ctx.calibration.colorThresholds,
+                    hueMin, hueMax, satMin, satMax, valMin, valMax);
   ctx.calibration.blueCalibrated = true;
 
-  fprintf(ctx.device.fp, "青の実測値: H=%ld S=%ld V=%ld（%ld回の平均）\n",
-          static_cast<long>(hue), static_cast<long>(saturation),
-          static_cast<long>(value), samples);
-  fprintf(ctx.device.fp, "青とみなす色相の範囲: %ld〜%ld\n",
-          static_cast<long>(ctx.calibration.colorThresholds.greenHueMax),
-          static_cast<long>(ctx.calibration.colorThresholds.blueHueMax - 1));
-  fprintf(ctx.device.fp, "無彩色とみなす彩度: %ld未満\n",
-          static_cast<long>(ctx.calibration.colorThresholds.achromaticSaturation));
+  const CalibratedColor& w = ctx.calibration.colorThresholds.blue;
+  fprintf(ctx.device.fp, "青の実測範囲（%ld回）: H=%ld〜%ld S=%ld〜%ld V=%ld〜%ld\n",
+          samples,
+          static_cast<long>(hueMin), static_cast<long>(hueMax),
+          static_cast<long>(satMin), static_cast<long>(satMax),
+          static_cast<long>(valMin), static_cast<long>(valMax));
+  fprintf(ctx.device.fp, "青とみなす窓: H=%ld〜%ld S=%ld〜%ld V=%ld〜%ld\n",
+          static_cast<long>(w.hueMin), static_cast<long>(w.hueMax),
+          static_cast<long>(w.saturationMin), static_cast<long>(w.saturationMax),
+          static_cast<long>(w.valueMin), static_cast<long>(w.valueMax));
 
-  // 測った値が本当に青と判定されるか、その場で確かめて伝える
-  const CourseColor check =
-      classifyHsv(hue, saturation, value, ctx.calibration.colorThresholds);
-  if (check == CourseColor::Blue) {
-    fprintf(ctx.device.fp, "測定した色は「青」と判定されます。\n");
+  // 測った範囲の両端が本当に青と判定されるか、その場で確かめて伝える
+  const CourseColor lowEnd  = classifyHsv(hueMin, satMin, valMin,
+                                          ctx.calibration.colorThresholds);
+  const CourseColor highEnd = classifyHsv(hueMax, satMax, valMax,
+                                          ctx.calibration.colorThresholds);
+  if (lowEnd == CourseColor::Blue && highEnd == CourseColor::Blue) {
+    fprintf(ctx.device.fp, "測定した範囲は全て「青」と判定されます。\n");
   } else {
     fprintf(ctx.device.fp,
-            "⚠ 測定した色が「%s」と判定されます。"
+            "⚠ 測定範囲の端が「%s」「%s」と判定されます。"
             "青マーカーの上に置けているか確認してください。\n",
-            toColorName(check));
+            toColorName(lowEnd), toColorName(highEnd));
   }
 }
 
