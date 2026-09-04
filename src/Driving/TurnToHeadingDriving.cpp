@@ -1,5 +1,6 @@
 #include "TurnToHeadingDriving.hpp"
 #include "../Calculation/utility.hpp"
+#include "../Calculation/MotionLimits.hpp"
 #include <cmath>
 
 namespace kait {
@@ -72,6 +73,9 @@ void TurnToHeadingDriving::run(RobotContext& ctx) {
     if (power == 0) {
         power = sign;
     }
+    // 目標に近づくとPDの出力が数まで落ちて摩擦に負け、その場で止まってしまう。
+    // 判定が成立しないまま進まなくなるので、動き出せる下限まで底上げする
+    power = applyMinPower(power, kMinTurnPower);
     // 正のcmdはheadingを増やす左旋回。TurnDrivingの負値と同じ極性にする。
     ctx.device.motor.setPower(-power, power);
 }

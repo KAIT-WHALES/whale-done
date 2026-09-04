@@ -5,7 +5,7 @@
 #include "../Driving/lineTrace.hpp"
 #include "../Driving/StopDriving.hpp"
 
-#include "../Judgement/LineJudgement.hpp"
+#include "../Judgement/ColorJudgement.hpp"
 #include "../Judgement/TimeJudgement.hpp"
 #include "../Judgement/AngleJudgement.hpp"
 #include "../Driving/TurnDriving.hpp"
@@ -21,13 +21,20 @@ void BottleDeliveryScenario::onEnter(RobotContext& ctx) {
     ctx.debug.activeScenario = "BottleDeliveryScenario";
     deliveryPlan_.reset();
 
-    // 1. 黒線を検知するまでライントレース。
-    //    スタート位置が青線の上なので、まず青を抜けて黒線に乗り直す。
-    //    こうしておかないと、次に青を探すときに足元の青をそのまま拾ってしまう
+    // 1a. まず「いま青線の上にいる」ことを確かめる。
+     //     ここを飛ばすと、青の上にいるのにいきなり次へ進んでしまう
     sceneRunner_.addScene(std::make_unique<DrivingScene>(
         std::make_unique<LineTrace>(config_.lineTracePower),
-        std::make_unique<LineJudgement>(),
-        "Delivery1_ToBlackLine"));
+        std::make_unique<ColorJudgement>(CourseColor::Blue, config_.blueConsecutiveCount),
+        "Delivery1a_ConfirmBlue"));
+
+    // 1b. 青を抜けて黒線に乗るまでライントレースする。
+    //     反射光での黒判定（LineJudgement）だと青マーカーも暗いので
+    //     青の上で成立してしまう。HSVで「本当に黒」を見る
+    sceneRunner_.addScene(std::make_unique<DrivingScene>(
+        std::make_unique<LineTrace>(config_.lineTracePower),
+        std::make_unique<ColorJudgement>(CourseColor::Black, config_.blackConsecutiveCount),
+        "Delivery1b_ToBlackLine"));
 
     // 2. アームを上げる。カラーセンサも一緒に前を向き、コース面が見えなくなる
     sceneRunner_.addScene(std::make_unique<ArmScene>(
@@ -43,8 +50,10 @@ void BottleDeliveryScenario::onEnter(RobotContext& ctx) {
         "Delivery3_Pickup"));
 
     // 4. アームを下げてボトルを掴む。センサもコース面へ戻りライントレースが再開できる
+    // 下げ切らないとセンサがコース面に戻らずライントレースできないので、
+    // 上げより時間に余裕を持たせる
     sceneRunner_.addScene(std::make_unique<ArmScene>(
-        ArmSceneConfig{config_.armLoweredDeg, config_.armPower, 5, 3.0, ArmControlConfig{}},
+        ArmSceneConfig{config_.armLoweredDeg, config_.armPower, 5, 4.0, ArmControlConfig{}},
         "Delivery4_ArmLower"));
 
     // 5. 青線を数えながら走り、色に応じた本数で曲がってゾーンへ入れて置く

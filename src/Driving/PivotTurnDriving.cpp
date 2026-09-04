@@ -1,4 +1,5 @@
 #include "PivotTurnDriving.hpp"
+#include "../Calculation/MotionLimits.hpp"
 
 namespace kait {
 
@@ -10,10 +11,12 @@ void PivotTurnDriving::inspection(RobotContext& ctx) {
 
 void PivotTurnDriving::run(RobotContext& ctx) {
     // setPower(右, 左)。片側を0にして、もう片側だけ回す。
-    if (turnPower_ >= 0) {
-        ctx.device.motor.setPower(turnPower_, 0);   // 左車輪が軸
+    // 片輪だけで機体を回すので、こちらも下限まで底上げする
+    const int power = applyMinPower(turnPower_, kMinTurnPower);
+    if (power >= 0) {
+        ctx.device.motor.setPower(power, 0);   // 左車輪が軸
     } else {
-        ctx.device.motor.setPower(0, -turnPower_);  // 右車輪が軸
+        ctx.device.motor.setPower(0, -power);  // 右車輪が軸
     }
 }
 

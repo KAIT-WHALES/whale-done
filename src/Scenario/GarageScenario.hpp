@@ -17,10 +17,10 @@ struct GarageScenarioConfig {
 
     double entryHeadingDeg {90.0};       // ガレージへ向く絶対角度[deg]
     double headingToleranceRad {0.15};
-    int turnPower {25};
+    int turnPower {40};
 
     double entryDistanceMm {200.0};      // ガレージへ進入する距離
-    int entryPower {30};
+    int entryPower {40};
 
     // 完全停止を継続する時間。規約の既定時間は3秒だが、
     // 判定の取りこぼしを避けるためマージンを載せている

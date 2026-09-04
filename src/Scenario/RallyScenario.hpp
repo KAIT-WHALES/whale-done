@@ -44,8 +44,8 @@ struct RallyScenarioConfig {
     int lineTracePower {40};
     int blueConsecutiveCount {3};
     double dangoTurnDeg {90.0};
-    int dangoTurnPower {25};
-    int findLinePower {30};
+    int dangoTurnPower {40};
+    int findLinePower {40};
     double findLineMaxMm {600.0};  // 直進してもラインが見つからないときの上限
 
     // 競技開始からこの秒数を過ぎていたらラリーを丸ごと諦めてガレージへ向かう。

@@ -9,7 +9,7 @@
 namespace kait {
 
 struct BottlePickupSceneConfig {
-    int approachPower {30};          // 前進しながら色を見るときの速度
+    int approachPower {40};          // 前進しながら色を見るときの速度
     double maxApproachMm {400.0};    // これだけ進んでも色が出なければ諦める
     int requiredConsecutive {3};     // 同じ色を連続何tick見たら確定とするか
 };

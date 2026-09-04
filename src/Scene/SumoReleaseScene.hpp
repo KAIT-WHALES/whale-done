@@ -11,10 +11,10 @@ namespace kait {
 
 struct SumoReleaseSceneConfig {
     double overrunMm {40.0};          // 黒線検知後にもう少し進む距離
-    int overrunPower {30};
+    int overrunPower {40};
     double releaseBackMm {120.0};     // ボトルを置き去りにするために下がる距離
-    int releaseBackPower {30};
-    int pivotPower {25};              // ライン復帰の軸足旋回の出力
+    int releaseBackPower {40};
+    int pivotPower {40};              // ライン復帰の軸足旋回の出力
     double maxAngleDeg {180.0};       // 旋回しても線に戻れないときの打ち切り角
 };
 

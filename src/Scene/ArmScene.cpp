@@ -61,7 +61,14 @@ void ArmScene::onExit(RobotContext& ctx) {
     if (ctx.device.armMotor != nullptr) {
         ctx.device.armMotor->hold();
     }
-    fprintf(ctx.device.fp, "[%s] onExit\n", label_);
+    if (skip_ || ctx.device.armMotor == nullptr) {
+        fprintf(ctx.device.fp, "[%s] onExit\n", label_);
+        return;
+    }
+    // 下げ切れているかを目で確かめられるように、実際の到達角を出す
+    fprintf(ctx.device.fp, "[%s] onExit: 目標=%ld deg / 実際=%ld deg\n",
+            label_, static_cast<long>(config_.targetAngleDeg),
+            static_cast<long>(ctx.device.armMotor->getAngle()));
 }
 
 void ArmScene::reset() {

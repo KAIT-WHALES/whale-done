@@ -32,8 +32,8 @@ struct RallyGate {
 
 struct RallyGateSceneConfig {
     int lineTracePower {40};
-    int drivePower {35};
-    int turnPower {25};
+    int drivePower {40};
+    int turnPower {40};
     double turnDeg {90.0};
     int colorConsecutiveCount {3};
 };

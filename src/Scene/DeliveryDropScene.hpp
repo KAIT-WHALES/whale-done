@@ -26,9 +26,9 @@ struct DeliveryDropSceneConfig {
     int blueConsecutiveCount {3};         // 青と連続何tick見たら1本と数えるか
 
     double zoneTurnDeg {90.0};            // ドロップゾーンへ向くための旋回角
-    int turnPower {25};                   // 旋回速度（符号は旋回方向。Rコースでは反転する）
+    int turnPower {40};                   // 旋回速度（符号は旋回方向。Rコースでは反転する）
     double zoneEntryMm {150.0};           // 曲がってからドロップゾーンまでの距離
-    int drivePower {30};
+    int drivePower {40};
 
     // 置いたあとの後退。既定は「黒線を検知するまで下がる」。
     // 前進(zoneEntryMm)より後退が短いと線から外れたまま次のシナリオへ渡してしまうので、

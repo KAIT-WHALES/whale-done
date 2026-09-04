@@ -12,9 +12,9 @@ struct SumoScenarioConfig {
     // 手順0: デリバリーで行った本数だけ青線を戻り、お団子まで行く
     int blueConsecutiveCount {3};               // 青と連続何tick見たら検知とみなすか
     double dangoTurnDeg {90.0};                 // お団子側へ向くための旋回角
-    int dangoTurnPower {25};                    // その旋回速度
+    int dangoTurnPower {40};                    // その旋回速度
     double findLineMaxMm {600.0};               // 直進してもラインが見つからないときの上限
-    int findLinePower {30};                     // ラインを探すときの直進速度
+    int findLinePower {40};                     // ラインを探すときの直進速度
 
     // 手順1: お団子の青丸からボトル探索位置までの前進量。
     // 実測値（コース図から起こした値ではない）。
@@ -22,12 +22,12 @@ struct SumoScenarioConfig {
     int lineTracePower {40};                    // ライントレースの基準速度
 
     double headingToleranceRad {0.15};          // 手順2/3/5: 角度整合の許容誤差（約9度）
-    int postureTurnPower {25};                  // 手順2: 姿勢補正の旋回速度
+    int postureTurnPower {40};                  // 手順2: 姿勢補正の旋回速度
 
     double scanMaxAngleDeg {180.0};             // 手順3/4: 最大旋回角
     double scanStepAngleDeg {30.0};              // 手順3/4: 1回の探索旋回角
     double scanPauseSec {0.3};                   // 手順3/4: 各旋回後の停止時間
-    int scanTurnPower {25};                     // 手順3/4: 探索旋回速度
+    int scanTurnPower {40};                     // 手順3/4: 探索旋回速度
     int32_t bottleDetectionThresholdMm {200};   // 手順3/4: ボトル検知距離閾値
     double lineIgnoreMarginRad {10.0 * 3.14159265358979 / 180.0};  // 手順3/4: 最大旋回角付近で黒線検知を無視する余裕角度（チャタリング対策）
 
@@ -41,10 +41,10 @@ struct SumoScenarioConfig {
     // 黒線を検知したら少し進み、バックしてボトルを置き去りにする。
     // アームは動かさない（バックするとボトルが自然に外れる）。
     double overrunMm {40.0};                    // 黒線検知後に進む距離
-    int overrunPower {30};
+    int overrunPower {40};
     double releaseBackMm {120.0};               // ボトルを離すために下がる距離
-    int releaseBackPower {30};
-    int recoveryPivotPower {25};                // ライン復帰の軸足旋回の出力
+    int releaseBackPower {40};
+    int recoveryPivotPower {40};                // ライン復帰の軸足旋回の出力
     double recoveryMaxAngleDeg {180.0};         // 旋回しても線に戻れないときの打ち切り角
 };
 

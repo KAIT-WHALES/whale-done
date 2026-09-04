@@ -14,20 +14,27 @@ namespace kait {
 struct BottleDeliveryScenarioConfig {
     int lineTracePower {40};
 
+    // 手順1: 青の上にいることの確認と、そこから黒線へ乗り直すまで
+    int blueConsecutiveCount {3};
+    int blackConsecutiveCount {3};
+
     // 走り終わりに向く向き。来た向きと逆＝ガレージ側を向いて次へ渡す
     double finishTurnDeg {180.0};
-    int finishTurnPower {25};
+    int finishTurnPower {40};
 
     // アームの角度[deg]。電源投入時の下がった位置が0で、正の値で上がる。
     // 上げるとカラーセンサも前を向くのでボトルの色が読め、
     // 下げるとボトルを掴みつつセンサがコース面に戻る。
     // 60度はSpikeMCPの実機検証で使われている値。
     int32_t armRaisedDeg {60};
-    int32_t armLoweredDeg {0};
-    int armPower {30};
+    // 下げ切りの目標。0が電源投入時の位置だが、許容誤差5度ぶん手前で
+    // 止まるとカラーセンサが前を向いたままになり、ライントレースができない。
+    // 少しマイナス側を狙って機械的な下限へ押し当てる。
+    int32_t armLoweredDeg {-15};
+    int armPower {40};
 
     // ボトルへ寄りながら色を読む区間
-    int pickupApproachPower {30};
+    int pickupApproachPower {40};
     double pickupMaxApproachMm {400.0};
     int pickupRequiredConsecutive {3};
 
@@ -43,9 +50,11 @@ struct BottleDeliveryScenarioConfig {
 // 動画で説明された流れをそのままシーン列にしたもの。
 // シナリオの区切りは走行距離ではなく **青マーカーの検知** で決まる。
 //
-//   1. 黒線を検知するまでライントレース
-//        スタート位置が青線の上なので、まず青を抜けて黒線に乗り直す。
-//        これで次に青を読んだときに「新しい青」だと分かる
+//   1a. いま青線の上にいることを確かめる
+//   1b. 青を抜けて黒線に乗るまでライントレース
+//        スタート位置が青線の上なので、まず青を抜けて黒線へ乗り直す。
+//        黒の判定は反射光ではなくHSVで見る。青マーカーも反射が低いため、
+//        反射光だと青の上で「黒」が成立してしまい、青の上でアームが上がる
 //   2. アームを上げる（カラーセンサが前を向く）
 //   3. 直進しながら前方のボトルの色を読む
 //   4. アームを下げてボトルを掴む（センサがコース面に戻る）
