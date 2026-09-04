@@ -40,10 +40,11 @@ bool withinColorWindow(int32_t hue, int32_t saturation, int32_t value,
 //    出力を見て、見えた範囲に少し余裕を足した値にする）。
 constexpr CalibratedColor kFixedBlueWindow {
     /* valid           */ true,
-    /* hueMin, hueMax  */ 193, 227,
-    /* saturationMin, saturationMax */ 43, 81,
-    /* valueMin, valueMax */ 24, 72,
+    /* hueMin, hueMax  */ 198, 232,
+    /* saturationMin, saturationMax */ 43, 100,
+    /* valueMin, valueMax */ 24, 100,
 };
+//H: 196〜232 / S: 45〜100 / V: 25〜100の範囲
 
 // 色判別のしきい値。試走会でコースの照明に合わせて調整する前提で、
 // すべて外から差し替えられるようにしている。
