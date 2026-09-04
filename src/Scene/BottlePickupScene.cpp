@@ -12,7 +12,8 @@ BottlePickupScene::BottlePickupScene(DeliveryPlan& plan,
       driving_(config.approachPower),
       distanceJudgement_(config.maxApproachMm),
       lastSeen_(CourseColor::Unknown),
-      consecutive_(0) {}
+      consecutive_(0),
+      lastLogged_(CourseColor::Unknown) {}
 
 void BottlePickupScene::onEnter(RobotContext& ctx) {
     ctx.debug.activeScene = label_;
@@ -31,6 +32,13 @@ SceneStatus BottlePickupScene::tick(RobotContext& ctx) {
     ctx.device.colorSensor.getHSV(hsv);
     const CourseColor seen =
         classifyHsv(hsv.h, hsv.s, hsv.v, ctx.calibration.colorThresholds);
+
+    // いま何色を読んでいるかを伝える。毎tick出すとログが溢れるので、
+    // 色が変わったときだけ出す
+    if (seen != lastLogged_) {
+        fprintf(ctx.device.fp, "[%s] 読み取り中の色: %s\n", label_, toColorName(seen));
+        lastLogged_ = seen;
+    }
 
     const bool isBottleColor = (seen == CourseColor::Red ||
                                 seen == CourseColor::Blue ||
@@ -72,6 +80,7 @@ void BottlePickupScene::onExit(RobotContext& ctx) {
 void BottlePickupScene::reset() {
     lastSeen_ = CourseColor::Unknown;
     consecutive_ = 0;
+    lastLogged_ = CourseColor::Unknown;
     distanceJudgement_.reset();
 }
 

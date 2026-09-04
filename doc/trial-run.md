@@ -15,18 +15,13 @@
 シナリオごとに別の判定基準を持つことはソースコード上できない。
 （ライントレース・デリバリー・相撲・ラリー・ガレージの全箇所で同一）
 
-黒の判定は経路が2つある。
-
-| クラス | 見るもの | 使う値 |
-|---|---|---|
-| `LineJudgement` | 反射光 | `ctx.calibration.targetBrightness`（黒白輝度の中間） |
-| `ColorJudgement(Black)` | HSVの明度 | `ctx.calibration.colorThresholds.blackValue` |
-
-デリバリーの黒判定（`Delivery1b_ToBlackLine`）だけ後者を使っている。
-反射光だと青マーカーも暗いので、黒判定に反射光を使うと青の上で
-成立してしまうため（詳細は「ボトルデリバリー」の節）。
-どちらも起動時のキャリブレーションで実測した値を使うので、
-経路が違っても両方とも会場の照明に合わせて動く。
+黒の判定は `LineJudgement`（反射光、`ctx.calibration.targetBrightness` を使う）
+だけに統一してある。以前はデリバリーの起点だけ「黒になったか」をHSVで見る
+`ColorJudgement(Black)` を使っていたが、**「黒か」ではなく「もう青ではないか」**
+を見る `NotColorJudgement(Blue)` に置き換えたので、黒そのものを判定する必要が
+無くなった（詳細は「ボトルデリバリー」の節）。
+`ColorThresholds.blackValue` は無彩色判定・黒ラベルのボトル判定のために
+既定値のまま残っているが、キャリブレーションでは更新していない。
 
 ## シナリオの区切り
 
@@ -200,7 +195,7 @@ ETラリーが時間切れで自分を飛ばすときは `Skipped` を返すの�
 | # | シーン | 中身 |
 |---|---|---|
 | 1a | Delivery1a_ConfirmBlue | いま**青線の上にいることを確かめる** |
-| 1b | Delivery1b_ToBlackLine | 青を抜けて**黒線に乗るまで**ライントレース |
+| 1b | Delivery1b_LeaveBlue | **青でなくなるまで**ライントレース |
 | 2 | Delivery2_ArmRaise | アームを上げる（カラーセンサも一緒に前を向く） |
 | 3 | Delivery3_Pickup | **直進しながら**前方のボトルの色を読む（`BottlePickupScene`） |
 | 4 | Delivery4_ArmLower | アームを下げてボトルを掴む（センサがコース面に戻る） |
@@ -209,11 +204,13 @@ ETラリーが時間切れで自分を飛ばすときは `Skipped` を返すの�
 | 7 | Delivery7_Stop | 停止 |
 
 スタート位置は**青線の上**（スタートの薄い線の手前）なので、
-まず青の上にいることを確かめ、そこから黒線へ乗り直す。
+まず青の上にいることを確かめ、そこから抜け出すまで進む。
 
-> 黒の判定は反射光（`LineJudgement`）ではなく **HSV**（`ColorJudgement(Black)`）で見る。
-> 青マーカーも反射光が低いので、反射光で黒を見ると**青の上で成立してしまい、
-> 青の上でアームが上がる**。
+> 抜けた先が黒か白かは決め打ちしない。`NotColorJudgement(Blue)` で
+> 「もう青ではない」ことだけを見る。反射光ベースの黒判定（`LineJudgement`）
+> だと青マーカーも暗いので、黒を待つと**青の上で成立してしまい、
+> 青の上でアームが上がってしまう**。黒の閾値やキャリブレーションに
+> 依存しないぶん、この境目はこちらのほうが頑健。
 
 **終了条件**: ボトルを置き、線を検知するまで後退し、
 180度旋回して**ガレージ側（来た向きと逆）を向いた**あと `stopSec` が経過したら終わる。
@@ -227,6 +224,15 @@ ETラリーが時間切れで自分を飛ばすときは `Skipped` を返すの�
 ボトルの色はスタート準備時に決まり、リクエストできない（規約5.16.1）ので
 走行中に読む必要がある。読み取り結果は `DeliveryPlan` に入り、
 `DeliveryDropScene` が色から「何本目の青線で曲がるか」を決める。
+
+`Delivery3_Pickup` は**いま何色を読んでいるかを色が変わるたびにBluetoothへ出す**
+（毎tickではなくノイズを避けるため）。狙った色を読めているかその場で確認できる。
+
+```
+[Delivery3_Pickup] 読み取り中の色: 白
+[Delivery3_Pickup] 読み取り中の色: 赤
+[Delivery3_Pickup] ボトルの色を確定: 赤
+```
 
 | ボトルの色 | 曲がる青線 | 設定 |
 |---|---|---|
@@ -442,11 +448,10 @@ ET相撲と同じ考え方で攻略する。**お団子（右ラインに並ぶ�
 項目1のライントレースは既定で `stopAtBlueMarker` が true なので、
 青マーカーで止まる。閾値の追い込みに使える。距離で止めたいときだけ false にする。
 
-**黒/白も同じキャリブレーションで実測値を使う。** 黒輝度・白輝度測定のときに
-反射光だけでなくHSVの明度も平均し、`colorThresholds.blackValue` /
-`whiteValue` を更新する（既定値20 / 55は測定前の初期値でしかない）。
-黒は明るい側へ+8、白は暗い側へ-8の余裕を持たせ、両者が近すぎる
-（差が10未満）ときは白側を引き上げて安全な間隔を確保する。
+黒/白の輝度測定は反射光だけを見る従来どおりの形に戻してある。
+一時期HSVの明度も測って `colorThresholds.blackValue` / `whiteValue` を
+更新していたが、黒の判定自体を `NotColorJudgement(Blue)` に置き換えて
+不要になったため取り除いた。
 
 ### 向き（heading）の取り直し
 
@@ -525,10 +530,11 @@ SPIKE-RT 側でヌル参照になって落ちるが、`spikeapi::Motor::hasError
 | Driving | `PivotTurnDriving` | 片輪を軸にした軸足旋回（ライン復帰用） |
 | Judgement | `TimeJudgement` | 経過時間が目標秒数に達したか |
 | Judgement | `ColorJudgement` | 目標の色を連続して検知したか（＝シナリオの区切り） |
+| Judgement | `NotColorJudgement` | 目標の色で**なくなった**ことを連続して検知したか |
 | Judgement | `ColorCountJudgement` | 目標の色をN回目に検知したか（＝ドロップゾーンの選択） |
 | Judgement | `AnyJudgement` | 2つの判定のどちらかが成立したか（探索の上限つけに使う） |
 | Scene | `DeliveryPlan` | 判別した色を読み取りシーンと運搬シーンで共有する |
-| Scene | `BottlePickupScene` | 直進しながら前方のボトルの色を読む |
+| Scene | `BottlePickupScene` | 直進しながら前方のボトルの色を読む（変化のたびにログを出す） |
 | Scene | `DeliveryDropScene` | 青線を数え、色に応じたドロップゾーンへ運んで置く |
 | Scene | `ArmScene` | アームを目標角度まで動かす（未搭載なら自分をスキップ） |
 | Scene | `SumoReleaseScene` | 押し出し後の離脱とライン復帰 |

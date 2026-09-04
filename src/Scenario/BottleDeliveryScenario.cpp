@@ -6,6 +6,7 @@
 #include "../Driving/StopDriving.hpp"
 
 #include "../Judgement/ColorJudgement.hpp"
+#include "../Judgement/NotColorJudgement.hpp"
 #include "../Judgement/TimeJudgement.hpp"
 #include "../Judgement/AngleJudgement.hpp"
 #include "../Driving/TurnDriving.hpp"
@@ -28,13 +29,13 @@ void BottleDeliveryScenario::onEnter(RobotContext& ctx) {
         std::make_unique<ColorJudgement>(CourseColor::Blue, config_.blueConsecutiveCount),
         "Delivery1a_ConfirmBlue"));
 
-    // 1b. 青を抜けて黒線に乗るまでライントレースする。
-    //     反射光での黒判定（LineJudgement）だと青マーカーも暗いので
-    //     青の上で成立してしまう。HSVで「本当に黒」を見る
+    // 1b. 青を抜けるまでライントレースする。
+    //     抜けた先の色（黒でも白でも）を決め打ちせず、「もう青ではない」
+    //     ことだけを見る。黒の閾値やキャリブレーションに依存せずに済む
     sceneRunner_.addScene(std::make_unique<DrivingScene>(
         std::make_unique<LineTrace>(config_.lineTracePower),
-        std::make_unique<ColorJudgement>(CourseColor::Black, config_.blackConsecutiveCount),
-        "Delivery1b_ToBlackLine"));
+        std::make_unique<NotColorJudgement>(CourseColor::Blue, config_.blueConsecutiveCount),
+        "Delivery1b_LeaveBlue"));
 
     // 2. アームを上げる。カラーセンサも一緒に前を向き、コース面が見えなくなる
     sceneRunner_.addScene(std::make_unique<ArmScene>(

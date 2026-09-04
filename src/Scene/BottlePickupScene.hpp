@@ -51,6 +51,7 @@ private:
 
     CourseColor lastSeen_;
     int consecutive_;
+    CourseColor lastLogged_;  // 直前にログへ出した色（変化したときだけ出すため）
 };
 
 }  // namespace kait
