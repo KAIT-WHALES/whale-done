@@ -3,8 +3,10 @@
 #include "../Control/IScene.hpp"
 #include "../Driving/StraightDriving.hpp"
 #include "../Driving/TurnDriving.hpp"
+#include "../Driving/TurnToHeadingDriving.hpp"
 #include "../Judgement/DistanceJudgement.hpp"
 #include "../Judgement/AngleJudgement.hpp"
+#include "../Judgement/HeadingJudgement.hpp"
 #include "BottleDetection.hpp"
 #include <cstdint>
 
@@ -25,12 +27,21 @@ struct ForkScanSceneConfig {
     // TRAW（getRawDistance）と混ぜるとモード切替に毎回50msかかるため揃えること。
     int32_t detectionThresholdMm {200};
     int requiredConsecutive {3};    // 連続何tick検知したら確定とするか
+
+    // 走査を始める前に heading=0（Sumo0e_HeadingResetで定めた、お団子の線に
+    // 垂直な基準方向）へ旋回し直すときの許容誤差。
+    double headingToleranceRad {0.1};  // 約5.7度
 };
 
 // フォーク走査シーン（ET相撲 緩和UC:01: 代替フロー）。
 //
-// ボトル探索シーン（2回）が検知を1回もできず BottleDetection::found() が false の
+// ボトル探索シーンが検知できず BottleDetection::found() が false の
 // ときだけ実行される。土俵を櫛の歯（フォーク）のようになぞって総当たりで探す。
+//
+// 探索シーンは検知できないまま旋回の途中で終わることがあり、そのまま
+// フォークの1本目を始めるとお団子の線に対して垂直に進まなくなる。
+// そのため走査本体を始める前に、まず heading=0（Sumo0e_HeadingResetで
+// 定めた、線に垂直な基準方向）へ旋回し直す。
 //
 // 1本ぶんの動き（poc-forkrunning の run_sequence_once と同じ）:
 //   前進 tineForwardMm → 後退 tineForwardMm → 90度旋回
@@ -53,6 +64,7 @@ public:
 
 private:
     enum class State {
+        Aligning,   // 走査を始める前に heading=0 へ旋回し直す
         Forward,    // 1本ぶん前進する（ボトルを探しながら）
         Back,       // 同じだけ後退して元の位置へ戻る
         TurnOut,    // 横へ向くために90度旋回
@@ -73,6 +85,8 @@ private:
     ForkScanSceneConfig config_;
     const char* label_;
 
+    TurnToHeadingDriving alignDriving_;
+    HeadingJudgement alignJudgement_;
     StraightDriving driving_;
     TurnDriving turnDriving_;
     DistanceJudgement distanceJudgement_;

@@ -14,11 +14,13 @@ ForkScanScene::ForkScanScene(BottleDetection& detection,
     : detection_(detection),
       config_(config),
       label_(label),
+      alignDriving_(0.0, config.turnPower),
+      alignJudgement_(0.0, config.headingToleranceRad),
       driving_(config.drivePower),
       turnDriving_(config.turnPower),
       distanceJudgement_(config.tineForwardMm),
       turnJudgement_(config.turnDeg * kPi / 180.0),
-      state_(State::Forward),
+      state_(State::Aligning),
       tineIndex_(0),
       consecutive_(0),
       skip_(false),
@@ -66,10 +68,13 @@ void ForkScanScene::onEnter(RobotContext& ctx) {
     }
 
     // 探索で見つからなかったので総当たりで走査する。
-    // 見つけたときは正面・至近にいるので、旋回せずそのまま押し出しへ渡す
+    // 見つけたときは正面・至近にいるので、旋回せずそのまま押し出しへ渡す。
+    // 探索シーンが旋回の途中で終わっていることがあるので、
+    // 走査本体を始める前にまず heading=0 へ旋回し直す
     skip_ = false;
-    beginStraight(config_.tineForwardMm, config_.drivePower);
-    fprintf(ctx.device.fp, "[%s] フォーク走査を開始（%d本 × 前進%.0fmm / 横%.0fmm）\n",
+    alignDriving_.inspection(ctx);
+    fprintf(ctx.device.fp,
+            "[%s] フォーク走査を開始（%d本 × 前進%.0fmm / 横%.0fmm）。まず向きを整える\n",
             label_, config_.tineCount, config_.tineForwardMm, config_.tineShiftMm);
 }
 
@@ -79,6 +84,15 @@ SceneStatus ForkScanScene::tick(RobotContext& ctx) {
     }
 
     switch (state_) {
+        case State::Aligning:
+            if (driveUntil(alignDriving_, alignJudgement_, ctx)) {
+                ctx.device.motor.setPower(0, 0);
+                fprintf(ctx.device.fp, "[%s] 向きを整えた → 走査開始\n", label_);
+                beginStraight(config_.tineForwardMm, config_.drivePower);
+                state_ = State::Forward;
+            }
+            return SceneStatus::Running;
+
         case State::Forward:
             // 前進しながらボトルを探す。見つけたらその場で走査を打ち切る
             if (detectedBottle(ctx)) {
@@ -160,7 +174,7 @@ void ForkScanScene::onExit(RobotContext& ctx) {
 }
 
 void ForkScanScene::reset() {
-    state_ = State::Forward;
+    state_ = State::Aligning;
     tineIndex_ = 0;
     consecutive_ = 0;
     skip_ = false;
