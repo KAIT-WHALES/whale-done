@@ -359,8 +359,8 @@ void Orchestrator::calibrateBlueMarker(RobotContext& ctx) {
     return;
   }
 
-  ctx.calibration.measuredBlueHue = (hueMin + hueMax) / 2;
-  ctx.calibration.measuredBlueSaturation = (satMin + satMax) / 2;
+  ctx.calibration.measuredBlue =
+      CalibratedColor{true, hueMin, hueMax, satMin, satMax, valMin, valMax};
   ctx.calibration.colorThresholds =
       calibrateBlue(ctx.calibration.colorThresholds,
                     hueMin, hueMax, satMin, satMax, valMin, valMax);

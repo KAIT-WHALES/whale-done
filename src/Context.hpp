@@ -60,8 +60,9 @@ struct Calibration {
   // 会場照明に合っていないと切り替えが起きない。
   ColorThresholds colorThresholds {};
   bool blueCalibrated {false};
-  int32_t measuredBlueHue {0};
-  int32_t measuredBlueSaturation {0};
+  // 実測した青の生の範囲（余裕を足す前）。h/s/vそれぞれ min〜max を持つ。
+  // 余裕込みの判定窓は colorThresholds.blue 側を見ること。
+  CalibratedColor measuredBlue {};
 
   // 走行しながら実測した青のHSV（実験用）。
   BlueEdgeSample blueEdgeSample {};
