@@ -35,14 +35,14 @@ bool withinColorWindow(int32_t hue, int32_t saturation, int32_t value,
 // コードで固定した青の判定窓。
 // 以前は起動時にハブのボタンで実測して埋めていたが、会場ごとにここを
 // 直接書き換える運用に変えたため、ボタン操作によるキャリブレーションは廃止した。
-// ⚠️ 下の値は暫定値で、実機でうまく検知できていない
-// （valid=false にして無効化してある。窓を使いたくなったら true に戻し、
-//  実測して置き換えること）。
+// ⚠️ 実機で調整した値をここに残してあるが、それでも検知できなかったため、
+// valid=false にして無効化してある（窓を使いたくなったら true に戻す）。
+// 今の青判定は下の ColorThresholds::blue が使われず、色相帯だけで見ている。
 constexpr CalibratedColor kFixedBlueWindow {
     /* valid           */ false,
-    /* hueMin, hueMax  */ 193, 227,
-    /* saturationMin, saturationMax */ 43, 81,
-    /* valueMin, valueMax */ 24, 72,
+    /* hueMin, hueMax  */ 198, 232,
+    /* saturationMin, saturationMax */ 43, 100,
+    /* valueMin, valueMax */ 24, 100,
 };
 
 // 色判別のしきい値。試走会でコースの照明に合わせて調整する前提で、
