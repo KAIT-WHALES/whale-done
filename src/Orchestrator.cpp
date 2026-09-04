@@ -10,6 +10,14 @@
 
 namespace kait {
 
+namespace {
+// 黒/白のHSV明度キャリブレーションで、実測値からしきい値へ足す／引く余裕
+constexpr int32_t kBlackValueMargin = 8;
+constexpr int32_t kWhiteValueMargin = 8;
+// blackValueとwhiteValueの間に最低限あけておく幅
+constexpr int32_t kMinBlackWhiteGap = 10;
+}  // namespace
+
 Orchestrator::Orchestrator() {}
 
 void Orchestrator::prepare(RobotContext& ctx) {
@@ -213,8 +221,13 @@ void Orchestrator::selectRallyGatePattern(RobotContext& ctx) {
 }
 
 void Orchestrator::calibrateBlackBrightness(RobotContext& ctx) {
-  // 黒ラインの輝度測定
+  // 黒ラインの輝度測定。
+  // 反射光（blackBrightness、LineJudgementが使う）に加えて、
+  // HSVの明度（colorThresholds.blackValue、ColorJudgement(Black)が使う）も
+  // 同時に測る。黒判定にはこの2系統があり、どちらも実測値を使うようにする。
   bool blackCalibrated = false;
+  long valueSum = 0;
+  long samples = 0;
   ctx.device.hubDisplay.showChar('B');
   fprintf(ctx.device.fp, "黒ラインの上にセンサを配置してください。\n");
   fprintf(ctx.device.fp, "左ボタンで黒の輝度を測定します(センターボタンで黒輝度を確定します)。\n");
@@ -231,6 +244,11 @@ void Orchestrator::calibrateBlackBrightness(RobotContext& ctx) {
     if (blackCalibrated) {
       ctx.calibration.blackBrightness = ctx.device.colorSensor.getReflection();
       ctx.device.hubDisplay.showNumber(ctx.calibration.blackBrightness);
+
+      ColorSensor::HSV hsv {};
+      ctx.device.colorSensor.getHSV(hsv);
+      valueSum += hsv.v;
+      ++samples;
     }
 
     // 右ボタン押下待ち(測定終了待ち)
@@ -240,11 +258,24 @@ void Orchestrator::calibrateBlackBrightness(RobotContext& ctx) {
 
     dly_tsk(10);
   }
+
+  if (samples > 0) {
+    // 実測値ぴったりだと走行中の揺れで境界をまたいでしまうので、
+    // 黒とみなす範囲を少し広げる（明るい側へ余裕を持たせる）
+    const int32_t measuredValue = static_cast<int32_t>(valueSum / samples);
+    ctx.calibration.colorThresholds.blackValue = measuredValue + kBlackValueMargin;
+    fprintf(ctx.device.fp, "黒のHSV明度実測値: V=%ld → blackValue=%ld に更新しました。\n",
+            static_cast<long>(measuredValue),
+            static_cast<long>(ctx.calibration.colorThresholds.blackValue));
+  }
 }
 
 void Orchestrator::calibrateWhiteBrightness(RobotContext& ctx) {
-  // 白ラインの輝度測定
+  // 白ラインの輝度測定。黒と対称に、HSVの明度も測って
+  // colorThresholds.whiteValue を実測値へ更新する。
   bool whiteCalibrated = false;
+  long valueSum = 0;
+  long samples = 0;
   ctx.device.hubDisplay.showChar('W');
   fprintf(ctx.device.fp, "白ラインの上にセンサを配置してください。\n");
   fprintf(ctx.device.fp, "左ボタンで白の輝度を測定します(センターボタンで白輝度を確定します)。\n");
@@ -261,6 +292,11 @@ void Orchestrator::calibrateWhiteBrightness(RobotContext& ctx) {
     if (whiteCalibrated) {
       ctx.calibration.whiteBrightness = ctx.device.colorSensor.getReflection();
       ctx.device.hubDisplay.showNumber(ctx.calibration.whiteBrightness);
+
+      ColorSensor::HSV hsv {};
+      ctx.device.colorSensor.getHSV(hsv);
+      valueSum += hsv.v;
+      ++samples;
     }
 
     // 右ボタン押下待ち(測定終了待ち)
@@ -269,6 +305,26 @@ void Orchestrator::calibrateWhiteBrightness(RobotContext& ctx) {
     }
 
     dly_tsk(10);
+  }
+
+  if (samples > 0) {
+    // 黒と逆に、暗い側へ余裕を持たせる
+    const int32_t measuredValue = static_cast<int32_t>(valueSum / samples);
+    ctx.calibration.colorThresholds.whiteValue = measuredValue - kWhiteValueMargin;
+    fprintf(ctx.device.fp, "白のHSV明度実測値: V=%ld → whiteValue=%ld に更新しました。\n",
+            static_cast<long>(measuredValue),
+            static_cast<long>(ctx.calibration.colorThresholds.whiteValue));
+  }
+
+  // 黒と白の実測値が近すぎる、あるいは逆転していたら安全側に丸めておく。
+  // blackValueとwhiteValueの間が狭すぎると、どちらにも判定されないUnknownの
+  // 範囲が広がりすぎてしまうため
+  ColorThresholds& t = ctx.calibration.colorThresholds;
+  if (t.whiteValue <= t.blackValue + kMinBlackWhiteGap) {
+    fprintf(ctx.device.fp,
+            "⚠ 黒(%ld)と白(%ld)の実測値が近すぎます。既定値との間を取ります。\n",
+            static_cast<long>(t.blackValue), static_cast<long>(t.whiteValue));
+    t.whiteValue = t.blackValue + kMinBlackWhiteGap;
   }
 }
 
