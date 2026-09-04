@@ -22,6 +22,17 @@ void BottleDeliveryScenario::onEnter(RobotContext& ctx) {
     ctx.debug.activeScenario = "BottleDeliveryScenario";
     deliveryPlan_.reset();
 
+    // 0. アームを機械的な下限まで下げて基準を取り直す。
+    //    前回の試走でアームを上げたまま次の電源投入を迎えると、
+    //    その位置が新しい0度になってしまい、以降のArmSceneの目標角度が
+    //    ズレる。カラーセンサはアーム基部にあり、アームが上がっていると
+    //    前方を向くため、この状態のままだとコース面の青マーカーが
+    //    一切読めない。これがボトルデリバリーの起点でだけ青検知が
+    //    失敗する原因になり得る（LineTraceScenarioはアームを操作しない
+    //    ので影響を受けない）。
+    sceneRunner_.addScene(std::make_unique<ArmHomingScene>(
+        ArmHomingSceneConfig{}, "Delivery0_ArmHoming"));
+
     // 1a. まず「いま青線の上にいる」ことを確かめる。
      //     ここを飛ばすと、青の上にいるのにいきなり次へ進んでしまう
     sceneRunner_.addScene(std::make_unique<DrivingScene>(

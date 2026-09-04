@@ -194,6 +194,7 @@ ETラリーが時間切れで自分を飛ばすときは `Skipped` を返すの�
 
 | # | シーン | 中身 |
 |---|---|---|
+| 0 | Delivery0_ArmHoming | アームを機械的な下限まで下げて基準を取り直す |
 | 1a | Delivery1a_ConfirmBlue | いま**青線の上にいることを確かめる** |
 | 1b | Delivery1b_LeaveBlue | **青でなくなるまで**ライントレース |
 | 2 | Delivery2_ArmRaise | アームを上げる（カラーセンサも一緒に前を向く） |
@@ -205,6 +206,19 @@ ETラリーが時間切れで自分を飛ばすときは `Skipped` を返すの�
 
 スタート位置は**青線の上**（スタートの薄い線の手前）なので、
 まず青の上にいることを確かめ、そこから抜け出すまで進む。
+
+> **`Delivery0_ArmHoming` を先頭に置いているのには理由がある。**
+> `spikeapi::Motor` は生成した瞬間の位置を0度として記録するので、
+> 前回の試走でアームを上げたまま次の電源投入を迎えると、その位置が
+> 新しい0度になってしまう。カラーセンサはアーム基部にあり、アームが
+> 上がっていると前方を向くため（`doc/domain-doc/detail/04_走行体Re-HackS.md`）、
+> この状態のままだと**コース面の青マーカーが一切読めない**。
+> `LineTraceScenario` はアームを操作しないので同じ問題は起きないが、
+> `BottleDeliveryScenario` は起点で必ずこの影響を受ける。
+> `ArmHomingScene` は一定出力でアームを下げ続け、エンコーダの値が
+> 0.3秒動かなくなったら「機械的な下限に押し当たった」とみなして
+> そこを新しい0度にする。ソフトだけでは分からない絶対位置を、
+> 実際に下げ切ることで取り戻す。
 
 > 抜けた先が黒か白かは決め打ちしない。`NotColorJudgement(Blue)` で
 > 「もう青ではない」ことだけを見る。反射光ベースの黒判定（`LineJudgement`）
@@ -539,6 +553,7 @@ SPIKE-RT 側でヌル参照になって落ちるが、`spikeapi::Motor::hasError
 | Scene | `ArmScene` | アームを目標角度まで動かす（未搭載なら自分をスキップ） |
 | Scene | `SumoReleaseScene` | 押し出し後の離脱とライン復帰 |
 | Scene | `RallyGateScene` | ゲート1つぶんの通過（お団子の色で縦位置、横は自律走行） |
+| Scene | `ArmHomingScene` | アームを機械的な下限まで下げて0度の基準を取り直す |
 | Scene | `HeadingResetScene` | 線と平行になった向きを新しい heading=0 にする |
 | Scenario | `TrialRunCatalog` | 項目の一覧と、項目からシナリオを組む処理 |
 

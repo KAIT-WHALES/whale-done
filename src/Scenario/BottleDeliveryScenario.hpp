@@ -3,6 +3,7 @@
 #include "../Control/IScenario.hpp"
 #include "../Control/SceneRunner.hpp"
 #include "../Scene/ArmScene.hpp"
+#include "../Scene/ArmHomingScene.hpp"
 #include "../Scene/BottlePickupScene.hpp"
 #include "../Scene/DeliveryDropScene.hpp"
 #include "../Scene/DeliveryPlan.hpp"
@@ -49,6 +50,7 @@ struct BottleDeliveryScenarioConfig {
 // 動画で説明された流れをそのままシーン列にしたもの。
 // シナリオの区切りは走行距離ではなく **青マーカーの検知** で決まる。
 //
+//   0.  アームを機械的な下限まで下げて基準を取り直す（ArmHomingScene）
 //   1a. いま青線の上にいることを確かめる
 //   1b. 青を抜けるまでライントレース（NotColorJudgementで「青でなくなった」を見る）
 //        スタート位置が青線の上なので、まず青を抜けきってからアームを上げる。
