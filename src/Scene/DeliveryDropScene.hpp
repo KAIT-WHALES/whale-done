@@ -14,10 +14,10 @@ namespace kait {
 
 struct DeliveryDropSceneConfig {
     // ボトルの色 → 何本目の青線で曲がるか。
-    // 動画の説明どおり 赤=2本目 / 青=3本目 / 黄=4本目。
-    int redLineCount {2};
+    // 動画の説明どおり 黄=2本目 / 青=3本目 / 赤=4本目。
+    int redLineCount {4};
     int blueLineCount {3};
-    int yellowLineCount {4};
+    int yellowLineCount {2};
     // 色が読めなかったときに向かう本数。
     // 「色一致5点」は諦めて、どこかのゾーンに置いて「デリバリー1点」を取りにいく
     int fallbackLineCount {2};

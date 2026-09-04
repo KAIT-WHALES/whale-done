@@ -45,7 +45,7 @@
    │  アームを下げて掴む（センサがコース面に戻る）
    │  青線を数えながらライントレース
    ▼
-[N本目の青線]  赤=2本目 / 青=3本目 / 黄=4本目 → N を ctx.mission に記録
+[N本目の青線]  黄=2本目 / 青=3本目 / 赤=4本目 → N を ctx.mission に記録
    │  90度旋回 → ドロップゾーンへ → 置く → 線を検知するまで後退 → 向きを戻す
    │  180度旋回してガレージ側（来た向きと逆）を向く
    ▼
@@ -220,9 +220,9 @@ ETラリーが時間切れで自分を飛ばすときは `Skipped` を返すの�
 
 | ボトルの色 | 曲がる青線 | 設定 |
 |---|---|---|
-| 赤 | 2本目 | `drop.redLineCount` |
+| 黄 | 2本目 | `drop.yellowLineCount` |
 | 青 | 3本目 | `drop.blueLineCount` |
-| 黄 | 4本目 | `drop.yellowLineCount` |
+| 赤 | 4本目 | `drop.redLineCount` |
 | 判別失敗 | 2本目 | `drop.fallbackLineCount` |
 
 **色が読めなかった場合も止まらない。** `pickupMaxApproachMm` まで進んでも色が出なければ
