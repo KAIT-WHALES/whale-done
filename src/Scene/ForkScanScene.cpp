@@ -66,8 +66,7 @@ void ForkScanScene::onEnter(RobotContext& ctx) {
     }
 
     // 探索で見つからなかったので総当たりで走査する。
-    // 見つけたときは正面・至近にいるので接近シーンは要らない
-    detection_.markHandled();
+    // 見つけたときは正面・至近にいるので、旋回せずそのまま押し出しへ渡す
     skip_ = false;
     beginStraight(config_.tineForwardMm, config_.drivePower);
     fprintf(ctx.device.fp, "[%s] フォーク走査を開始（%d本 × 前進%.0fmm / 横%.0fmm）\n",

@@ -259,17 +259,15 @@ ET相撲が同じ本数だけ戻るのに使う。
 | 0e | Sumo0e_HeadingReset | **線と平行な向きを新しい heading=0 にする** |
 | 1 | Sumo1_Advance | お団子の青丸から 147.6mm 前進 |
 | 2 | Sumo2_PostureAlign | 黒ラインと平行になるよう姿勢補正（heading=0） |
-| 3 | Sumo3_BottleSearch1 | 左へ最大180度、30度ずつ旋回しながら超音波で探索 |
-| 4 | Sumo4_BottleSearch2 | 同じ条件で2回目。検知結果を累積して確定させる |
-| 5 | Sumo5_ForkScan | 2回で0回検知のときだけ実行するフォーク走査 |
-| 6 | Sumo6_BottleApproach | マンハッタン経路で接近（Y軸移動 → X軸(左)移動の順） |
-| 7 | Sumo7_Push | 黒線に到達するまでボトルを押し出す |
-| 8 | Sumo8_ReleaseAndRecover | 離脱とライン復帰（`SumoReleaseScene`） |
+| 3 | Sumo3_BottleScanCatch | 左へ最大180度旋回し続けながらTRAWで探索→検知したら直進しキャッチ→左（押し出し方向）へ旋回 |
+| 4 | Sumo4_ForkScan | 探索で検知できなかったときだけ実行するフォーク走査 |
+| 5 | Sumo5_Push | 黒線に到達するまでボトルを押し出す |
+| 6 | Sumo6_ReleaseAndRecover | 離脱とライン復帰（`SumoReleaseScene`） |
 
 戻る本数は `ctx.mission.deliveryBlueLineCount`（デリバリーが記録した値）を使う。
 デリバリーを走らせずに相撲だけ単体で試すときは1本目で曲がる。
 
-**終了条件**: `Sumo8_ReleaseAndRecover` の完了、すなわち **ライン復帰完了（黒線の再検知）**。
+**終了条件**: `Sumo6_ReleaseAndRecover` の完了、すなわち **ライン復帰完了（黒線の再検知）**。
 `recoveryMaxAngleDeg`（既定180度）回っても線に戻れないときは打ち切って次へ進む。
 **次のシナリオへは青マーカー検知ではなくここで移る。**
 
@@ -277,7 +275,25 @@ ET相撲が同じ本数だけ戻るのに使う。
 `Sumo0e_HeadingReset` で線基準に向きを取り直してから 147.6mm 進むので、
 以降の探索・接近はこの向きを基準に動く。
 
-`Sumo5_ForkScan` は探索が2回とも空振りしたときの代替フロー（緩和UC:01）。
+`Sumo3_BottleScanCatch` は**止まらずに旋回し続けながら**毎tick超音波の
+**TRAW**（`getRawDistance`、生の往復エコー時間から求めた距離）を監視する。
+以前は30度ずつ旋回しては止まってDISTL（`getDistance`）を確認する
+「discreteな探索を2回実施し、結果を平均してから改めてボトルの方位へ
+旋回して接近する」という構成だったが、途中で止まらず連続的に監視する分、
+角度の隙間なく1回の旋回で探索できるようになったため、2回に分けて
+やり直す必要も、位置を平均してから改めて旋回し直す必要もなくなった。
+検知した時点でその場旋回を止め、そのまま直進してTRAWがキャッチ距離
+（既定60mm＝目標50mm+余裕10mm）以下になるまで進み、押し出し方向
+（左）へ旋回して手順5へ渡す。DISTLは弱いエコーを無効値に落とすため、
+黒ラベルの力士ボトルを見失うことがあるので、探索・キャッチともTRAWだけを
+使う（モードを混在させると切替に毎回50msかかるため）。
+
+黒ラインを検知した場合はそれを最優先（強い条件）とし、その時点で
+旋回を終了する（未発見扱い）。ただし開始直後は右ラインの上にいるので、
+最低旋回角（既定20度）を超えてラインを外すまでは、この終了条件を
+無効にしている（チャタリング対策）。
+
+`Sumo4_ForkScan` は探索で検知できなかったときの代替フロー（緩和UC:01）。
 土俵を櫛の歯（フォーク）のようになぞって総当たりで探す。
 1本ぶんの動きは [KAIT-WHALES/poc-forkrunning](https://github.com/KAIT-WHALES/poc-forkrunning)
 の `run_sequence_once()` と同じ。
@@ -293,15 +309,15 @@ ET相撲が同じ本数だけ戻るのに使う。
 旋回は全て同じ向きなので、1本あたり合計360度回って向きが元に戻る。
 これを既定10本ぶん繰り返す。
 
-見つけた時点で走査を打ち切る。そのとき走行体はボトルの正面・至近にいるので
-接近シーンは要らず、`markHandled()` で `Sumo6_BottleApproach` を飛ばして
-そのまま押し出しへ渡す。
+見つけた時点で走査を打ち切る。そのとき走行体はボトルの正面・至近にいるので、
+旋回し直さずそのまま押し出しへ渡す。
 
-> 超音波は探索シーンと同じ **DISTL（`getDistance`）** で見ている。
-> TRAW（`getRawDistance`）と混ぜるとモード切替に毎回50msかかり、
-> 制御周期に間に合わなくなるため（`src/Device/UltrasonicSensor.hpp`）。
+> `Sumo4_ForkScan` の超音波は **DISTL（`getDistance`）** で見ている。
+> `Sumo3_BottleScanCatch` のTRAWとはモードが異なるが、両シーンが
+> 同時に動くことはないので混在の問題は起きない
+> （`src/Device/UltrasonicSensor.hpp`）。
 
-`Sumo8_ReleaseAndRecover` の内部は次の順で進む。
+`Sumo6_ReleaseAndRecover` の内部は次の順で進む。
 
 | # | 状態 | 中身 |
 |---|---|---|
@@ -530,6 +546,8 @@ SPIKE-RT 側でヌル参照になって落ちるが、`spikeapi::Motor::hasError
 | Judgement | `ColorCountJudgement` | 目標の色をN回目に検知したか（＝ドロップゾーンの選択） |
 | Judgement | `AnyJudgement` | 2つの判定のどちらかが成立したか（探索の上限つけに使う） |
 | Judgement | `SequentialJudgement` | 1つ目の判定成立後に2つ目を待つ（＝「Aを見てからBまで」） |
+| Judgement | `TrawDistanceJudgement` | 超音波のTRAW実測値がしきい値以内か（DISTLとは混ぜない） |
+| Scene | `BottleScanCatchScene` | 旋回し続けながらTRAWでボトルを探索し、検知したら直進してキャッチ、押し出し方向へ旋回する |
 | Scene | `DeliveryPlan` | 判別した色を読み取りシーンと運搬シーンで共有する |
 | Scene | `BottlePickupScene` | 直進しながら前方のボトルの色を読む（変化のたびにログを出す） |
 | Scene | `DeliveryDropScene` | 青線を数え、色に応じたドロップゾーンへ運んで置く |

@@ -3,7 +3,6 @@
 #include "../Control/IScenario.hpp"
 #include "../Control/SceneRunner.hpp"
 #include "../Scene/BottleDetection.hpp"
-#include "../Scene/BottlePositionCalculator.hpp"
 
 namespace kait {
 
@@ -21,19 +20,18 @@ struct SumoScenarioConfig {
     double dangoAdvanceMm {147.6};
     int lineTracePower {40};                    // ライントレースの基準速度
 
-    double headingToleranceRad {0.15};          // 手順2/3/5: 角度整合の許容誤差（約9度）
+    double headingToleranceRad {0.15};          // 手順2/3: 角度整合の許容誤差（約9度）
     int postureTurnPower {40};                  // 手順2: 姿勢補正の旋回速度
 
-    double scanMaxAngleDeg {180.0};             // 手順3/4: 最大旋回角
-    double scanStepAngleDeg {30.0};              // 手順3/4: 1回の探索旋回角
-    double scanPauseSec {0.3};                   // 手順3/4: 各旋回後の停止時間
-    int scanTurnPower {40};                     // 手順3/4: 探索旋回速度
-    int32_t bottleDetectionThresholdMm {200};   // 手順3/4: ボトル検知距離閾値
-    double lineIgnoreMarginRad {10.0 * 3.14159265358979 / 180.0};  // 手順3/4: 最大旋回角付近で黒線検知を無視する余裕角度（チャタリング対策）
+    double scanMaxAngleDeg {180.0};             // 手順3: 最大旋回角
+    int scanTurnPower {40};                     // 手順3: 探索旋回速度（止まらず旋回し続ける）
+    int32_t bottleDetectionThresholdMm {200};   // 手順3: TRAWでのボトル検知距離閾値
+    int detectRequiredConsecutive {3};          // 手順3: 何tick連続で検知したら確定とするか
+    double lineIgnoreMarginRad {10.0 * 3.14159265358979 / 180.0};  // 手順3: 最大旋回角付近で黒線検知を無視する余裕角度（チャタリング対策）
 
-    int approachTurnPower {25};                 // 手順5: 接近時の旋回速度
     int approachPower {35};                     // 手順5: 接近時の直進速度
-    double catchDistanceMm {60.0};              // 手順5: 超音波センサ実測値でボトルをキャッチしたとみなす距離（目標50mm+余裕10mm）
+    double catchDistanceMm {60.0};              // 手順5: TRAW実測値でボトルをキャッチしたとみなす距離（目標50mm+余裕10mm）
+    int pushTurnPower {25};                     // 手順5: キャッチ後、押し出し方向（左）へ向き直す旋回速度
 
     int pushPower {40};                         // 手順6: 押し出し速度
 
@@ -48,7 +46,7 @@ struct SumoScenarioConfig {
     double recoveryMaxAngleDeg {180.0};         // 旋回しても線に戻れないときの打ち切り角
 };
 
-// ET相撲シナリオ：doc/sumo.mdの動作シーケンス（手順1〜6）を
+// ET相撲シナリオ：doc/sumo.mdの動作シーケンス（手順1〜5）を
 // 判定パッケージ・走行パッケージを組み合わせたシーンの列として構築する。
 //
 // シーン構成:
@@ -62,12 +60,12 @@ struct SumoScenarioConfig {
 //   手順1 前進                      : DrivingScene(StraightDriving, DistanceJudgement)
 //                                   お団子の青丸から dangoAdvanceMm だけ進む
 //   手順2 姿勢補正                  : DrivingScene(TurnToHeadingDriving, HeadingJudgement)
-//   手順3/4 ボトル探索（必ず2回）    : BottleSearchScene × 2（両方とも探索を完走し、
-//                                  検知結果をBottlePositionCalculatorで累積・平均する）
-//   緩和UC:01 フォーク走査           : ForkScanScene（2回の探索で検知が0回のときだけ実行）
-//   手順5 接近・キャッチ            : BottleApproachScene（ボトル方位へ旋回→超音波センサ実測値で直進しキャッチ→左（押し出し方向）へ旋回）
-//   手順6 押し出し                  : DrivingScene(StraightDriving, LineJudgement)
-//   手順7 離脱とライン復帰           : SumoReleaseScene
+//   手順3 探索・接近・キャッチ       : BottleScanCatchScene（止まらず旋回し続けながらTRAWで
+//                                  探索し、検知したらその場で旋回を止めて直進しキャッチ、
+//                                  押し出し方向（左）へ旋回まで一気に行う）
+//   緩和UC:01 フォーク走査           : ForkScanScene（探索で検知できなかったときだけ実行）
+//   手順5 押し出し                  : DrivingScene(StraightDriving, LineJudgement)
+//   離脱とライン復帰                 : SumoReleaseScene
 //                                  ＝黒線検知→少し進む→バックしてボトルを離す
 //                                    →軸足旋回で黒線へ復帰。ここで相撲は終わり。
 //                                    （次のシナリオへは青マーカーではなく「復帰完了」で移る）
@@ -88,7 +86,6 @@ private:
     SumoScenarioConfig config_;
     SceneRunner sceneRunner_;
     BottleDetection bottleDetection_;
-    BottlePositionCalculator bottleCalculator_ {bottleDetection_};
 };
 
 }  // namespace kait

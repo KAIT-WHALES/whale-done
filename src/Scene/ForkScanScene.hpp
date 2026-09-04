@@ -39,9 +39,7 @@ struct ForkScanSceneConfig {
 // 1本ごとに合計360度回って向きが元へ戻る。
 //
 // 前進中と横移動中は毎tick超音波を見て、ボトルを見つけた時点で走査を打ち切る。
-// そのとき走行体はボトルの正面・至近にいるので、接近シーンは要らない。
-// だから detection_.markHandled() を呼び、後続の BottleApproachScene に
-// 自分をスキップさせて、そのまま押し出しへ渡す。
+// そのとき走行体はボトルの正面・至近にいるので、旋回し直さずそのまま押し出しへ渡す。
 class ForkScanScene : public IScene {
 public:
     ForkScanScene(BottleDetection& detection,
