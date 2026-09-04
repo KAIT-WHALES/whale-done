@@ -181,6 +181,8 @@ ETラリーが時間切れで自分を飛ばすときは `Skipped` を返すの�
 
 ### 2. ボトルデリバリー — `BottleDeliveryScenario`
 
+攻略の考え方は [doc/delivery.md](delivery.md) を参照。
+
 | # | シーン | 中身 |
 |---|---|---|
 | 1 | Delivery1_ArmRaise | アームを上げる（カラーセンサも一緒に前を向く） |

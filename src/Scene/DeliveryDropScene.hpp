@@ -45,9 +45,10 @@ struct DeliveryDropSceneConfig {
 // ドロップゾーンを選ぶ。BottlePickupScene が DeliveryPlan に入れた色から本数を決め、
 //
 //   青線を数えながらライントレース → N本目で曲がる → ゾーンへ入る
-//   → アームを下げて置く（ArmSceneが担当） → 後退して離れる → 向きを戻す
+//   → 後退して離れる（ボトルはこの時点で既にアームで掴んだまま） → 向きを戻す
 //
-// の順に内部ステートマシンで進める。
+// の順に内部ステートマシンで進める。アームの上げ下げはこのシーンより前
+// （BottleDeliveryScenario の ArmScene）で完結しており、ここでは動かさない。
 // 「置いて離れる」までをこのシーンが持つのは、判定がリザルトポイント提示時であり
 // 置いたあとに触って倒すと0点になるため。
 class DeliveryDropScene : public IScene {
