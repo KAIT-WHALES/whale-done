@@ -2,6 +2,7 @@
 #include "Context.hpp"
 #include "Calculation/utility.hpp"
 #include "Scenario/TrialRunCatalog.hpp"
+#include "Experiment/BlueEdgeCalibration.hpp"
 
 #include <cstdio>
 #include <serial/serial.h>
@@ -52,6 +53,34 @@ void Orchestrator::prepare(RobotContext& ctx) {
   if (trialRunItem_ == TrialRunItem::Rally || trialRunItem_ == TrialRunItem::FullCourse) {
     selectRallyGatePattern(ctx);
   }
+}
+
+void Orchestrator::prepareBlueEdgeExperiment(RobotContext& ctx) {
+  // シリアル通信の準備
+  ctx.device.hubDisplay.showChar('S'); // Serial
+  calibrateBluetooth(ctx);
+
+  // コースの選択（ライントレースの左右対称性には影響しないが、他の準備と揃えておく）
+  fprintf(ctx.device.fp, "コースを選択してください。\n");
+  ctx.device.hubDisplay.showChar(ctx.calibration.isLeftCourse ? 'L' : 'R');
+  calibrateCourse(ctx);
+  fprintf(ctx.device.fp, "%sコースを選択しました。\n", ctx.calibration.isLeftCourse ? "左" : "右");
+
+  // 黒輝度と白輝度の測定（LineTraceがtargetBrightnessを使うため必須）
+  ctx.device.hubDisplay.scrollText("MS", 100);
+  fprintf(ctx.device.fp, "輝度測定を開始します。\n");
+  calibrateBlackBrightness(ctx);
+  fprintf(ctx.device.fp, "黒の輝度: %d\n", ctx.calibration.blackBrightness);
+  calibrateWhiteBrightness(ctx);
+  fprintf(ctx.device.fp, "白の輝度: %d\n", ctx.calibration.whiteBrightness);
+  ctx.calibration.targetBrightness =
+      (ctx.calibration.blackBrightness + ctx.calibration.whiteBrightness) / 2;
+  fprintf(ctx.device.fp, "目標輝度: %d\n", ctx.calibration.targetBrightness);
+  ctx.device.hubDisplay.scrollText("ME", 100);
+
+  // ここから通常のprepare()と分岐: 静止キャリブレーションの代わりに
+  // ライントレースしながらの実験用キャリブレーションを走らせる
+  runBlueEdgeCalibration(ctx);
 }
 
 void Orchestrator::update(RobotContext& ctx) {
