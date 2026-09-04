@@ -2,7 +2,7 @@
 
 #include "../Control/IScene.hpp"
 #include "../Judgement/HeadingJudgement.hpp"
-#include "../Judgement/DistanceJudgement.hpp"
+#include "../Judgement/BottleCatchJudgement.hpp"
 #include "../Driving/TurnToHeadingDriving.hpp"
 #include "../Driving/StraightDriving.hpp"
 #include "BottleDetection.hpp"
@@ -13,16 +13,15 @@ struct BottleApproachSceneConfig {
     double headingToleranceRad;
     int turnPower;
     int approachPower;
-    double minMoveDistanceMm;
+    double catchDistanceMm;  // 超音波センサの実測値でボトルをキャッチしたとみなす距離（余裕込み）
 };
 
-// ボトル接近・回り込みシーン（ET相撲 手順5）。
-// BottleSearchSceneが記録したボトルの絶対座標(BottleDetection)をもとに、
-// マンハッタン距離の経路でボトルへ接近する。
-// ボトルの押し出し方向を必ず「左側」にするため、
-// 内部ステートマシンで「Y軸方向の移動 → X軸方向（左）の移動」の順序を固定する。
-// heading=0を基準方向（Y軸）とするオドメトリ座標系のため、
-// オドメトリのx成分がY軸（前後）、y成分がX軸（左右）の移動量に対応する。
+// ボトル接近・キャッチシーン（ET相撲 手順5）。
+// BottleSearchSceneが記録したボトルの絶対座標(BottleDetection)から方位だけを求め、
+// その方向へ旋回してから超音波センサの実測値（DISTL優先、無効ならTRAWにフォールバック）を
+// 見ながら直進し、距離がしきい値以下になった時点でボトルをキャッチしたとみなして停止する。
+// キャッチ後は、押し出し方向を必ず「左側」にするという doc/sumo.md の絶対制約に従い、
+// 左（heading=+π/2）へ向き直してから手順6（押し出し）に引き継ぐ。
 class BottleApproachScene : public IScene {
 public:
     BottleApproachScene(BottleDetection& detection,
@@ -36,16 +35,12 @@ public:
 
 private:
     enum class State {
-        TurningToY,
-        ApproachingY,
-        TurningToX,
-        ApproachingX,
+        TurningToBottle,  // ボトルの方位へ旋回する
+        Approaching,      // 超音波センサの実測値を見ながら直進し、キャッチを待つ
+        TurningToPush,    // 押し出し方向（左）へ向き直す
         Completed,
         Skipped,   // フォーク走査シーンが処理を引き受けたため接近を実行しない
     };
-
-    // X軸(左右)方向へ旋回する準備をし、状態をTurningToXへ遷移させる
-    void beginTurnToX();
 
     BottleDetection& detection_;
     const char* label_;
@@ -54,10 +49,10 @@ private:
     TurnToHeadingDriving turnDriving_;
     HeadingJudgement headingJudgement_;
     StraightDriving straightDriving_;
-    DistanceJudgement distanceJudgement_;
+    BottleCatchJudgement catchJudgement_;
 
     State state_;
-    double dSidewaysMm_;  // X軸方向（左右）の符号付き移動量
+    double startHeadingRad_;  // onEnter時点の姿勢（ログ用）
 };
 
 }  // namespace kait

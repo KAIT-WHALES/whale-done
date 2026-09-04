@@ -52,7 +52,7 @@ void SumoScenario::onEnter(RobotContext& ctx) {
         config_.headingToleranceRad,
         config_.approachTurnPower,
         config_.approachPower,
-        config_.minMoveDistanceMm,
+        config_.catchDistanceMm,
     };
 
     // デリバリーで行った本数だけ青線を戻る。
@@ -118,8 +118,8 @@ void SumoScenario::onEnter(RobotContext& ctx) {
     sceneRunner_.addScene(std::make_unique<ForkScanScene>(
         bottleDetection_, ForkScanSceneConfig{}, "Sumo5_ForkScan"));
 
-    // 記録した検知情報をもとにボトルへ接近する（Y軸→X軸(左)の順で移動）
-    // ボトルが未検出の場合はスキップされる
+    // 記録した検知情報をもとにボトルの方位へ旋回し、超音波センサ実測値で直進してキャッチする
+    // （キャッチ後は左（押し出し方向）へ旋回し直す）。ボトルが未検出の場合はスキップされる
     sceneRunner_.addScene(std::make_unique<BottleApproachScene>(
         bottleDetection_, approachConfig, "Sumo6_BottleApproach"));
 

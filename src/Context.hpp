@@ -49,6 +49,10 @@ struct Calibration {
   bool blueCalibrated {false};
   int32_t measuredBlueHue {0};
   int32_t measuredBlueSaturation {0};
+
+  // 実測して埋めるHSVしきい値。ColorSensor::HSV { h, s, v } の3値のみ。
+  // h: 0-359 [deg]（色相）, s: 0-100 [%]（彩度）, v: 0-100 [%]（明度）
+  ColorSensor::HSV targetHsv {0, 0, 0};
 };
 
 // シナリオをまたいで引き継ぐ走行中の情報。
