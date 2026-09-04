@@ -35,11 +35,11 @@ bool withinColorWindow(int32_t hue, int32_t saturation, int32_t value,
 // コードで固定した青の判定窓。
 // 以前は起動時にハブのボタンで実測して埋めていたが、会場ごとにここを
 // 直接書き換える運用に変えたため、ボタン操作によるキャリブレーションは廃止した。
-// ⚠️ 下の値は暫定値。会場で実測して置き換えること
-//   （センサを青マーカーの上で少し動かしながら ctx.device.colorSensor.getHSV() の
-//    出力を見て、見えた範囲に少し余裕を足した値にする）。
+// ⚠️ 下の値は暫定値で、実機でうまく検知できていない
+// （valid=false にして無効化してある。窓を使いたくなったら true に戻し、
+//  実測して置き換えること）。
 constexpr CalibratedColor kFixedBlueWindow {
-    /* valid           */ true,
+    /* valid           */ false,
     /* hueMin, hueMax  */ 193, 227,
     /* saturationMin, saturationMax */ 43, 81,
     /* valueMin, valueMax */ 24, 72,
@@ -65,8 +65,9 @@ struct ColorThresholds {
 
     // 青の判定窓。valid のときは色相帯ではなくこの窓で青を決める。
     // 窓から外れたものは、色相が青の帯に入っていても青とはみなさない。
-    // 既定でコード固定値（kFixedBlueWindow）が入っているので、
-    // キャリブレーションしなくてもこの窓で判定される。
+    // kFixedBlueWindow は現在 valid=false なので無効。
+    // つまり今は blueHueMax 等の色相帯だけで青を判定している。
+    // 窓の実測値が実機に合っておらず検知しなかったため、ひとまず色相帯だけに戻した。
     CalibratedColor blue {kFixedBlueWindow};
 };
 
