@@ -21,7 +21,7 @@ void LineTraceScenario::onEnter(RobotContext& ctx) {
     std::unique_ptr<IJudgement> endJudgement;
     if (config_.stopAtBlueMarker) {
         endJudgement = std::make_unique<ColorJudgement>(
-            CourseColor::Blue, config_.blueConsecutiveCount);
+            CourseColor::Blue, config_.blueConsecutiveCount, "Line1_Trace");
     } else {
         endJudgement = std::make_unique<DistanceJudgement>(config_.distanceMm);
     }

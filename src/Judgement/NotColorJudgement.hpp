@@ -15,9 +15,12 @@ namespace kait {
 // 依存せずに済む。
 class NotColorJudgement : public IJudgement {
 public:
-    // しきい値はキャリブレーションの実測値（ctx.calibration.colorThresholds）を使う
+    // しきい値はキャリブレーションの実測値（ctx.calibration.colorThresholds）を使う。
+    // label を渡すと、実際に読んでいる色が変わるたびにBluetoothへ出す。
+    // 既定のnullptrではログを出さない（ColorJudgementと同じ仕組み）。
     explicit NotColorJudgement(CourseColor excludedColor,
-                               int requiredConsecutiveCount = 3);
+                               int requiredConsecutiveCount = 3,
+                               const char* label = nullptr);
     bool judge(RobotContext& ctx) override;
     void reset() override;
 
@@ -25,6 +28,9 @@ private:
     CourseColor excludedColor_;
     int requiredConsecutiveCount_;
     int consecutiveCount_;
+    const char* label_;
+    CourseColor lastLogged_;
+    bool haveLastLogged_;
 };
 
 }  // namespace kait
