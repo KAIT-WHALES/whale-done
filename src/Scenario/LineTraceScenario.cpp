@@ -6,6 +6,8 @@
 #include "../Judgement/DistanceJudgement.hpp"
 #include "../Judgement/TimeJudgement.hpp"
 #include "../Judgement/ColorJudgement.hpp"
+#include "../Judgement/LineJudgement.hpp"
+#include "../Judgement/SequentialJudgement.hpp"
 
 #include <cstdio>
 
@@ -17,11 +19,13 @@ LineTraceScenario::LineTraceScenario(const LineTraceScenarioConfig& config)
 void LineTraceScenario::onEnter(RobotContext& ctx) {
     ctx.debug.activeScenario = "LineTraceScenario";
 
-    // 指定距離、または青マーカーを検知するまでライントレースする
+    // 指定距離、または「青を見てから黒に戻るまで」ライントレースする
     std::unique_ptr<IJudgement> endJudgement;
     if (config_.stopAtBlueMarker) {
-        endJudgement = std::make_unique<ColorJudgement>(
-            CourseColor::Blue, config_.blueConsecutiveCount, "Line1_Trace");
+        endJudgement = std::make_unique<SequentialJudgement>(
+            std::make_unique<ColorJudgement>(
+                CourseColor::Blue, config_.blueSeenConsecutiveCount, "Line1_Trace"),
+            std::make_unique<LineJudgement>());
     } else {
         endJudgement = std::make_unique<DistanceJudgement>(config_.distanceMm);
     }
@@ -39,7 +43,8 @@ void LineTraceScenario::onEnter(RobotContext& ctx) {
     sceneRunner_.start(ctx);
     if (config_.stopAtBlueMarker) {
         fprintf(ctx.device.fp,
-                "[LineTraceScenario] onEnter: speed=%d, kp=%.3f, ki=%.3f, kd=%.3f, 青マーカーまで\n",
+                "[LineTraceScenario] onEnter: speed=%d, kp=%.3f, ki=%.3f, kd=%.3f, "
+                "青を見てから黒に戻るまで\n",
                 config_.baseSpeed, config_.kp, config_.ki, config_.kd);
     } else {
         fprintf(ctx.device.fp,
