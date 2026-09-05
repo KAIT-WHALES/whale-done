@@ -31,14 +31,14 @@ int main() {
 
   // 格子番号 → mm。G1-1が原点
   assert(nearlyPoint(gridToMm(1, 1, true), {0, 0}));
-  assert(nearlyPoint(gridToMm(5, 5, true), {720, 720}));
+  assert(nearlyPoint(gridToMm(5, 5, true), {1000, 1000}));
 
   // Rコースは鏡像（xを6-xで反転）
-  assert(nearlyPoint(gridToMm(1, 1, false), {720, 0}));
+  assert(nearlyPoint(gridToMm(1, 1, false), {1000, 0}));
   assert(nearlyPoint(gridToMm(5, 1, false), {0, 0}));
 
-  // 斜め隣は180√2 ≈ 254.56mm
-  assert(nearly(distanceTo(gridToMm(1, 1, true), gridToMm(2, 2, true)), 254.56, 0.01));
+  // 斜め隣は250√2 ≈ 353.55mm
+  assert(nearly(distanceTo(gridToMm(1, 1, true), gridToMm(2, 2, true)), 353.55, 0.01));
 
   // headingTo: 縦(+y)が0度、左まわりが正
   assert(nearly(headingTo({0, 0}, {0, 100}), 0.0));
@@ -52,7 +52,7 @@ int main() {
   assert(nearlyPoint(passAxis({5, 3, 5, 4}), {1, 0}));
 
   // ゲート中心
-  assert(nearlyPoint(gateCenter({2, 5, 3, 5}, true), {270, 720}));
+  assert(nearlyPoint(gateCenter({2, 5, 3, 5}, true), {375, 1000}));
 
   // buildRoute
   const Gate gates[3] = {
@@ -71,14 +71,14 @@ int main() {
   // 同じゲートの入口と出口の距離は 2*runOutMm
   assert(nearly(distanceTo(route[0], route[1]), 2 * kRunOutMm, 1e-6));
 
-  // 入口(route[0])は現在地(start)から近い側。中心{270,720}に対しy方向の
-  // 通過軸なので、候補は{270,520}と{270,920}。startは(0,0)なので近いのは{270,520}。
-  assert(nearlyPoint(route[0], {270, 520}));
+  // 入口(route[0])は現在地(start)から近い側。中心{375,1000}に対しy方向の
+  // 通過軸なので、候補は{375,800}と{375,1200}。startは(0,0)なので近いのは{375,800}。
+  assert(nearlyPoint(route[0], {375, 800}));
 
   // LコースとRコースでxが鏡像になっている
   const std::vector<Point> routeR = buildRoute(gates, kLaps, start, /*leftCourse=*/false, kRunOutMm);
-  // Rコースはxが反転する（6-x）。ゲート1中心のxは 270 → 720-270=450
-  assert(nearlyPoint(routeR[0], {450, 520}));
+  // Rコースはxが反転する（6-x）。ゲート1中心のxは 375 → 1000-375=625
+  assert(nearlyPoint(routeR[0], {625, 800}));
 
   std::printf("test_rally: OK\n");
   return 0;
