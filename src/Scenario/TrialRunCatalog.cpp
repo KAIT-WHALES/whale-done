@@ -74,10 +74,12 @@ void addTrialRunScenarios(ScenarioRunner& runner, TrialRunItem item,
             // コースを回る順序。ガレージに入るとフィニッシュ成立＝競技終了に
             // なるため、難所を回りきってから最後にガレージへ入る（規約5.14）。
             //
-            // 先頭にライントレース調整シナリオは積まない。
-            // スタート直後のライントレースは BottleDeliveryScenario の1シーン目
-            // （最初の青マーカーまで走る）が兼ねており、
-            // ここに固定距離の走行を挟むとその青マーカーを行き過ぎてしまうため。
+            // スタートからボトルデリバリーのゾーンまではただのライントレースで、
+            // ライントレースも競技の一部（採点対象）なので明示的に含める。
+            // BottleDeliveryScenario の1シーン目はアーム上げ（Delivery1_ArmRaise）
+            // であり青マーカーを見ないため、既定設定（青を見てから黒に戻るまで）
+            // で先頭に積んでも二重にマーカーを消費することはない。
+            runner.addScenario(std::make_unique<LineTraceScenario>());
             runner.addScenario(std::make_unique<BottleDeliveryScenario>());
             runner.addScenario(std::make_unique<SumoScenario>());
 

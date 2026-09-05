@@ -22,7 +22,7 @@ class ColorCountJudgement : public IJudgement {
 public:
     // しきい値はキャリブレーションの実測値（ctx.calibration.colorThresholds）を使う。
     // minGapConsecutiveCount: マーカーから離れたと確定するまでに必要な、
-    // 目標色が見えない連続tick数（既定5tick、8ms×5＝40ms）。
+    // 目標色が見えない連続tick数（既定10tick、8ms×10＝80ms）。
     explicit ColorCountJudgement(CourseColor targetColor,
                                  int targetCount,
                                  int requiredConsecutiveCount = 3,

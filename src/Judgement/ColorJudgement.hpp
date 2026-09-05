@@ -11,7 +11,7 @@ namespace kait {
 // マーカーに差し掛かる途中、ノイズで単発〜数tickだけ目標色を見失うことがある。
 // 見失うたびに数え直すと、そのチャタリングのせいで規定回数に
 // なかなか達せず、検知が遅れたり不安定になったりする。そのため、
-// 数え直すのも一定tick連続（既定5tick）で見えなくなってからにする
+// 数え直すのも一定tick連続（既定10tick）で見えなくなってからにする
 // （超短い時間の途切れはまとめて無視する）。
 class ColorJudgement : public IJudgement {
 public:
@@ -21,7 +21,7 @@ public:
     // 実機で切り分けたい場所（シナリオの境目など）だけに付ける想定。
     // 既定のnullptrではログを出さない。
     // minGapConsecutiveCount: 連続検知を数え直すまでに必要な、
-    // 目標色が見えない連続tick数（既定5tick、8ms×5＝40ms）。
+    // 目標色が見えない連続tick数（既定10tick、8ms×10＝80ms）。
     explicit ColorJudgement(CourseColor targetColor,
                             int requiredConsecutiveCount = 3,
                             const char* label = nullptr,
