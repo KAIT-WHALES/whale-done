@@ -310,8 +310,8 @@ ET相撲は常にこの固定本数だけ戻ればよい。
 | 0a | Sumo0a_ReturnToNthBlue | 黄色ゾーン基準の本数（既定2本）だけ青線を数えながら戻る |
 | 0b | Sumo0b_TurnToDango | お団子側へ90度旋回 |
 | 0c | Sumo0c_FindLine | ラインが見つかるまで直進 |
-| 0d | Sumo0d_ToDangoBlue | ライントレースでお団子の青丸まで |
-| 0e | Sumo0e_HeadingReset | **線と平行な向きを新しい heading=0 にする** |
+| 0d | Sumo0d_ToDangoBlue | ライントレースでお団子の青丸まで（青線とは別のしきい値で判定） |
+| 0e | Sumo0e_HeadingReset | **線と平行な向きを新しい heading=0 にする**（お団子の青丸検知から約80mm） |
 | 1 | Sumo1_Advance | お団子の青丸から 147.6mm 前進 |
 | 2 | Sumo2_PostureAlign | 黒ラインと平行になるよう姿勢補正（heading=0） |
 | 3 | Sumo3_BottleScanCatch | 左へ最大180度旋回し続けながらTRAWで探索→検知したら直進しキャッチ→左（押し出し方向）へ旋回 |
@@ -331,6 +331,23 @@ ET相撲は常にこの固定本数だけ戻ればよい。
 デリバリーはガレージ側を向いて終わるので、相撲は**来た道を戻るところから**始まる。
 `Sumo0e_HeadingReset` で線基準に向きを取り直してから 147.6mm 進むので、
 以降の探索・接近はこの向きを基準に動く。
+
+**お団子の青丸（`Sumo0d_ToDangoBlue`）は青線とは別のしきい値で判定する。**
+コース上の細い青線マーカーと違い、お団子の青丸は面積や印刷・照明の当たり方が
+違うことがあるため、`ColorClassifier.hpp` の `kDangoColorThresholds`
+（青の判定窓だけ `kFixedDangoBlueWindow` に差し替えたもの）を使う。
+他の青線検知（デリバリー・相撲の戻り・ラリー・ガレージ）は影響を受けず、
+引き続き `ctx.calibration.colorThresholds`（`kFixedBlueWindow`）を使う。
+
+`kFixedDangoBlueWindow` は未計測のため今は `valid = false` になっており、
+青線と同じ色相帯（[165,265)）で判定される。誤検知が出るようになったら、
+`kFixedBlueWindow` のときと同じ要領でお団子の青丸を実測し、
+`ColorClassifier.hpp` の値を埋めて `valid = true` にすること。
+
+`ColorJudgement` はこの切り替えのために `thresholdsOverride` を受け取れる
+（既定は `nullptr` で `ctx.calibration.colorThresholds` を使う）。
+別のシーンで別の青マーカーを独自のしきい値で判定したくなったときは、
+同じ要領で専用の `ColorThresholds` を作って渡せばよい。
 
 `Sumo3_BottleScanCatch` は**止まらずに旋回し続けながら**毎tick超音波の
 **TRAW**（`getRawDistance`、生の往復エコー時間から求めた距離）を監視する。
@@ -563,7 +580,7 @@ label を渡していないのでログは出ない）。
 | 設定 | 既定 | 意味 |
 |---|---|---|
 | `baseSpeed` | 35 | ライントレースの速度 |
-| `distanceMm` | 150.0 | このぶん進めば平行になっているとみなす距離（⚠️暫定値、要実測） |
+| `distanceMm` | 80.0 | このぶん進めば平行になっているとみなす距離（実機実測値） |
 
 以前はライントレースのPIDが出す旋回操作量が小さいまま一定tick続いたことを
 「線に沿えている」の判定に使っていたが、指定距離だけ進めば十分という
@@ -644,6 +661,8 @@ SPIKE-RT 側でヌル参照になって落ちるが、`spikeapi::Motor::hasError
 | Judgement | `LineLostJudgement` | 白輝度が連続して続いたら黒線を見失った（終端）とみなす |
 | Scenario | `LineTraceToEndScenario` | ⚠️暫定。通し走行でETラリーの代わりに使う、黒線が無くなるまでのライントレース |
 | Scenario | `TrialRunCatalog` | 項目の一覧と、項目からシナリオを組む処理 |
+| Judgement | `ColorJudgement` の `thresholdsOverride` | 既定の `ctx.calibration.colorThresholds` の代わりに使う専用しきい値（お団子の青丸など） |
+| Calculation | `ColorClassifier` の `kDangoColorThresholds` | お団子の青丸専用のしきい値（青の窓だけ `kFixedDangoBlueWindow` に差し替え） |
 
 「その場で止まって待つ」は `StopDriving` + `TimeJudgement` を
 `DrivingScene` に渡すだけで表せるので、専用のシーンは作っていない。

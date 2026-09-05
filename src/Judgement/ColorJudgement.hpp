@@ -15,7 +15,16 @@ namespace kait {
 // （超短い時間の途切れはまとめて無視する）。
 class ColorJudgement : public IJudgement {
 public:
-    // しきい値はキャリブレーションの実測値（ctx.calibration.colorThresholds）を使う。
+    // 既定値の8ms×10tick=80ms。SumoScenarioなどで minGapConsecutiveCount
+    // だけ明示指定したい呼び出し側が、既定値を再掲せず参照できるようにしてある。
+    static constexpr int kDefaultMinGapConsecutiveCount = 10;
+
+    // しきい値は既定では ctx.calibration.colorThresholds を使うが、
+    // thresholdsOverride を渡すとそちらを優先して使う。
+    // お団子の青丸のように、通常の青線とは別のHSV窓で判定したい場所
+    // （ColorClassifier.hpp の kDangoColorThresholds 等）で使う。
+    // ポインタは judge() を呼ぶあいだ有効な、寿命の長いオブジェクトを渡すこと。
+    //
     // label を渡すと、実際に読んでいる色が変わるたびにBluetoothへ出す
     // （毎tick出すとログが溢れるため）。狙った色を検知できているかを
     // 実機で切り分けたい場所（シナリオの境目など）だけに付ける想定。
@@ -25,7 +34,8 @@ public:
     explicit ColorJudgement(CourseColor targetColor,
                             int requiredConsecutiveCount = 3,
                             const char* label = nullptr,
-                            int minGapConsecutiveCount = 10);
+                            int minGapConsecutiveCount = kDefaultMinGapConsecutiveCount,
+                            const ColorThresholds* thresholdsOverride = nullptr);
     bool judge(RobotContext& ctx) override;
     void reset() override;
 
@@ -33,6 +43,7 @@ private:
     CourseColor targetColor_;
     int requiredConsecutiveCount_;
     int minGapConsecutiveCount_;
+    const ColorThresholds* thresholdsOverride_;
     int consecutiveCount_;
     int gapCount_;  // 検知が続いている最中に、連続して目標色を見ていないtick数
     const char* label_;

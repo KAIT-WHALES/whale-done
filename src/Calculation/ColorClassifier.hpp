@@ -66,6 +66,30 @@ struct ColorThresholds {
     CalibratedColor blue {kFixedBlueWindow};
 };
 
+// お団子の青丸専用の判定窓。
+// お団子の青丸は、コース上の細い青線マーカー（kFixedBlueWindow）とは
+// 面積や印刷・照明の当たり方が違うことがあるため、別に持てるようにしてある。
+// 未計測のため今は無効(valid=false)＝青線と同じ色相帯([165,265))で判定される。
+// 実機で実測して埋めたら有効化すること（実測のしかたはdoc/trial-run.md参照）。
+constexpr CalibratedColor kFixedDangoBlueWindow {
+    /* valid           */ false,
+    /* hueMin, hueMax  */ 0, 0,
+    /* saturationMin, saturationMax */ 0, 0,
+    /* valueMin, valueMax */ 0, 0,
+};
+
+constexpr ColorThresholds makeDangoColorThresholds() {
+    ColorThresholds t{};
+    t.blue = kFixedDangoBlueWindow;
+    return t;
+}
+
+// お団子の青丸検知専用のしきい値（blueだけkFixedDangoBlueWindowに差し替えてある）。
+// ET相撲がお団子の青丸まで走るシーン（Sumo0d_ToDangoBlue）だけがこれを使う。
+// 通常の青線検知（デリバリー・相撲の戻り・ラリー・ガレージ）は
+// 引き続き既定の ColorThresholds（kFixedBlueWindow）を使う。
+constexpr ColorThresholds kDangoColorThresholds = makeDangoColorThresholds();
+
 // HSV値からコース上の色を判別する。
 // 判別できない場合は CourseColor::Unknown を返す。
 CourseColor classifyHsv(int32_t hue, int32_t saturation, int32_t value,

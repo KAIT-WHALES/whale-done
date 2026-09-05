@@ -12,8 +12,8 @@ struct HeadingResetSceneConfig {
     double ki {0.0};
     double kd {0.0};
     // このぶんライントレースで直進すれば、線と平行になっているとみなす距離。
-    // ⚠️ 暫定値。試走会で実測して差し替えること
-    double distanceMm {150.0};
+    // 実機で実測した値（お団子の青丸を検知してから約80mm）
+    double distanceMm {80.0};
 };
 
 // 黒線を基準に車体の向きを出し直すシーン。

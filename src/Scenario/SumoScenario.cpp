@@ -76,10 +76,14 @@ void SumoScenario::onEnter(RobotContext& ctx) {
             std::make_unique<DistanceJudgement>(config_.findLineMaxMm)),
         "Sumo0c_FindLine"));
 
-    // 見つけたラインをたどってお団子の青丸まで行く
+    // 見つけたラインをたどってお団子の青丸まで行く。
+    // お団子の青丸は青線とは見え方が違うことがあるため、通常の青線
+    // （ctx.calibration.colorThresholds）とは別のkDangoColorThresholdsで判定する
     sceneRunner_.addScene(std::make_unique<DrivingScene>(
         std::make_unique<LineTrace>(config_.lineTracePower),
-        std::make_unique<ColorJudgement>(CourseColor::Blue, config_.blueConsecutiveCount),
+        std::make_unique<ColorJudgement>(CourseColor::Blue, config_.blueConsecutiveCount,
+                                         nullptr, ColorJudgement::kDefaultMinGapConsecutiveCount,
+                                         &kDangoColorThresholds),
         "Sumo0d_ToDangoBlue"));
 
     // 線と平行になった向きを新しい heading=0 にする。

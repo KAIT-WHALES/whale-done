@@ -6,10 +6,12 @@ namespace kait {
 ColorJudgement::ColorJudgement(CourseColor targetColor,
                                int requiredConsecutiveCount,
                                const char* label,
-                               int minGapConsecutiveCount)
+                               int minGapConsecutiveCount,
+                               const ColorThresholds* thresholdsOverride)
     : targetColor_(targetColor),
       requiredConsecutiveCount_(requiredConsecutiveCount),
       minGapConsecutiveCount_(minGapConsecutiveCount),
+      thresholdsOverride_(thresholdsOverride),
       consecutiveCount_(0),
       gapCount_(0),
       label_(label),
@@ -20,8 +22,9 @@ bool ColorJudgement::judge(RobotContext& ctx) {
     ColorSensor::HSV hsv {};
     ctx.device.colorSensor.getHSV(hsv);
 
-    const CourseColor detected =
-        classifyHsv(hsv.h, hsv.s, hsv.v, ctx.calibration.colorThresholds);
+    const ColorThresholds& thresholds =
+        thresholdsOverride_ != nullptr ? *thresholdsOverride_ : ctx.calibration.colorThresholds;
+    const CourseColor detected = classifyHsv(hsv.h, hsv.s, hsv.v, thresholds);
 
     if (label_ != nullptr && (!haveLastLogged_ || detected != lastLogged_)) {
         fprintf(ctx.device.fp, "[%s] 読み取り中の色: %s (待っている色: %s)\n",
