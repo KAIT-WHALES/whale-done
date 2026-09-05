@@ -5,10 +5,13 @@ namespace kait {
 
 ColorJudgement::ColorJudgement(CourseColor targetColor,
                                int requiredConsecutiveCount,
-                               const char* label)
+                               const char* label,
+                               int minGapConsecutiveCount)
     : targetColor_(targetColor),
       requiredConsecutiveCount_(requiredConsecutiveCount),
+      minGapConsecutiveCount_(minGapConsecutiveCount),
       consecutiveCount_(0),
+      gapCount_(0),
       label_(label),
       lastLogged_(CourseColor::Unknown),
       haveLastLogged_(false) {}
@@ -28,10 +31,16 @@ bool ColorJudgement::judge(RobotContext& ctx) {
     }
 
     if (detected == targetColor_) {
+        gapCount_ = 0;
         ++consecutiveCount_;
-    } else {
-        // 途切れたら数え直す
-        consecutiveCount_ = 0;
+    } else if (consecutiveCount_ > 0) {
+        // マーカーに差し掛かっている最中の超短い途切れですぐに数え直さないよう、
+        // 一定tick連続で見えなくなってから途切れたとみなす
+        ++gapCount_;
+        if (gapCount_ >= minGapConsecutiveCount_) {
+            consecutiveCount_ = 0;
+            gapCount_ = 0;
+        }
     }
 
     return consecutiveCount_ >= requiredConsecutiveCount_;
@@ -39,6 +48,7 @@ bool ColorJudgement::judge(RobotContext& ctx) {
 
 void ColorJudgement::reset() {
     consecutiveCount_ = 0;
+    gapCount_ = 0;
     haveLastLogged_ = false;
 }
 
