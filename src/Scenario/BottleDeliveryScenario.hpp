@@ -21,7 +21,7 @@ struct BottleDeliveryScenarioConfig {
     // 止まるとカラーセンサが前を向いたままになり、ライントレースができない。
     // 少しマイナス側を狙って機械的な下限へ押し当てる。
     int32_t armLoweredDeg {-90};
-    int armPower {80};
+    int armPower {40};
 
     // ボトルへ寄りながら色を読む区間
     int pickupApproachPower {30};
