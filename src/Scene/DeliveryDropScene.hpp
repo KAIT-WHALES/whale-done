@@ -5,10 +5,12 @@
 #include "../Judgement/DistanceJudgement.hpp"
 #include "../Judgement/ColorCountJudgement.hpp"
 #include "../Judgement/LineJudgement.hpp"
+#include "../Judgement/IJudgement.hpp"
 #include "../Driving/TurnDriving.hpp"
 #include "../Driving/StraightDriving.hpp"
 #include "../Driving/lineTrace.hpp"
 #include "DeliveryPlan.hpp"
+#include <memory>
 
 namespace kait {
 
@@ -45,12 +47,20 @@ struct DeliveryDropSceneConfig {
 // ドロップゾーンを選ぶ。BottlePickupScene が DeliveryPlan に入れた色から本数を決め、
 //
 //   青線を数えながらライントレース → N本目で曲がる → ゾーンへ入る
-//   → 後退して離れる（ボトルはこの時点で既にアームで掴んだまま） → 向きを戻す
+//   → 後退して離れる（ボトルはこの時点で既にアームで掴んだまま）
+//   → 侵入時と同じ向きにもう一度旋回して来た向きと逆（ガレージ側）を直接向く
+//   → N本目が黄色ゾーン（yellowLineCount本目）より奥だった場合だけ、
+//     黄色ゾーンの位置まで青線を数えながらライントレースで戻る
 //
 // の順に内部ステートマシンで進める。アームの上げ下げはこのシーンより前
 // （BottleDeliveryScenario の ArmScene）で完結しており、ここでは動かさない。
 // 「置いて離れる」までをこのシーンが持つのは、判定がリザルトポイント提示時であり
 // 置いたあとに触って倒すと0点になるため。
+//
+// **ET相撲へ引き継ぐ位置は、実際に置いた色に関わらず常に黄色ゾーン基準にする。**
+// こうしておくと ctx.mission.deliveryBlueLineCount（ET相撲がお団子へ戻るときに
+// 数える本数）を常に yellowLineCount 固定にでき、シナリオをまたいだ位置合わせが
+// 色によって変わらず単純になる。
 class DeliveryDropScene : public IScene {
 public:
     DeliveryDropScene(DeliveryPlan& plan,
@@ -64,11 +74,12 @@ public:
 
 private:
     enum class State {
-        CountingLines,   // 青線を数えながらライントレース
-        TurningToZone,   // N本目で曲がってドロップゾーンを向く
-        DrivingToZone,   // ゾーンまで直進してボトルを置く位置に着ける
-        Releasing,       // 後退してボトルから離れる
-        TurningBack,     // 向きを戻してライントレースに復帰できるようにする
+        CountingLines,    // 青線を数えながらライントレース
+        TurningToZone,    // N本目で曲がってドロップゾーンを向く
+        DrivingToZone,    // ゾーンまで直進してボトルを置く位置に着ける
+        Releasing,        // 後退してボトルから離れる
+        TurningToReturn,  // 来た向きと逆（ガレージ側）を直接向く
+        ReturnCounting,   // 黄色ゾーンより奥だった場合、その位置まで青線を数えて戻る
         Completed,
     };
 
@@ -89,9 +100,11 @@ private:
     StraightDriving backwardDriving_;
     DistanceJudgement distanceJudgement_;
     LineJudgement lineJudgement_;
+    std::unique_ptr<IJudgement> returnJudgement_;  // ReturnCountingでのみ使う
 
     State state_;
     int targetLineCount_;
+    int returnCrossings_;  // 黄色ゾーンの位置まで戻るのに数え直す青線の本数
 };
 
 }  // namespace kait

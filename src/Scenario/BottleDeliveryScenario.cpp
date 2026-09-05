@@ -5,8 +5,6 @@
 #include "../Driving/StopDriving.hpp"
 
 #include "../Judgement/TimeJudgement.hpp"
-#include "../Judgement/AngleJudgement.hpp"
-#include "../Driving/TurnDriving.hpp"
 
 #include <cstdio>
 
@@ -39,21 +37,16 @@ void BottleDeliveryScenario::onEnter(RobotContext& ctx) {
         ArmSceneConfig{config_.armLoweredDeg, config_.armPower, 5, 4.0, ArmControlConfig{}},
         "Delivery3_ArmLower"));
 
-    // 4. 青線を数えながら走り、色に応じた本数で曲がってゾーンへ入れて置く
+    // 4. 青線を数えながら走り、色に応じた本数で曲がってゾーンへ入れて置く。
+    //    離脱後、来た向きと逆（ガレージ側）を向くところまでこのシーンが行う
     sceneRunner_.addScene(std::make_unique<DeliveryDropScene>(
         deliveryPlan_, config_.drop, "Delivery4_Drop"));
 
-    // 5. 来た向きと逆（ガレージ側）を向く。この向きのままET相撲へ渡す
-    sceneRunner_.addScene(std::make_unique<DrivingScene>(
-        std::make_unique<TurnDriving>(config_.finishTurnPower),
-        std::make_unique<AngleJudgement>(config_.finishTurnDeg * 3.14159265358979 / 180.0),
-        "Delivery5_TurnToGarage"));
-
-    // 6. 停止して結果を確認できるようにする
+    // 5. 停止して結果を確認できるようにする
     sceneRunner_.addScene(std::make_unique<DrivingScene>(
         std::make_unique<StopDriving>(),
         std::make_unique<TimeJudgement>(config_.stopSec),
-        "Delivery6_Stop"));
+        "Delivery5_Stop"));
 
     sceneRunner_.start(ctx);
     fprintf(ctx.device.fp, "[BottleDeliveryScenario] onEnter\n");
