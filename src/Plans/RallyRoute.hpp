@@ -7,7 +7,7 @@
 
 namespace kait {
 
-constexpr double kGridPitchMm = 250.0;  // 格子ピッチ（難所組立図より確定）
+constexpr double kGridPitchMm = 180.0;  // 格子ピッチ（コース寸法データより実測）
 
 struct Gate { int x1, y1, x2, y2; };  // 隣り合う2つのゲートポジションの格子番号(1〜5)。Lコースで書く
 struct Point { double x, y; };        // ラリー場の座標[mm]。G1-1が原点、x=横、y=縦
