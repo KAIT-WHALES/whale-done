@@ -6,8 +6,6 @@ export APP_IMG
 DOCKER_IMAGE ?= etrobo-basic-builder:latest
 IMAGE_STAMP ?= .docker-image-stamp
 FORCE ?= 0
-QUIET ?= 1
-BUILD_LOG ?= build.log
 UPLOAD_DO_BUILD ?= 0
 SKIP_USB_SETUP ?= 0
 
@@ -97,18 +95,16 @@ endif
 DOCKER_EXEC = $(DOCKER_COMPOSE) up -d builder >/dev/null && $(DOCKER_COMPOSE) exec -T builder
 RUN_DIRECT = [ "$(IN_DOCKER)" = "1" ] || [ "$(USE_DOCKER)" = "0" ]
 # 失敗時はコンパイラ行を出さず、error / fatal / No rule だけ（ヒットしなければ末尾）
-SHOW_BUILD_ERRORS = echo "build failed. 全文: $(BUILD_LOG)"; grep -E 'fatal error:|: error:|undefined reference|No rule to make target' "$(BUILD_LOG)" || tail -n 20 "$(BUILD_LOG)"
+SHOW_BUILD_ERRORS = echo "build failed. 全文: build.log"; grep -E 'fatal error:|: error:|undefined reference|No rule to make target' build.log || tail -n 20 build.log
 
-.PHONY: help docker-image native-setup usb-setup build clean clean-cache upload sync-drivers
+.PHONY: help detail docker-image native-setup usb-setup build test clean clean-cache upload sync-drivers
 
 help:
 	@echo "コマンド一覧:"
 	@echo "  make build                asp.binを作る"
+	@echo "  make test                 台本の仕組みをPCで動かして確かめる"
 	@echo "  make clean                build配下の生成物を消す"
-	@echo "  make clean-cache          SPIKE-RTのDockerキャッシュを消す"
-	@echo "  make docker-image         Dockerイメージをビルドする"
-	@echo "  make upload               asp.binを実機へ書く（Windows/WSLではUSBアタッチも実行）"
-	@echo "  make sync-drivers         CのドライバAPIをspikeapiにコピーする"
+	@echo "  make upload               asp.binを実機へ書く"
 	@echo ""
 	@echo "現在の実行モード:"
 ifeq ($(BUILD_BACKEND),native)
@@ -118,10 +114,14 @@ else ifeq ($(BUILD_BACKEND),docker)
 else
 	@echo "  コンテナ内  ($(SPIKE_RT_DIR))"
 endif
+
+detail:
+	@echo "あまり使わないコマンド:"
+	@echo "  make sync-drivers         ドライバAPIをdrivers/にコピーする"
+	@echo "  make clean-cache          SPIKE-RTのDockerキャッシュを消す"
+	@echo "  make docker-image         Dockerイメージをビルドする"
 	@echo ""
 	@echo "変数:"
-	@echo "  QUIET=1|0                 1で簡易表示（既定）、0で詳細ログ表示"
-	@echo "  BUILD_LOG=<path>          QUIET=1時のログ出力先（既定: build.log）"
 	@echo "  FORCE=1 make docker-image 変更がなくてもDockerイメージを再構築する"
 	@echo "  USE_DOCKER=0|1            0=ホストのSPIKE-RT、1=Docker（未指定時はOSと配置で自動判定）"
 	@echo "  SPIKE_RT_DIR=<path>       SPIKE-RTルート（ネイティブ時は ~/etrobo/spike-rt 等を自動検出）"
@@ -129,11 +129,10 @@ endif
 	@echo "  SKIP_USB_SETUP=1          make upload 時の usb-setup.bat 自動実行を省略する"
 	@echo ""
 	@echo "使い方:"
-	@echo "QUIET=0 make build               ビルドログの詳細を表示する"
-	@echo "BUILD_LOG=custom.log make build  ビルドログをcustom.logに出力する（QUIET=1のとき）"
-	@echo "失敗時はエラー行だけ表示する。全文は $(BUILD_LOG)"
+	@echo "失敗時はエラー行だけ表示する。全文は build.log"
 	@echo "USE_DOCKER=1 make build          LinuxでもDockerでビルドする"
 	@echo "USE_DOCKER=0 make build          ホストのSPIKE-RTでビルドする"
+
 
 docker-image:
 	@if $(RUN_DIRECT); then exit 0; fi; \
@@ -188,29 +187,25 @@ build: docker-image native-setup
 				rm -f "$$d" "$${d%.d}.o"; \
 			fi; \
 		done; \
-		if [ "$(QUIET)" = "1" ]; then \
-			$(MAKE) -C $(SPIKE_WORKSPACE_DIR) img=$(FAST_APP) > "$(BUILD_LOG)" 2>&1 || { \
-				status=$$?; \
-				$(SHOW_BUILD_ERRORS); \
-				exit $$status; \
-			}; \
-		else \
-			$(MAKE) -C $(SPIKE_WORKSPACE_DIR) img=$(FAST_APP); \
-		fi; \
+		$(MAKE) -C $(SPIKE_WORKSPACE_DIR) img=$(FAST_APP) > build.log 2>&1 || { \
+			status=$$?; $(SHOW_BUILD_ERRORS); exit $$status; \
+		}; \
 	elif [ "$(USE_DOCKER)" = "0" ]; then \
-		if [ "$(QUIET)" = "1" ]; then \
-			$(MAKE) -C $(SPIKE_WORKSPACE_DIR) img=$(APP_IMG) > "$(BUILD_LOG)" 2>&1 || { \
-				status=$$?; \
-				$(SHOW_BUILD_ERRORS); \
-				exit $$status; \
-			}; \
-		else \
-			$(MAKE) -C $(SPIKE_WORKSPACE_DIR) img=$(APP_IMG); \
-		fi; \
+		$(MAKE) -C $(SPIKE_WORKSPACE_DIR) img=$(APP_IMG) > build.log 2>&1 || { \
+			status=$$?; $(SHOW_BUILD_ERRORS); exit $$status; \
+		}; \
 	else \
-		$(DOCKER_EXEC) make build FROM_HOST=1 APP_IMG=$(APP_IMG) QUIET=$(QUIET) BUILD_LOG=$(BUILD_LOG); \
+		$(DOCKER_EXEC) make build FROM_HOST=1 APP_IMG=$(APP_IMG); \
 	fi
 	@if [ "$(FROM_HOST)" != "1" ]; then echo "Generated: $(SPIKE_WORKSPACE_DIR)/asp.bin"; fi
+
+# 台本の実行順序と色の判定をPCのg++で動かす（実機もSPIKE-RTも要らない）
+test:
+	@mkdir -p build
+	@g++ -std=gnu++17 -Wall -o build/test_plan test/test_plan.cpp
+	@./build/test_plan
+	@g++ -std=gnu++17 -Wall -o build/test_color test/test_color.cpp
+	@./build/test_color
 
 clean: docker-image native-setup
 	@if $(RUN_DIRECT); then \
@@ -230,14 +225,11 @@ clean-cache:
 sync-drivers: docker-image native-setup
 	@echo "Extracting spike-rt drivers..."
 	@if $(RUN_DIRECT); then \
-		rm -rf spikeapi/ && \
-		mkdir -p spikeapi/ && \
-		cp -r $(SPIKE_RT_DIR)/drivers/include/libcpp/ spikeapi/include && \
-		cp -r $(SPIKE_RT_DIR)/drivers/libcpp/ spikeapi/src; \
+		rm -rf drivers/ && cp -r "$(SPIKE_RT_DIR)/drivers/" drivers/; \
 	else \
 		$(DOCKER_EXEC) make sync-drivers; \
 	fi
-	@echo "Done: spikeapi/"
+	@echo "Done: drivers/"
 
 usb-setup:
 	@if [ "$(NEED_USB_SETUP)" != "1" ]; then exit 0; fi; \
@@ -306,5 +298,5 @@ upload: docker-image native-setup usb-setup
 		fi; \
 		rm -f $$upload_log; \
 	else \
-		$(DOCKER_EXEC) make upload FROM_HOST=1 APP_IMG=$(APP_IMG) QUIET=$(QUIET) BUILD_LOG=$(BUILD_LOG) UPLOAD_DO_BUILD=$(UPLOAD_DO_BUILD); \
+		$(DOCKER_EXEC) make upload FROM_HOST=1 APP_IMG=$(APP_IMG) UPLOAD_DO_BUILD=$(UPLOAD_DO_BUILD); \
 	fi

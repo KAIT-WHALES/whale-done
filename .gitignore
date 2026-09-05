@@ -1,4 +1,4 @@
 build/
 build.log
-spikeapi/
+drivers/
 .docker-image-stamp

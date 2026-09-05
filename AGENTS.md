@@ -39,43 +39,43 @@ docs: セットアップ手順を doc/setup.md に分離する
 
 本文が必要なら空行のあとに、なぜその変更かを日本語で書く。
 
-## パッケージの責務
+## ソースの構成
 
-### Controlパッケージ
-このリポジトリではロボコンの定石である「ストラテジパターン」を採用する。
-「難所」をシナリオ(Scenario)、難所の中の「状態」をシーン(Scene)と定義する。
-Controlパッケージにはシナリオ・シーンのインターフェース(IScenario, IScene)と、
-それらを実行管理するランナー(ScenarioRunner, SceneRunner)を格納する。
+層は2枚しかない。**層を増やす提案をする前に `doc/design/redesign.md` を必ず読むこと。**
+過去に作って削った抽象（IScenario/IScene/IDriving/IJudgement/Observer/Target 等）と、
+削った理由が記録してある。
 
-### Scenarioパッケージ
-具象シナリオ(SampleScenario, SumoScenario)を格納する。
-シナリオは複数のシーンを組み合わせて難所全体の流れを定義する。
+| ファイル | 役割 |
+|---|---|
+| `app.cpp` | 入口。準備 → 台本の組み立て → 8msごとに `robot().update()` と `plan.tick()` |
+| `src/Plans/*.cpp` | 台本。難所ごとに「区間」を上から並べる。**ふだん編集するのはここだけ** |
+| `src/Plan.hpp` / `.cpp` | 区間を順に実行する仕組み。先頭に書き方のカタログがある |
+| `src/Moves.cpp` | 走り方（straight/lineTrace/spin/turnTo）の中身。モータへの出力はここだけ |
+| `src/Robot.hpp` / `.cpp` | 走行体。センサと、毎周期更新する計測値（`robot()` で触る） |
+| `src/Calibration.cpp` | 走る前の明るさ測定とコース選択 |
+| `src/Device/` | SPIKEAPIのラッパ。壊れたとき以外は触らない |
+| `test/test_plan.cpp` | 区間の実行順序のテスト（`make test`、実機不要） |
 
-### Sceneパッケージ
-具象シーン(DrivingScene, BottleSearchScene, ForkScanScene, BottleApproachScene)を格納する。
-具象シーンでは、判定クラスと走行クラスを用いて走行体を制御する。
-※ 改善の余地があるため、このパッケージの構成は厳密なルールとして縛らない。
+### 用語
 
-### Deviceパッケージ
-デバイスインスタンスの二重生成を防ぐためにRobotContext構造体でシングルトーン設計にしている。
-SPIKEAPIのラッパーをDeviceパッケージに格納する。
+- **区間(Step)** … 「どう走るか」1つ ＋「いつ止まるか」1つ以上。これ以上の構造を持たない。
+- **台本(Plan)** … 区間の並び。難所ひとつぶんの攻略手順。
 
-### Drivingパッケージ
-具象走行クラス(StraightDriving, TurnDriving, TurnToHeadingDriving, lineTrace)を格納する。
-※ 改善の余地があるため、このパッケージの構成は厳密なルールとして縛らない。
+これ以外の語（シーン、シナリオ、判定クラス、走行クラス）はもう使わない。
 
-### Judgementパッケージ
-具象判定クラス(AngleJudgement, DistanceJudgement, HeadingJudgement, LineJudgement,
-BottleDetectionJudgement)を格納する。
-※ 改善の余地があるため、このパッケージの構成は厳密なルールとして縛らない。
+### 書き方を聞かれたら
 
-### Calculationパッケージ
-自己位置推定(Odometry)やPID制御(PidController)など、計算ロジックを格納する。
+新しい走らせ方・区間の作り方を頼まれたら、まず `doc/design/plan-guide.md` と
+`src/Plan.hpp` 先頭のカタログを読ませること。原則は次の順で、最初に通ったところで止める。
 
-### パッケージ間の依存関係
-- Scenarioパッケージ → Sceneパッケージ（シナリオがシーンを組み立てる）
-- Sceneパッケージ → Drivingパッケージ / Judgementパッケージ / Calculationパッケージ
-- Drivingパッケージ・Judgementパッケージ → Deviceパッケージ（デバイスへ直接アクセス）
+1. 台本の1行で書く
+2. `.move([]{...})` / `.until([]{...})` にラムダで書く
+3. `src/Plans/` にふつうのクラスを1つ書いて `.move()` で差し込む
+   （1つの区間の中で「次にやること」が変わるときだけ。手本は `Sumo.cpp` の `BottleScan`）
+4. それでも足りないときだけ `src/Moves.cpp` に走り方を1つ足す
+
+「インターフェース1つに実装1つ」「使う場所が1箇所の設定構造体」を作りそうになったら、
+3で止まるべき合図である。
 
 ## Git リモート
 

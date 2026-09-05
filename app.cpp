@@ -1,56 +1,47 @@
-#include "Orchestrator.hpp"
-#include "Context.hpp"
+// アプリの入口。
+//
+//   main_task     … 起動時に1回だけ。準備をして、スタートを待つ
+//   solution_task … 周期タスク。8msごとに呼ばれ、台本を1周期ぶん進める
+//
+// 走らせ方を変えたいときは src/Plans/ の台本を編集する。ここは触らなくてよい。
+#include "Calibration.hpp"
+#include "Plan.hpp"
+#include "Plans/Plans.hpp"
+#include "Robot.hpp"
 
 #include "app.h"
 #include "kernel_cfg.h"
 
 #include <libcpp/spike/ForceSensor.h>
 
-// どうやらデストラクタを持つオブジェクトをstaticで生成すると、
-// SPIKEが__dso__handleの参照を解決できないためリンクエラーが発生してしまうらしい
-// なので、下のように__dso__handleを定義することで回避する。
-// fyi:https://github.com/ETrobocon/etroboEV3/wiki/problem_and_coping
+// デストラクタを持つオブジェクトをstaticで生成すると、SPIKEが__dso_handleの参照を
+// 解決できずリンクエラーになる。下の定義で回避する。
+// fyi: https://github.com/ETrobocon/etroboEV3/wiki/problem_and_coping
 extern "C" {
-  void __attribute__((weak)) _fini() {}
-  void* __dso_handle __attribute__((weak)) = (void*)-1;
+void __attribute__((weak)) _fini() {}
+void* __dso_handle __attribute__((weak)) = (void*)-1;
 }
 
-kait::Orchestrator orchestrator;
-
-// センサインスタンスや競技情報を保持する構造体
-kait::RobotContext* g_context = nullptr;
+kait::Plan plan;
 
 void main_task(intptr_t unused) {
   (void)unused;
 
-  // スターター
+  // スタートボタンがわりのフォースセンサ
   spikeapi::ForceSensor forceSensor(EPort::PORT_D);
 
-  // デバイスのインスタンスを作成してRobotContextに入れる。
-  kait::ColorSensor colorSensor;
-  kait::GyroSensor gyroSensor;
-  kait::MotorController motor;
-  kait::Display hubDisplay;
-  kait::Button hubButton;
-  kait::UltrasonicSensor ultrasonicSensor;
-  kait::Clock clock;
+  // 走行体。main_taskが終わったあとも生き続けるようstaticで持つ。
+  static kait::Robot theRobot;
+  kait::setRobot(theRobot);
 
-  // 静的に確保することで main_task が終了した後も、コンテキストを保持できるようにする。
-  // Device構造体に各デバイスの参照を格納し、RobotContextを初期化する。
-  static kait::RobotContext context {
-    0.008,
-    0.0,
-    { colorSensor, gyroSensor, motor, hubDisplay, hubButton, ultrasonicSensor, clock, nullptr }
-  };
-  // ポインタなので、contextのアドレスを渡してあげる(直接インスタンスは渡せない。)
-  g_context = &context;
+  // 明るさの測定とコース選択
+  kait::calibrate();
 
-  // 輝度やコース選択などのキャリブレーション
-  orchestrator.prepare(*g_context);
-  // シナリオを組み立てる
-  orchestrator.setUpScenario(*g_context);
+  // 走らせる台本を組み立てる。別の難所を走らせたいならここを差し替える。
+  kait::makeSamplePlan(plan);
+  // kait::makeArmTestPlan(plan);
 
-  // フォースセンサーが押されるまで待機
+  // フォースセンサが押されるまで待つ
   while (!forceSensor.isPressed(0.5f)) {
     dly_tsk(10);
   }
@@ -58,25 +49,22 @@ void main_task(intptr_t unused) {
   // 周期ハンドラ起動
   sta_cyc(SOLUTION_TASK_CYC);
 
-  // 経過時間をリセットする。
-  context.device.clock.reset();
-  // ジャイロの傾きを調整する
-  context.device.gyroSensor.setTilt(51.0f);
+  theRobot.clock.reset();          // 経過時間をリセットする
+  theRobot.gyro.setTilt(51.0f);    // ジャイロの傾きを調整する
 
-  // main_taskを終了
   ext_tsk();
 }
 
 void solution_task(intptr_t unused) {
   (void)unused;
 
-  // 競技終了(モーター等のデバイスの開放はisFinished()で行いたい。)
-  if (orchestrator.isFinished()) {
+  if (plan.finished()) {
     ext_tsk();
     return;
   }
 
-  orchestrator.update(*g_context);
+  kait::robot().update();  // センサを読んで計測値を更新する
+  plan.tick();             // 台本を1周期ぶん進める
 
   ext_tsk();
 }

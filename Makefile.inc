@@ -15,10 +15,5 @@ APPL_CXXFLAGS += -std=gnu++17 -O2
 # 自作ヘッダのパス
 INCLUDES += \
     -I$(mkfile_path)src \
-    -I$(mkfile_path)src/Calculation \
-    -I$(mkfile_path)src/Control \
     -I$(mkfile_path)src/Device \
-    -I$(mkfile_path)src/Driving \
-    -I$(mkfile_path)src/Judgement \
-    -I$(mkfile_path)src/Scenario \
-    -I$(mkfile_path)src/Scene
+    -I$(mkfile_path)src/Plans

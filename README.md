@@ -13,6 +13,7 @@ SPIKE Prime（Re-HackS）向けの SPIKE-RT アプリケーションです。
 ```bash
 make build    # asp.bin を作る
 make upload   # 実機へ書く（ハブは DFU モード）
+make test     # 台本の実行順序をPCで確認する（実機不要）
 make help     # コマンドと実行モードの確認
 ```
 
@@ -29,21 +30,23 @@ Make や Docker の入れ方、ビルドや書き込みで詰まったときは�
 ├── Dockerfile        # ビルド用イメージ（SPIKE-RT とクロスコンパイラ）
 ├── compose.yml
 ├── usb-setup.bat     # Windows / WSL で USB を渡す（make upload が自動実行）
-├── app.cpp / app.cfg / app.h
-├── src/              # アプリケーション
-│   ├── Control/      # シナリオ・シーンの実行管理
-│   ├── Scenario/     # 難所全体の流れ
-│   ├── Scene/        # 難所の中の状態
-│   ├── driving/      # 走行
-│   ├── Judgement/    # 判定
-│   ├── Device/       # センサ・モータのラッパ
-│   └── Calculation/  # 自己位置推定・PID など
+├── app.cpp / app.cfg / app.h   # 入口
+├── src/
+│   ├── Plans/        # 台本（難所ごとの走る手順）★ ふだん編集するのはここ
+│   ├── Plan.hpp/.cpp # 区間を順に実行する仕組み（先頭に書き方のカタログ）
+│   ├── Moves.cpp     # 走り方の中身（モータへの出力はここだけ）
+│   ├── Robot.hpp/.cpp# 走行体（センサと毎周期の計測値）
+│   ├── Calibration.cpp # 明るさ測定とコース選択
+│   └── Device/       # センサ・モータのラッパ
+├── test/             # PCで動く実行順序のテスト（make test）
 └── doc/
     ├── setup.md      # Make / Docker の導入
     ├── build.md      # ビルドと書き込み
     ├── git-remotes.md # origin と domain-doc のリモート
-    ├── sumo.md       # ET相撲の攻略メモ
+    ├── design/       # 走らせ方の書き方と、設計の記録
     └── domain-doc/   # 競技・走行体の資料（別リポジトリ）
 ```
 
-パッケージの役割は [AGENTS.md](AGENTS.md)、競技まわりは [doc/domain-doc/](doc/domain-doc/) を参照してください。Git の `origin` は whale-done です。取り違えたときは [doc/git-remotes.md](doc/git-remotes.md) を見てください。
+走らせ方を変えるときは [doc/design/plan-guide.md](doc/design/plan-guide.md) を読んでください。1枚で足ります。
+
+なぜこの構成なのかは [doc/design/redesign.md](doc/design/redesign.md)、競技まわりは [doc/domain-doc/](doc/domain-doc/) を参照してください。Git の `origin` は whale-done です。取り違えたときは [doc/git-remotes.md](doc/git-remotes.md) を見てください。
