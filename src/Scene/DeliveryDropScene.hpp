@@ -24,7 +24,7 @@ struct DeliveryDropSceneConfig {
     // 「色一致5点」は諦めて、どこかのゾーンに置いて「デリバリー1点」を取りにいく
     int fallbackLineCount {2};
 
-    int lineTracePower {40};              // 青線を数えながら走るときの速度
+    int lineTracePower {35};              // 青線を数えながら走るときの速度
     int blueConsecutiveCount {3};         // 青と連続何tick見たら1本と数えるか
 
     double zoneTurnDeg {90.0};            // ドロップゾーンへ向くための旋回角
