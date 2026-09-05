@@ -30,7 +30,8 @@ constexpr double kRunOutMm = 200.0;
 constexpr int kDrivePower = 40;
 
 // ponytail: ラリー場入口の格子座標は目測の暫定値。試走会で実際の入口位置を
-// 実測して差し替える。
+// 実測して差し替える。なお黒線から格子(1列目)までは180mmの帯があり、
+// 格子の交点にぴったり乗っているわけではない（doc/rally.md「座標系と原点」）。
 constexpr double kStartGridX = 5.0;
 constexpr double kStartGridY = 5.0;
 
