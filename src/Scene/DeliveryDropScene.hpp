@@ -32,7 +32,7 @@ struct DeliveryDropSceneConfig {
 
     double zoneTurnDeg {90.0};            // ドロップゾーンへ向くための旋回角
     int turnPower {-40};                   // 旋回速度（符号は旋回方向。Rコースでは反転する）
-    double zoneEntryMm {148.0};           // 曲がってからドロップゾーンまでの距離
+    double zoneEntryMm {128.0};           // 曲がってからドロップゾーンまでの距離
     int drivePower {40};
 
     // 置いたあとの後退。既定は「黒線を検知するまで下がる」。

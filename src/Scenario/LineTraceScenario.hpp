@@ -8,7 +8,7 @@ namespace kait {
 // ライントレース調整用シナリオの調整可能パラメータ。
 // 試走会では baseSpeed と PID ゲインをここだけ触って追い込む。
 struct LineTraceScenarioConfig {
-    int baseSpeed {60};              // 基準速度
+    int baseSpeed {81};              // 基準速度
     double kp {0.5};                 // Pゲイン
     double ki {0.0};                 // Iゲイン
     double kd {0.0};                 // Dゲイン
