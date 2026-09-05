@@ -5,6 +5,7 @@
 #include "kernel_cfg.h"
 
 #include <libcpp/spike/ForceSensor.h>
+using namespace kait;
 
 // どうやらデストラクタを持つオブジェクトをstaticで生成すると、
 // SPIKEが__dso__handleの参照を解決できないためリンクエラーが発生してしまうらしい

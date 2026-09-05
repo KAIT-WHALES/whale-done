@@ -6,6 +6,8 @@
 
 #include "Control/ScenarioRunner.hpp"
 
+#include "scenario/ScenarioRunner.hpp"
+
 namespace kait {
 
 class Orchestrator {
