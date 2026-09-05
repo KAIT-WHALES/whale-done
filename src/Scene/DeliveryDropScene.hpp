@@ -25,6 +25,9 @@ struct DeliveryDropSceneConfig {
     int fallbackLineCount {2};
 
     int lineTracePower {35};              // 青線を数えながら走るときの速度
+    double lineTraceKp {0.7};             // ライントレースのPゲイン
+    double lineTraceKi {0.0};             // ライントレースのIゲイン
+    double lineTraceKd {0.0};             // ライントレースのDゲイン
     int blueConsecutiveCount {3};         // 青と連続何tick見たら1本と数えるか
 
     double zoneTurnDeg {90.0};            // ドロップゾーンへ向くための旋回角

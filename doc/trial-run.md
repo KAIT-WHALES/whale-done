@@ -240,6 +240,13 @@ ETラリーが時間切れで自分を飛ばすときは `Skipped` を返すの�
 > **アームが上がっている 1〜2 の区間はライントレースができず、直進で進む。**
 > 1つのセンサでコース面とボトルの色を両立させる構造になっているため。
 
+`Delivery4_Drop`（`DeliveryDropScene`）中の青線を数えながらのライントレースは
+`DeliveryDropSceneConfig` の `lineTraceKp` / `lineTraceKi` / `lineTraceKd`
+（既定は他シナリオと同じ 0.7 / 0.0 / 0.0）で調整できる。他の難所と違って
+`LineTrace` を直接メンバに持つ設計のため、`lineTracePower` と合わせてゲインも
+コンストラクタへ渡す形にしてある。青線を数えながら戻る区間（`ReturnCounting`）
+でも同じ `LineTrace` を使い回すので、この設定が両方に効く。
+
 ボトルの色はスタート準備時に決まり、リクエストできない（規約5.16.1）ので
 走行中に読む必要がある。読み取り結果は `DeliveryPlan` に入り、
 `DeliveryDropScene` が色から「何本目の青線で曲がるか」を決める。
