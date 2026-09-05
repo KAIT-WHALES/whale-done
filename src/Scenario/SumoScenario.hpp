@@ -11,14 +11,14 @@ struct SumoScenarioConfig {
     // 手順0: デリバリーで行った本数だけ青線を戻り、お団子まで行く
     int blueConsecutiveCount {3};               // 青と連続何tick見たら検知とみなすか
     double dangoTurnDeg {90.0};                 // お団子側へ向くための旋回角
-    int dangoTurnPower {40};                    // その旋回速度
+    int dangoTurnPower {-40};                    // その旋回速度
     double findLineMaxMm {600.0};               // 直進してもラインが見つからないときの上限
-    int findLinePower {40};                     // ラインを探すときの直進速度
+    int findLinePower {30};                     // ラインを探すときの直進速度
 
     // 手順1: お団子の青丸からボトル探索位置までの前進量。
     // 実測値（コース図から起こした値ではない）。
     double dangoAdvanceMm {147.6};
-    int lineTracePower {40};                    // ライントレースの基準速度
+    int lineTracePower {30};                    // ライントレースの基準速度
 
     double headingToleranceRad {0.15};          // 手順2/3: 角度整合の許容誤差（約9度）
     int postureTurnPower {40};                  // 手順2: 姿勢補正の旋回速度
