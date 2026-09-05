@@ -20,11 +20,11 @@ struct BottleDeliveryScenarioConfig {
     // 下げ切りの目標。0が電源投入時の位置だが、許容誤差5度ぶん手前で
     // 止まるとカラーセンサが前を向いたままになり、ライントレースができない。
     // 少しマイナス側を狙って機械的な下限へ押し当てる。
-    int32_t armLoweredDeg {-65};
+    int32_t armLoweredDeg {-90};
     int armPower {80};
 
     // ボトルへ寄りながら色を読む区間
-    int pickupApproachPower {40};
+    int pickupApproachPower {30};
     double pickupMaxApproachMm {400.0};
     int pickupRequiredConsecutive {3};
 

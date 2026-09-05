@@ -24,14 +24,14 @@ struct SumoScenarioConfig {
     int postureTurnPower {40};                  // 手順2: 姿勢補正の旋回速度
 
     double scanMaxAngleDeg {180.0};             // 手順3: 最大旋回角
-    int scanTurnPower {40};                     // 手順3: 探索旋回速度（止まらず旋回し続ける）
+    int scanTurnPower {-30};                     // 手順3: 探索旋回速度（止まらず旋回し続ける）
     int32_t bottleDetectionThresholdMm {200};   // 手順3: TRAWでのボトル検知距離閾値
     int detectRequiredConsecutive {3};          // 手順3: 何tick連続で検知したら確定とするか
     double lineIgnoreMarginRad {10.0 * 3.14159265358979 / 180.0};  // 手順3: 最大旋回角付近で黒線検知を無視する余裕角度（チャタリング対策）
 
     int approachPower {35};                     // 手順5: 接近時の直進速度
     double catchDistanceMm {60.0};              // 手順5: TRAW実測値でボトルをキャッチしたとみなす距離（目標50mm+余裕10mm）
-    int pushTurnPower {25};                     // 手順5: キャッチ後、押し出し方向（左）へ向き直す旋回速度
+    int pushTurnPower {35};                     // 手順5: キャッチ後、押し出し方向（左）へ向き直す旋回速度
 
     int pushPower {40};                         // 手順6: 押し出し速度
 
