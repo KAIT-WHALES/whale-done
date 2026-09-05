@@ -152,19 +152,23 @@ ETラリーだけは相撲からライン復帰で入ってくるので、お団
 | 3 | ET相撲 | 規約5.15 | **ライン復帰完了**（黒線の再検知） |
 | 4 | ETラリー | 規約5.17 | 全ゲート×周回数を通過（時間切れなら1つも走らず Skipped） |
 | 5 | ガレージ（フィニッシュ） | 規約5.14 | `holdSec` のあいだ完全停止（＝フィニッシュ成立） |
-| 6 | 通し走行 | − | 1(ライントレース)→2→3のあと、黒線が無くなるまでライントレースして終わる（暫定、下記参照） |
+| 6 | 通し走行 | − | 1(ライントレース)→2→3のあと、お団子の青丸検知から600mm直進して終わる（急遽の暫定、下記参照） |
 
 > 通し走行の先頭には項目1（ライントレース、既定設定＝青を見てから黒に戻るまで）を積む。
 > ライントレースも競技の一部（採点対象）であり省略できない。ボトルデリバリーの
 > 1シーン目はアーム上げ（青マーカーを見ない）なので、ここに挟んでも
 > マーカーを二重に消費することはない。
 
-> ⚠️ **暫定: 通し走行はET相撲のあとETラリー・ガレージへ進まない。**
-> ETラリーがまだ実装できていないため、相撲のあとは`LineTraceToEndScenario`
-> （黒線が完全に無くなるまでライントレースして停止するだけの代替シナリオ）で
-> 走行プログラムを終える。ETラリーの目処が立ったら
-> `TrialRunCatalog::addTrialRunScenarios` の `FullCourse` を元の
-> ラリー→ガレージの順に戻すこと（コメントアウトで残してある）。
+> ⚠️ **急遽の暫定対応: 通し走行はET相撲のお団子の青丸検知(0d)の直後で終わる。**
+> `SumoScenarioConfig::stopAtDangoBlue` を通し走行だけ `true` にしてあり、
+> 姿勢リセット・ボトル探索・キャッチ・押し出し・ライン復帰、その後の
+> ライントレース/ETラリー/ガレージは一切行わず、600mmまっすぐ進んで
+> 走行プログラムを終える。単体で「3: ET相撲」を試すときはこの影響を受けない
+> （詳細は後述の「3. ET相撲」を参照）。
+> この対応が不要になったら `TrialRunCatalog::addTrialRunScenarios` の
+> `FullCourse` をコメントアウトしてある元の形（`SumoScenario()` 既定設定 →
+> `LineTraceToEndScenario`）へ戻すこと。さらにETラリーの実装が済んだら、
+> その下にコメントアウトしてあるラリー→ガレージの順へ戻すこと。
 > 項目4・5（ETラリー・ガレージ単体）は影響を受けず、これまでどおり選べる。
 
 ### シナリオをまたぐときの扱い
@@ -311,13 +315,25 @@ ET相撲は常にこの固定本数だけ戻ればよい。
 | 0b | Sumo0b_TurnToDango | お団子側へ90度旋回 |
 | 0c | Sumo0c_FindLine | ラインが見つかるまで直進 |
 | 0d | Sumo0d_ToDangoBlue | ライントレースでお団子の青丸まで（青線とは別のしきい値で判定） |
-| 0e | Sumo0e_HeadingReset | **線と平行な向きを新しい heading=0 にする**（お団子の青丸検知から約80mm） |
+| 0e | Sumo0e_HeadingReset | **線と平行な向きを新しい heading=0 にする**（お団子の青丸検知から約160mm） |
 | 1 | Sumo1_Advance | お団子の青丸から 147.6mm 前進 |
 | 2 | Sumo2_PostureAlign | 黒ラインと平行になるよう姿勢補正（heading=0） |
 | 3 | Sumo3_BottleScanCatch | 左へ最大180度旋回し続けながらTRAWで探索→検知したら直進しキャッチ→左（押し出し方向）へ旋回 |
 | 4 | Sumo4_ForkScan | 探索で検知できなかったときだけ実行するフォーク走査 |
 | 5 | Sumo5_Push | 黒線に到達するまでボトルを押し出す |
 | 6 | Sumo6_ReleaseAndRecover | 離脱とライン復帰（`SumoReleaseScene`） |
+
+> ⚠️ **急遽の暫定対応: 通し走行（項目6）だけ、0dの直後に分岐する。**
+> `SumoScenarioConfig::stopAtDangoBlue` を `true` にすると、お団子の青丸を
+> 検知した直後（0eより後の 0e〜6 すべて）を行わず、代わりに
+> `Sumo0f_StopAtDangoBlueAdvance` で `stopAtDangoBlueAdvanceMm`（既定600mm）
+> だけまっすぐ進み、それで**走行プログラムを終える**（通し走行の
+> `TrialRunCatalog` がこのフラグを立てて積む。単体で「3: ET相撲」を試すときは
+> 既定の `false` のままなので、本来の姿勢リセット・ボトル探索・キャッチ・
+> 押し出しの動きに影響しない）。
+> この対応が不要になったら `TrialRunCatalog.cpp` の `FullCourse` を
+> コメントアウトしてある元の形（`SumoScenario()` 既定設定 →
+> `LineTraceToEndScenario`）へ戻すこと。
 
 戻る本数は `ctx.mission.deliveryBlueLineCount` を使う。デリバリーは実際に置いた
 色に関わらず常に黄色ゾーン基準の本数（既定2）をここに記録するので、この値も
@@ -468,9 +484,13 @@ ET相撲と同じ考え方で攻略する。**お団子（右ラインに並ぶ�
 
 #### 通し走行の暫定代替 — `LineTraceToEndScenario`
 
-上記のとおりETラリーが通し走行にまだ組み込めていないため、
-`TrialRunCatalog::addTrialRunScenarios` の `FullCourse` は現在
-相撲のあとこのシナリオへつなげている。中身は単純で、
+ETラリーが通し走行にまだ組み込めていないため用意したシナリオ。
+⚠️ **現在は「3. ET相撲」の項で説明した急遽の暫定対応
+（`stopAtDangoBlue`）がさらに手前で通し走行を打ち切るため、
+`TrialRunCatalog::addTrialRunScenarios` の `FullCourse` からは
+一時的に外れている**（コードは残してあり、コメントアウトで
+すぐ戻せる）。`stopAtDangoBlue` の対応が不要になったら、まずこの
+シナリオへの接続を戻すこと。中身は単純で、
 
 | # | シーン | 中身 |
 |---|---|---|
@@ -538,9 +558,9 @@ ET相撲と同じ考え方で攻略する。**お団子（右ラインに並ぶ�
 // src/Calculation/ColorClassifier.hpp
 constexpr CalibratedColor kFixedBlueWindow {
     /* valid           */ true,
-    /* hueMin, hueMax  */ 210, 217,
-    /* saturationMin, saturationMax */ 43, 68,
-    /* valueMin, valueMax */ 81, 89,
+    /* hueMin, hueMax  */ 206, 210,
+    /* saturationMin, saturationMax */ 43, 69,
+    /* valueMin, valueMax */ 60, 89,
 };
 ```
 
@@ -580,7 +600,7 @@ label を渡していないのでログは出ない）。
 | 設定 | 既定 | 意味 |
 |---|---|---|
 | `baseSpeed` | 35 | ライントレースの速度 |
-| `distanceMm` | 80.0 | このぶん進めば平行になっているとみなす距離（実機実測値） |
+| `distanceMm` | 160.0 | このぶん進めば平行になっているとみなす距離（実機実測値） |
 
 以前はライントレースのPIDが出す旋回操作量が小さいまま一定tick続いたことを
 「線に沿えている」の判定に使っていたが、指定距離だけ進めば十分という

@@ -44,6 +44,16 @@ RallyScenarioConfig makeRallyConfig(RallyGatePattern gatePattern, double skipAft
     return config;
 }
 
+// 通し走行だけ、お団子の青丸を検知した直後にまっすぐ進んで終える
+// （SumoScenarioConfig::stopAtDangoBlue参照）。単体で「3: ET相撲」を
+// 試すときは既定の SumoScenarioConfig{} のままなので、本来の
+// ボトル探索・キャッチ・押し出しの動きに影響しない。
+SumoScenarioConfig makeFullCourseSumoConfig() {
+    SumoScenarioConfig config;
+    config.stopAtDangoBlue = true;
+    return config;
+}
+
 }  // namespace
 
 void addTrialRunScenarios(ScenarioRunner& runner, TrialRunItem item,
@@ -81,19 +91,27 @@ void addTrialRunScenarios(ScenarioRunner& runner, TrialRunItem item,
             // で先頭に積んでも二重にマーカーを消費することはない。
             runner.addScenario(std::make_unique<LineTraceScenario>());
             runner.addScenario(std::make_unique<BottleDeliveryScenario>());
-            runner.addScenario(std::make_unique<SumoScenario>());
 
+            // ⚠️急遽の暫定対応: お団子の青丸を検知したら600mmまっすぐ進んで
+            // 走行プログラムを終える（SumoScenarioConfig::stopAtDangoBlue）。
+            // 姿勢リセット・ボトル探索・キャッチ・押し出し・ライン復帰、
+            // その後のライントレース/ラリー/ガレージは一切行わない。
+            // この対応が不要になったら、下のコメントアウトへ戻すこと
+            // （さらにETラリーの目処が立ったら、その下のコメントアウトへ）。
+            runner.addScenario(std::make_unique<SumoScenario>(makeFullCourseSumoConfig()));
+            return;
+            // runner.addScenario(std::make_unique<SumoScenario>());
+            //
             // ⚠️ 暫定: ETラリーがまだ実装できていないため、相撲のあとは
             // Rally/Garageへ進む代わりに、黒線が無くなるまでライントレースして
             // 走行プログラムを終える（LineTraceToEndScenario参照）。
             // ETラリーの目処が立ったら、この1行を外して下のコメントアウトを
             // 戻すこと。
-            runner.addScenario(std::make_unique<LineTraceToEndScenario>());
+            // runner.addScenario(std::make_unique<LineTraceToEndScenario>());
             // 時間が残っていなければラリーは自分でSkippedを返してガレージへ譲る
             // runner.addScenario(std::make_unique<RallyScenario>(
             //     makeRallyConfig(gatePattern, kFullCourseRallySkipSec)));
             // runner.addScenario(std::make_unique<GarageScenario>());
-            return;
     }
 }
 

@@ -35,7 +35,7 @@ bool withinColorWindow(int32_t hue, int32_t saturation, int32_t value,
 // コードで固定した青の判定窓。
 // 以前は起動時にハブのボタンで実測して埋めていたが、会場ごとにここを
 // 直接書き換える運用に変えたため、ボタン操作によるキャリブレーションは廃止した。
-// 実機で実測した値（H=210〜217 S=43〜68 V=81〜89）に更新し、有効化している。
+// 実機で実測した値（H=206〜210 S=43〜69 V=60〜89）に更新し、有効化している。
 constexpr CalibratedColor kFixedBlueWindow {
     /* valid           */ true,
     /* hueMin, hueMax  */ 206, 210,

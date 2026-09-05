@@ -12,7 +12,7 @@ struct HeadingResetSceneConfig {
     double ki {0.0};
     double kd {0.0};
     // このぶんライントレースで直進すれば、線と平行になっているとみなす距離。
-    // 実機で実測した値（お団子の青丸を検知してから約80mm）
+    // 実機で実測した値（お団子の青丸を検知してから約160mm）
     double distanceMm {160.0};
 };
 

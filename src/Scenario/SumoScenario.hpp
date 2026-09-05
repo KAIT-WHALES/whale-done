@@ -44,6 +44,15 @@ struct SumoScenarioConfig {
     int releaseBackPower {40};
     int recoveryPivotPower {40};                // ライン復帰の軸足旋回の出力
     double recoveryMaxAngleDeg {180.0};         // 旋回しても線に戻れないときの打ち切り角
+
+    // ⚠️急遽の暫定対応。通し走行でだけ true にする。
+    // true にすると、お団子の青丸（Sumo0d_ToDangoBlue）を検知した直後に
+    // stopAtDangoBlueAdvanceMm だけまっすぐ進んで終わる。
+    // 姿勢リセット・ボトル探索・キャッチ・押し出しは一切行わない。
+    // 単体で「3: ET相撲」を試すときは false のままにして、本来の相撲の
+    // 動きを試せるようにする。
+    bool stopAtDangoBlue {false};
+    double stopAtDangoBlueAdvanceMm {600.0};
 };
 
 // ET相撲シナリオ：doc/sumo.mdの動作シーケンス（手順1〜5）を
@@ -72,6 +81,10 @@ struct SumoScenarioConfig {
 //
 // 各シーンが BottleDetection を見て自身の実行可否を内部で判断する。
 // シナリオは分岐を持たず、SceneRunner::tick を呼ぶだけである。
+//
+// ⚠️ config.stopAtDangoBlue が true のときは例外で、手順0dの直後に
+// 分岐する。手順0e以降（姿勢リセット・ボトル探索・キャッチ・押し出し・
+// 離脱復帰）を一切行わず、stopAtDangoBlueAdvanceMm だけ直進して終わる。
 class SumoScenario : public IScenario {
 public:
     explicit SumoScenario(const SumoScenarioConfig& config = SumoScenarioConfig{});

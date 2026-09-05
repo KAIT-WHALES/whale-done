@@ -86,6 +86,21 @@ void SumoScenario::onEnter(RobotContext& ctx) {
                                          &kDangoColorThresholds),
         "Sumo0d_ToDangoBlue"));
 
+    if (config_.stopAtDangoBlue) {
+        // ⚠️急遽の暫定対応: お団子の青丸を検知したら、以降の姿勢リセット・
+        // ボトル探索・キャッチ・押し出しは一切行わず、まっすぐ進んで終える
+        sceneRunner_.addScene(std::make_unique<DrivingScene>(
+            std::make_unique<StraightDriving>(config_.findLinePower),
+            std::make_unique<DistanceJudgement>(config_.stopAtDangoBlueAdvanceMm),
+            "Sumo0f_StopAtDangoBlueAdvance"));
+
+        sceneRunner_.start(ctx);
+        fprintf(ctx.device.fp,
+                "[SumoScenario] onEnter（⚠️暫定: お団子の青丸検知後%.0fmm直進して終了）\n",
+                config_.stopAtDangoBlueAdvanceMm);
+        return;
+    }
+
     // 線と平行になった向きを新しい heading=0 にする。
     // 以降の姿勢補正・探索・接近はこの向きを基準に動く
     sceneRunner_.addScene(std::make_unique<HeadingResetScene>(
