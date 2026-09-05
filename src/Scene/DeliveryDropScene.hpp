@@ -39,7 +39,7 @@ struct DeliveryDropSceneConfig {
     // 前進(zoneEntryMm)より後退が短いと線から外れたまま次のシナリオへ渡してしまうので、
     // 線まで戻ることを終了条件にする。
     // backUntilLine を false にすると releaseBackMm だけ下がる（線を見失うときの保険）。
-    bool backUntilLine {true};
+    bool backUntilLine {false};
     double releaseBackMm {150.0};         // backUntilLine が false のときの後退距離
     double maxReleaseBackMm {400.0};      // 線が見つからないときに諦める上限距離
 };
