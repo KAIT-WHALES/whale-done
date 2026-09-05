@@ -5,6 +5,7 @@
 #include "BottleDeliveryScenario.hpp"
 #include "RallyScenario.hpp"
 #include "GarageScenario.hpp"
+#include "LineTraceToEndScenario.hpp"
 
 namespace kait {
 
@@ -79,10 +80,17 @@ void addTrialRunScenarios(ScenarioRunner& runner, TrialRunItem item,
             // ここに固定距離の走行を挟むとその青マーカーを行き過ぎてしまうため。
             runner.addScenario(std::make_unique<BottleDeliveryScenario>());
             runner.addScenario(std::make_unique<SumoScenario>());
+
+            // ⚠️ 暫定: ETラリーがまだ実装できていないため、相撲のあとは
+            // Rally/Garageへ進む代わりに、黒線が無くなるまでライントレースして
+            // 走行プログラムを終える（LineTraceToEndScenario参照）。
+            // ETラリーの目処が立ったら、この1行を外して下のコメントアウトを
+            // 戻すこと。
+            runner.addScenario(std::make_unique<LineTraceToEndScenario>());
             // 時間が残っていなければラリーは自分でSkippedを返してガレージへ譲る
-            runner.addScenario(std::make_unique<RallyScenario>(
-                makeRallyConfig(gatePattern, kFullCourseRallySkipSec)));
-            runner.addScenario(std::make_unique<GarageScenario>());
+            // runner.addScenario(std::make_unique<RallyScenario>(
+            //     makeRallyConfig(gatePattern, kFullCourseRallySkipSec)));
+            // runner.addScenario(std::make_unique<GarageScenario>());
             return;
     }
 }
