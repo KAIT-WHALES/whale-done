@@ -25,7 +25,7 @@ public:
     explicit ColorJudgement(CourseColor targetColor,
                             int requiredConsecutiveCount = 3,
                             const char* label = nullptr,
-                            int minGapConsecutiveCount = 5);
+                            int minGapConsecutiveCount = 10);
     bool judge(RobotContext& ctx) override;
     void reset() override;
 

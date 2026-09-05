@@ -26,7 +26,7 @@ public:
     explicit ColorCountJudgement(CourseColor targetColor,
                                  int targetCount,
                                  int requiredConsecutiveCount = 3,
-                                 int minGapConsecutiveCount = 5);
+                                 int minGapConsecutiveCount = 10);
     bool judge(RobotContext& ctx) override;
     void reset() override;
 
