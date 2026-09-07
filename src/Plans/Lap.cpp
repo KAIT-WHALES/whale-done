@@ -10,7 +10,13 @@ void makeLapPlan(Plan& plan) {
     plan.step("1_ライントレース")
         .lineTrace(40)
         .untilColor(Color::Blue)  // 本命：青マーカーを見つけたら止まる
-        .untilSec(20);          // 保険：見つからなくても20秒で止まる
+        .untilSec(60)            // 保険：見つからなくても60秒で止まる
+        .watch([]{
+            // 黒線を誤検知して止まる場合があるため、常にHSV値をログに出す。
+            kait::ColorSensor::HSV hsv;
+            robot().color.getHSV(hsv);
+            robot().print("h: %d, s: %d, v: %d\n", hsv.h, hsv.s, hsv.v);
+        });
 }
 
 }
