@@ -162,12 +162,46 @@ bool          pup_force_sensor_touched(pup_device_t *pdev);
 
 ```c
 pup_device_t *pup_ultrasonic_sensor_get_device(pbio_port_id_t port);
-int32_t       pup_ultrasonic_sensor_distance(pup_device_t *pdev);   /* [mm]、検出なしは負値 */
+int32_t       pup_ultrasonic_sensor_distance(pup_device_t *pdev);   /* [mm]、検出なしは負値。内部は DISTL */
 bool          pup_ultrasonic_sensor_presence(pup_device_t *pdev);   /* 他の超音波源の存在検知 */
 pbio_error_t  pup_ultrasonic_sensor_light_set(pup_device_t *pdev, ...);
 pbio_error_t  pup_ultrasonic_sensor_light_on(pup_device_t *pdev);
 pbio_error_t  pup_ultrasonic_sensor_light_off(pup_device_t *pdev);
 ```
+
+SPIKE API の `getDistance()` / `pup_ultrasonic_sensor_distance()` は **DISTL**（加工済み mm）を返す。
+弱いエコーは **-1**（無反射）になる。ボトルのような曲面ではこれが起きやすい。
+
+生の往復エコー時間が要るときは pbio を直接叩く（`sumo-probe-detect` がこれ）：
+
+> ⚠️ **ここから下は実体ヘッダ未確認。** このファイルの他の節と違い、`pup_device_get_values()` と
+> `PBIO_IODEV_MODE_*` は `sumo-probe-detect` の実装から起こしたもので、ヘッダから抽出していない。
+> **戻り値の型・引数・宣言ヘッダ・7.1 に足すべき `#include` を、ローカルで確認して直すこと**：
+>
+> ```
+> grep -rn "pup_device_get_values\|PUP_ULTRASONIC_SENSOR__" ~/etrobo/spike-rt/drivers/include/
+> ```
+
+```c
+pup_device_t *pdev = pup_ultrasonic_sensor_get_device(PBIO_PORT_ID_F);
+int32_t traw_us = 0;
+pbio_error_t err = pup_device_get_values(
+    pdev, PBIO_IODEV_MODE_PUP_ULTRASONIC_SENSOR__TRAW, &traw_us);
+/* 距離[mm] = TRAW[µs] × 343 / 2000（音速 343 m/s、往復） */
+```
+
+| # | モード | 型 | 単位 | 内容 |
+|---|---|---|---|---|
+| 0 | DISTL | int16 | mm | SPIKE API が使う長距離測距。弱いエコーは -1 |
+| 1 | DISTS | int16 | mm | 短距離高速 |
+| 4 | **TRAW** | int32 | **µs** | **生の往復エコー時間**（14577µs ≒ 2500mm） |
+| 7 | ADRAW | int16 | – | 受信振幅の生値 ⚠️**未確認**（名前からの推測。使う前にヘッダで確認する） |
+
+**この表は使うモードだけ抜いたもの。** 2 / 3 / 5 / 6 / 8 は調べていないだけで、欠番ではない。
+
+モード切替のあと **50ms は stale データ**が返る。計測中に DISTL と TRAW を往復しないこと。
+`-1` はドライバエラーではなく DISTL の「エコーなし」。
+エラーと分けたいなら、`pup_device_get_values()` がステータスを返すかどうかを上の ⚠️ と合わせて確認すること。
 
 ---
 
