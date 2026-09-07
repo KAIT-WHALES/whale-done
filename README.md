@@ -44,6 +44,7 @@ Make や Docker の入れ方、ビルドや書き込みで詰まったときは�
     ├── build.md      # ビルドと書き込み
     ├── git-remotes.md # origin と domain-doc のリモート
     ├── design/       # 走らせ方の書き方と、設計の記録
+    ├── rally.md      # ETラリーの攻略メモ
     └── domain-doc/   # 競技・走行体の資料（別リポジトリ）
 ```
 
