@@ -14,7 +14,7 @@ namespace {
 
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
 // ライントレース（黒と白の中間の明るさをなぞる）
-constexpr double kLineKp = 0.7;  // 明るさのズレに対する曲がり方の強さ
+constexpr double kLineKp = 0.5;  // 明るさのズレに対する曲がり方の強さ
 constexpr double kLineKi = 0.0;
 constexpr double kLineKd = 0.0;
 

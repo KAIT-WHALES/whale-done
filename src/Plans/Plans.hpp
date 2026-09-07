@@ -8,5 +8,6 @@ namespace kait {
 // 難所ごとの台本。app.cpp がどれか1つを組み立てて走らせる。
 void makeSamplePlan(Plan& plan);      // 書き方の見本
 void makeArmTestPlan(Plan& plan);     // アームの動作確認
+void makeLapPlan(Plan& plan);         // 周回
 
 }  // namespace kait
