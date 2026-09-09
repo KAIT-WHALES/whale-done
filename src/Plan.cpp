@@ -1,0 +1,129 @@
+// 区間を上から順に実行する仕組み。台本を書くだけなら読まなくてよい。
+//
+//   毎周期 Plan::tick() が呼ばれ、いまの区間について次の順で処理する。
+//     1. .watch() を実行する（観測はいちばん先。終了条件が最新の値を見られるように）
+//     2. 終了条件を書いた順に見る。最初に成立したもので区間を終える（モータは止める）
+//     3. どれも成立しなければ .move() を実行する
+#include "Plan.hpp"
+
+#include <cmath>
+
+#include "Robot.hpp"
+
+namespace kait {
+
+// ---------------------------------------------------------------- 区間 --
+
+Step& Step::move(Move how) {
+  move_ = std::move(how);
+  return *this;
+}
+
+Step& Step::stay() {
+  return move([] { robot().stop(); });
+}
+
+Step& Step::until(Until condition, const char* reason) {
+  conditions_.push_back(Condition{std::move(condition), reason});
+  return *this;
+}
+
+Step& Step::untilMm(double mm) {
+  return until([mm] { return robot().stepMm >= mm; }, "距離に到達");
+}
+
+Step& Step::untilDeg(double deg) {
+  // 左まわりでも右まわりでも「回った量」で見るので絶対値で比べる
+  return until([deg] { return std::abs(robot().stepDeg) >= std::abs(deg); }, "回転量に到達");
+}
+
+Step& Step::untilSec(double sec) {
+  return until([sec] { return robot().stepSec >= sec; }, "時間が経過");
+}
+
+Step& Step::onStart(std::function<void()> action) {
+  onStarts_.push_back(std::move(action));
+  return *this;
+}
+
+Step& Step::watch(std::function<void()> action) {
+  watches_.push_back(std::move(action));
+  return *this;
+}
+
+Step& Step::skipIf(Until condition) {
+  skip_ = std::move(condition);
+  return *this;
+}
+
+void Step::begin() {
+  for (auto& action : onStarts_) {
+    action();
+  }
+}
+
+const char* Step::run() {
+  for (auto& action : watches_) {
+    action();
+  }
+  for (auto& condition : conditions_) {
+    if (condition.check()) {
+      return condition.reason.c_str();
+    }
+  }
+  if (move_) {
+    move_();
+  }
+  return nullptr;
+}
+
+// ---------------------------------------------------------------- 台本 --
+
+Step& Plan::step(const char* name) {
+  steps_.emplace_back(name);
+  return steps_.back();
+}
+
+void Plan::clear() {
+  steps_.clear();
+  index_ = 0;
+  started_ = false;
+}
+
+void Plan::tick() {
+  // まだ始めていない区間があれば、飛ばすものを飛ばして開始する
+  while (!started_ && !finished()) {
+    Step& current = steps_[index_];
+    if (current.shouldSkip()) {
+      robot().print("[%s] skipIfの条件が成立したので飛ばした\n", current.name());
+      ++index_;
+      continue;
+    }
+    if (!current.hasCondition()) {
+      // 終了条件がないと永久に走り続けてしまうので、走らせずに飛ばす
+      robot().print("[%s] 終了条件がないので飛ばした（until...の書き忘れ）\n", current.name());
+      ++index_;
+      continue;
+    }
+    robot().startStep();
+    current.begin();
+    robot().print("[%s] 開始\n", current.name());
+    started_ = true;
+  }
+  if (finished()) {
+    return;
+  }
+
+  Step& current = steps_[index_];
+  const char* reason = current.run();
+  if (reason == nullptr) {
+    return;
+  }
+
+  robot().stop();
+  robot().print("[%s] 終了: %s\n", current.name(), reason);
+  ++index_;
+  started_ = false;
+}
+
+}  // namespace kait

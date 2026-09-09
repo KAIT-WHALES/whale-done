@@ -1,0 +1,140 @@
+#pragma once
+
+#include <cstddef>
+#include <deque>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "Color.hpp"
+
+namespace kait {
+
+// ============================================================================
+//  台本(Plan)の書き方  ―― 走らせ方を変えたいときに読むのはここだけ ――
+// ============================================================================
+//
+// 走行は「区間(Step)」を上から順に実行するだけの仕組み。
+// 1つの区間は【どう走るか】1つと【いつ止まるか】1つ以上でできている。
+//
+//     plan.step("1_移動")   .lineTrace(40).untilMm(100);
+//     plan.step("2_姿勢補正").turnTo(0);
+//     plan.step("3_押し出し").straight(40).untilBlackLine();
+//
+// 単位は「度(deg)」と「ミリメートル(mm)」と「秒」。ラジアンは出てこない。
+//
+// ---- どう走るか（1区間に1つ） ------------------------------------------
+//   .straight(power)              まっすぐ進む
+//   .lineTrace(power)             黒線をなぞって進む（既定：右エッジ）
+//   .lineTrace(power, Edge::Left) 黒線の反対側（左エッジ）をなぞって進む
+//   .spin(power)          その場で回る（+で右まわり / -で左まわり）
+//   .turnTo(deg)          決めた向きに向き直る（0度＝前方）
+//   .turnTo([]{ ... })    向きが走る直前まで決まらないとき（探索の結果など）
+//   .armTo(deg)           アームを指定角度まで動かす（走行はしない。電源投入時が0度）
+//   .stay()               止まったまま
+//   .move([]{ ... })      自作の走り方（毎周期呼ばれる。モータへ出力する）
+//
+// ---- いつ止まるか（何個でも書ける。書いた順が優先度） --------------------
+//   .untilMm(mm)          その距離だけ進んだ
+//   .untilDeg(deg)        その角度だけ回った
+//   .untilSec(sec)        その秒数が過ぎた
+//   .untilBlackLine()     黒線を見つけた（キャリブレーション済みの反射光で見る）
+//   .untilColor(色)       指定した色を見つけた（カラーセンサのHSVで見る）
+//                         色は Color::Black / White / Red / Yellow / Green / Blue
+//   .until([]{ ... })     自作の終了条件（trueを返したら次の区間へ）
+//   ※ .turnTo() と .armTo() は「目標に着いたら止まる」が自動でつく。
+//
+// ---- そのほか -----------------------------------------------------------
+//   .onStart([]{ ... })   区間の開始時に1回だけ実行する
+//   .watch([]{ ... })     毎周期実行する（センサの記録など）
+//   .skipIf([]{ ... })    条件が真なら、この区間を飛ばす
+//
+// ---- 走行体を触る -------------------------------------------------------
+//   自作の走り方・終了条件の中では robot() で走行体に触る。
+//     robot().stepMm / stepDeg / stepSec   この区間が始まってからの進み具合
+//     robot().headingDeg                   いまの向き（前が0度、左まわりで増える）
+//     robot().sonar.getDistance()          距離センサ [mm]
+//     robot().color.getReflection()        カラーセンサの反射光
+//     robot().motor.setPower(right, left)  モータへ出力する
+//   一覧は src/Robot.hpp にある。
+//
+// ---- 区間の中で「次にやること」が変わるとき ------------------------------
+//   1つの区間の中で状態が移り変わる動き（探索の 旋回⇄停止 の往復など）は、
+//   台本には書かず、ふつうのクラスを1つ書いて .move() で差し込む。
+//   手本は src/Plans/Sumo.cpp の BottleScan。
+// ============================================================================
+
+using Move = std::function<void()>;   // 毎周期呼ばれる。モータへ出力する
+using Until = std::function<bool()>;  // trueを返したら次の区間へ進む
+
+// ラインのどちら側をなぞるか（センサーからみてラインがある側）。
+// 実機で曲がる向きが逆だったら、src/Moves.cpp の lineTrace() の符号を入れ替える。
+enum class Edge { Right, Left };
+
+class Step {
+ public:
+  explicit Step(const char* name) : name_(name) {}
+
+  // ── どう走るか（中身は src/Moves.cpp） ──
+  Step& straight(int power);
+  Step& lineTrace(int power, Edge edge = Edge::Right);
+  Step& spin(int power);
+  Step& turnTo(double deg, int power = 25, double toleranceDeg = 9.0);
+  Step& turnTo(std::function<double()> deg, int power = 25, double toleranceDeg = 9.0);
+  Step& armTo(double deg, int power = 25, double toleranceDeg = 5.0);
+  Step& stay();
+  Step& move(Move how);
+
+  // ── いつ止まるか ──
+  Step& untilMm(double mm);
+  Step& untilDeg(double deg);
+  Step& untilSec(double sec);
+  Step& untilBlackLine();
+  Step& untilColor(Color color);
+  Step& until(Until condition, const char* reason = "自作の条件");
+
+  // ── そのほか ──
+  Step& onStart(std::function<void()> action);
+  Step& watch(std::function<void()> action);
+  Step& skipIf(Until condition);
+
+  // ── ここから下は実行の仕組み（台本を書くだけなら読まなくてよい） ──
+  const char* name() const { return name_.c_str(); }
+  bool hasCondition() const { return !conditions_.empty(); }
+  bool shouldSkip() const { return skip_ && skip_(); }
+  void begin();
+  // 1周期ぶん実行する。終わったなら、その理由を返す（続くなら nullptr）。
+  const char* run();
+
+ private:
+  struct Condition {
+    Until check;
+    std::string reason;
+  };
+
+  std::string name_;
+  Move move_;
+  std::vector<Condition> conditions_;
+  std::vector<std::function<void()>> onStarts_;
+  std::vector<std::function<void()>> watches_;
+  Until skip_;
+};
+
+// 区間を並べたもの。難所ひとつぶんの攻略手順にあたる。
+class Plan {
+ public:
+  // 区間を1つ足して、その設定用の参照を返す。
+  Step& step(const char* name);
+
+  void tick();  // 周期タスクから毎回呼ぶ
+  bool finished() const { return index_ >= steps_.size(); }
+  void clear();
+
+ private:
+  // step() が返す参照が後から無効にならないよう、要素が動かない deque で持つ。
+  std::deque<Step> steps_;
+  std::size_t index_ {0};
+  bool started_ {false};
+};
+
+}  // namespace kait

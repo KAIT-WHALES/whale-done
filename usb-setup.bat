@@ -23,7 +23,7 @@ powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ^
   "$dev=Get-Lego; if(-not $dev){ Write-Host 'ERROR: LEGO USB not found. Hub is not connected.' -ForegroundColor Red; exit 3 };" ^
   "Write-Host ('USB_BUSID='+$dev.BusId+'  '+$dev.Description);" ^
   "if($dev.ClientIPAddress){ Write-Host ('Already attached: '+$dev.ClientIPAddress); exit 0 };" ^
-  "usbipd bind --busid $dev.BusId 2>$null | Out-Null;" ^
+  "$ErrorActionPreference='Continue'; usbipd bind --busid $dev.BusId 2>$null | Out-Null; $ErrorActionPreference='Stop';" ^
   "Write-Host 'Attaching to WSL...';" ^
   "Start-Process -FilePath 'usbipd' -ArgumentList @('attach','--wsl','--busid',$dev.BusId,'--auto-attach') -WindowStyle Hidden;" ^
   "$ok=$false; for($i=0;$i -lt 20;$i++){ Start-Sleep -Seconds 1; $dev=Get-Lego; if($dev -and $dev.ClientIPAddress){ Write-Host ('USB attach OK (BUSID='+$dev.BusId+')'); $ok=$true; break } };" ^

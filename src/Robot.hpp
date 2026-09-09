@@ -1,0 +1,80 @@
+// テストから差し替えられるよう、#pragma once ではなくガード名で守る
+// （test/fake/Robot.hpp がこのガード名を先に定義して、偽物と入れ替わる）。
+#ifndef KAIT_ROBOT_HPP
+#define KAIT_ROBOT_HPP
+
+#include <cstdint>
+#include <cstdio>
+
+#include "Device/Button.hpp"
+#include "Device/Clock.hpp"
+#include "Device/ColorSensor.hpp"
+#include "Device/Display.hpp"
+#include "Device/GyroSensor.hpp"
+#include "Device/MotorController.hpp"
+#include "Device/UltrasonicSensor.hpp"
+
+// SPIKE-RT (TOPPERS/ASP3) のヘッダが alignof をマクロとして定義すると
+// C++標準ライブラリのテンプレートが壊れるため、ここで解除する。
+#ifdef alignof
+#undef alignof
+#endif
+
+namespace kait {
+
+// 走行体そのもの。センサ・モータと、毎周期更新される計測値を持つ。
+// 実機は1台しかないので、どこからでも robot() で触る。
+struct Robot {
+  // ── 部品 ───────────────────────────────────────────────
+  ColorSensor color;
+  GyroSensor gyro;
+  MotorController motor;
+  Display display;
+  Button button;
+  UltrasonicSensor sonar;
+  Clock clock;
+  FILE* log {nullptr};  // Bluetoothシリアル。ログは print() から出す
+
+  // ── キャリブレーションで決まる値（src/Calibration.cpp が入れる） ──
+  int blackBrightness {0};
+  int whiteBrightness {60};
+  int targetBrightness {30};  // 黒と白の中間。ライントレースと黒線検知の境目
+  bool leftCourse {true};
+
+  // ── 毎周期更新される計測値（台本からは読むだけ） ──────────
+  double deltaSec {0.008};   // 周期タスクの間隔 [秒]
+  double elapsedSec {0.0};   // 競技開始からの経過 [秒]
+  double headingDeg {0.0};   // いまの向き [度]。前方が0度、左を向くと増える（-180〜180）
+  double travelledMm {0.0};  // 起動からの走行距離 [mm]（バックしても減らない）
+  double rotatedDeg {0.0};   // 起動からの回転量 [度]（符号つき。180度を超えても積算する）
+
+  // ── いまの区間が始まってからの進み具合（終了条件はここを見る） ──
+  double stepMm {0.0};
+  double stepDeg {0.0};
+  double stepSec {0.0};
+
+  void update();     // 周期タスクから毎回呼ぶ。上の計測値を今の値にする
+  void startStep();  // 区間の始まりで呼ぶ。step... を0に戻す
+  void stop();       // モータを止める
+  void print(const char* format, ...);  // Bluetoothシリアルへログを出す
+
+ private:
+  // update() が差分を取るために覚えておく値
+  int32_t prevLeftCount_ {0};
+  int32_t prevRightCount_ {0};
+  bool initialized_ {false};
+  double stepStartMm_ {0.0};
+  double stepStartDeg_ {0.0};
+  double stepStartSec_ {0.0};
+};
+
+// 走行体は1台だけ。app.cpp が起動時に setRobot() で登録する。
+Robot& robot();
+void setRobot(Robot& r);
+
+// 角度を -180〜180 に丸める
+double normalizeDeg(double deg);
+
+}  // namespace kait
+
+#endif  // KAIT_ROBOT_HPP

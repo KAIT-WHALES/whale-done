@@ -13,6 +13,7 @@ SPIKE Prime（Re-HackS）向けの SPIKE-RT アプリケーションです。
 ```bash
 make build    # asp.bin を作る
 make upload   # 実機へ書く（ハブは DFU モード）
+make test     # 台本の実行順序をPCで確認する（実機不要）
 make help     # コマンドと実行モードの確認
 ```
 
@@ -29,15 +30,15 @@ Make や Docker の入れ方、ビルドや書き込みで詰まったときは�
 ├── Dockerfile        # ビルド用イメージ（SPIKE-RT とクロスコンパイラ）
 ├── compose.yml
 ├── usb-setup.bat     # Windows / WSL で USB を渡す（make upload が自動実行）
-├── app.cpp / app.cfg / app.h
-├── src/              # アプリケーション
-│   ├── Control/      # シナリオ・シーンの実行管理
-│   ├── Scenario/     # 難所全体の流れ
-│   ├── Scene/        # 難所の中の状態
-│   ├── driving/      # 走行
-│   ├── Judgement/    # 判定
-│   ├── Device/       # センサ・モータのラッパ
-│   └── Calculation/  # 自己位置推定・PID など
+├── app.cpp / app.cfg / app.h   # 入口
+├── src/
+│   ├── Plans/        # 台本（難所ごとの走る手順）★ ふだん編集するのはここ
+│   ├── Plan.hpp/.cpp # 区間を順に実行する仕組み（先頭に書き方のカタログ）
+│   ├── Moves.cpp     # 走り方の中身（モータへの出力はここだけ）
+│   ├── Robot.hpp/.cpp# 走行体（センサと毎周期の計測値）
+│   ├── Calibration.cpp # 明るさ測定とコース選択
+│   └── Device/       # センサ・モータのラッパ
+├── test/             # PCで動く実行順序のテスト（make test）
 └── doc/
     ├── setup.md      # Make / Docker の導入
     ├── build.md      # ビルドと書き込み
@@ -48,4 +49,4 @@ Make や Docker の入れ方、ビルドや書き込みで詰まったときは�
     └── team/         # チームの検討メモ・シーケンス図・クラス図
 ```
 
-パッケージの役割は [AGENTS.md](AGENTS.md)、競技まわりは [doc/guide/](doc/guide/) を参照してください。Git は `origin`（whale-done）だけを使います。
+パッケージの役割は [AGENTS.md](AGENTS.md)、競技まわりは [doc/guide/](doc/guide/) を参照してください。
