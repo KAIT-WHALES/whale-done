@@ -13,6 +13,9 @@
 
 ## コミットメッセージ
 
+AI エージェントと、慣れた開発者はこの節に従う。
+初学者は当面 `doc/git.md` の簡易ルール（コミットはやったことだけ、ブランチは `名前/やること`）でよい。
+
 [Conventional Commits](https://www.conventionalcommits.org/ja/v1.0.0/) に従い、要約は日本語で書く。
 `<type>` は英語、その後ろの説明は日本語。scope は任意。
 
@@ -81,6 +84,10 @@ docs: セットアップ手順を doc/setup.md に分離する
 `origin` だけを使う。本体もドキュメントも同じリポジトリ
 （[KAIT-WHALES/whale-done](https://github.com/KAIT-WHALES/whale-done)）にある。
 `git pull` / `git push` / PR はすべて `origin`。
+
+`main` にはルールセットを設定してあり直接 push できない。変更は派生ブランチ →
+PR 経由で入れる。ユーザーがブランチ作成・staging・commit・push・PR 作成で詰まったら
+`doc/git.md` の手順を示すこと。
 
 ## 競技・ドメイン資料
 
