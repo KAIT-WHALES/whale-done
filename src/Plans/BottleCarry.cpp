@@ -2,8 +2,6 @@
 //
 // 走る順番・調整値はこのファイルを上から読めば分かる。
 // 書き方の一覧は src/Plan.hpp の先頭にある。
-#include <algorithm>
-#include <cmath>
 #include <memory>
 
 #include "Plans.hpp"
@@ -25,7 +23,7 @@ constexpr double kArmRaiseTimeoutSec = 3.0;
 constexpr int kPickupPower = 40;
 constexpr int kArmHoldPower = 25;  // 直進中も上げ姿勢を保つための最低出力
 constexpr double kPickupMaxMm = 400.0;
-constexpr int kBottleColorHits = 3;  // 連続何tick同じ色を見たら確定するか
+// 何tick続けて同じ色を見たら確定するかは src/Moves.cpp の kColorHits（青線の検知も同じ）
 
 // 3. アーム下げ（機械的な0より少し押し込んでセンサを確実にコース面へ戻す）
 constexpr double kArmLoweredDeg = -15.0;
@@ -33,7 +31,6 @@ constexpr double kArmLowerTimeoutSec = 4.0;
 
 // 4. 運搬（青線を数えながらライントレースし、ボトルの色に応じた本数目で曲がる）
 constexpr int kCarryPower = 40;
-constexpr int kBlueConsecutiveTicks = 3;
 constexpr int kYellowLineCount = 2;
 constexpr int kBlueLineCount = 3;
 constexpr int kRedLineCount = 4;
@@ -57,93 +54,8 @@ constexpr int kFinishTurnPower = 40;
 constexpr double kStopSec = 0.5;
 // ═════════════════════════════════════════════════════════════════════
 
-// 手順2：ボトルの色識別。赤・青・黄のいずれかを連続 kBottleColorHits 回
-// 検知したら確定する。1区間の中で「まだ確定していない」→「確定した」と
-// 状態が移り変わるので、Sumo.cpp の BottleScan と同じ形のクラスで書く。
-class BottleColorScan {
- public:
-  void begin() {
-    current_ = Color::None;
-    confirmed_ = Color::None;
-    consecutive_ = 0;
-    done_ = false;
-  }
-
-  // 毎周期呼ばれる
-  void tick() {
-    if (done_) {
-      return;
-    }
-    ColorSensor::HSV hsv;
-    robot().color.getHSV(hsv);  // センサ自身のLEDで照らして測る
-    const Color seen = classifyColor(hsv.h, hsv.s, hsv.v);
-    const bool isBottleColor = (seen == Color::Red || seen == Color::Yellow || seen == Color::Blue);
-
-    if (isBottleColor && seen == current_) {
-      ++consecutive_;
-    } else {
-      current_ = seen;
-      consecutive_ = isBottleColor ? 1 : 0;
-    }
-
-    if (isBottleColor && consecutive_ >= kBottleColorHits) {
-      confirmed_ = current_;
-      done_ = true;
-      robot().print("  色識別: 確定（%s）\n", colorReason(confirmed_));
-    }
-  }
-
-  bool finished() const { return done_; }
-  Color color() const { return confirmed_; }
-
- private:
-  Color current_ {Color::None};
-  Color confirmed_ {Color::None};
-  int consecutive_ {0};
-  bool done_ {false};
-};
-
-// 手順4：青線マーカーの本数を数える。「青を連続 kBlueConsecutiveTicks tick
-// 見た瞬間だけ+1」「マーカーの上を走り続けている間は数えない」
-// 「青以外を見たら連続カウントとonMarkerフラグをリセット」という
-// 立ち上がりエッジ検出。
-class BlueLineCounter {
- public:
-  void begin() {
-    count_ = 0;
-    consecutive_ = 0;
-    onMarker_ = false;
-  }
-
-  // 毎周期呼ばれる
-  void tick() {
-    ColorSensor::HSV hsv;
-    robot().color.getHSV(hsv);
-    const bool blue = classifyColor(hsv.h, hsv.s, hsv.v) == Color::Blue;
-
-    if (blue) {
-      ++consecutive_;
-      if (!onMarker_ && consecutive_ >= kBlueConsecutiveTicks) {
-        ++count_;
-        onMarker_ = true;
-        robot().print("  運搬: 青線 %d本目\n", count_);
-      }
-    } else {
-      consecutive_ = 0;
-      onMarker_ = false;
-    }
-  }
-
-  int count() const { return count_; }
-
- private:
-  int count_ {0};
-  int consecutive_ {0};
-  bool onMarker_ {false};
-};
-
-BottleColorScan colorScan;
-BlueLineCounter blueCount;
+// 手順2で確定したボトルの色。確定しなければ None のまま（手順4はフォールバックの本数で曲がる）。
+Color bottleColor = Color::None;
 
 // ボトルの色から、曲がるべき青線の本数目を決める。
 // 判別失敗（None・黒・白・緑）はデリバリー1点狙いで黄と同じ2本目に倒す。
@@ -165,7 +77,7 @@ bool onBlackLine() {
 // ET相撲がお団子へ戻る際に、同じ本数だけ青線を数えて戻るのに使う
 // （Sumo.cpp 側の実装は今回のスコープ外）。
 int deliveryBlueLineCount() {
-  return targetBlueLineCount(colorScan.color());
+  return targetBlueLineCount(bottleColor);
 }
 
 void makeBottleCarryPlan(Plan& plan) {
@@ -184,14 +96,13 @@ void makeBottleCarryPlan(Plan& plan) {
   //    アームが上がっている間はライントレースできないため直進で進む。
   //    armTo() は目標到達後に出力を止めてしまうので、ここでは使わず、
   //    駆動とアーム保持を1つの move() にまとめて書く。
+  //    赤・青・黄のどれかが確定したら、その色を bottleColor に残して止まる。
   plan.step("2_ボトル色識別")
-      .onStart([] { colorScan.begin(); })
       .move([] {
         robot().motor.setPower(kPickupPower, kPickupPower);
         robot().motor.setArmPower(kArmHoldPower);
       })
-      .watch([] { colorScan.tick(); })
-      .until([] { return colorScan.finished(); }, "ボトルの色を確定")
+      .untilColor({Color::Red, Color::Yellow, Color::Blue}, bottleColor)
       .untilMm(kPickupMaxMm);
 
   // 3. アームを下げてボトルを掴む。センサがコース面に戻る。
@@ -201,11 +112,8 @@ void makeBottleCarryPlan(Plan& plan) {
 
   // 4. 青線を数えながらライントレースし、ボトルの色に応じた本数目で止まる。
   plan.step("4_運搬")
-      .onStart([] { blueCount.begin(); })
       .lineTrace(kCarryPower)
-      .watch([] { blueCount.tick(); })
-      .until([] { return blueCount.count() >= targetBlueLineCount(colorScan.color()); },
-             "目標の本数の青線に到達");
+      .untilColorCount(Color::Blue, [] { return targetBlueLineCount(bottleColor); });
 
   // 5. ドロップゾーンの方へ旋回する（L/Rコースで向きが反転する）。
   plan.step("5_ゾーンへ旋回")
