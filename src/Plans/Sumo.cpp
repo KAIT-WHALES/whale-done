@@ -35,7 +35,8 @@ constexpr double kApproachMaxMm = 400.0;  // 距離センサが不安定なと�
 constexpr int kPushPower = 40;
 // ═════════════════════════════════════════════════════════════════════
 
-// 探索の結果。区間をまたいで使うのでここに置く。
+// 区間をまたいで使う値はここに置く。
+double sumoZeroDeg = 0.0;   // 相撲の基準の向き（団子の青の上で、黒ラインに沿って前を向いた向き）
 double scanStartDeg = 0.0;  // 探索を始めたときの robot().rotatedDeg
 bool bottleFound = false;   // ボトルを見つけた
 bool lineHit = false;       // 探索中に黒線を踏んだ
@@ -77,20 +78,25 @@ void makeSumoPlan(Plan& plan) {
   // （見つからないまま押し出しに行くと、ボトルのない方向へ突っ込むため）
   auto notFound = [] { return !bottleFound; };
 
-  // 1. 右ラインの青マーカーから、決めた距離だけライントレースする。
+  // 1. 団子の青（ETラリーの終了位置）から、決めた距離だけライントレースする。
+  //    団子は右ラインの丸マーカー4つ（上から青・赤・黄・緑）で、その一番上の青から始める。
+  //    走り出す時の向きを相撲の基準（前方＝灰色の円の方向）として覚える。turnTo は
+  //    起動時からの絶対角度なので、以降の向きはここからの相対で与える
+  //    （ラリーから続けて走っても、青に置いて単体で起動しても同じに動く）。
   //    前の走行の探索結果が残っていると3の区間が飛ばされるので、ここで消しておく
   //    （skipIf は区間の開始より前に見られるため、3の onStart では間に合わない）。
   plan.step("1_移動")
       .onStart([] {
+        sumoZeroDeg = robot().headingDeg;
         bottleFound = false;
         lineHit = false;
       })
       .lineTrace(kMovePower)
       .untilMm(kMoveMm);
 
-  // 2. 黒ラインと平行（前方＝0度）に向き直る
+  // 2. 黒ラインと平行（基準の向き）に向き直る
   plan.step("2_姿勢補正")
-      .turnTo(0);
+      .turnTo([] { return sumoZeroDeg; });
 
   // 3. その場で回りながらボトルを探す。
   //    「30度回る → 止まって距離センサを見る」を180度ぶん区間として並べる。
@@ -134,10 +140,10 @@ void makeSumoPlan(Plan& plan) {
       .untilNear(kApproachStopMm)
       .untilMm(kApproachMaxMm);
 
-  // 6. 押し出す方向（コースの左側）へ向き直る
+  // 6. 押し出す方向（コースの左側＝基準から90度）へ向き直る
   plan.step("6_押出姿勢")
       .skipIf(notFound)
-      .turnTo(side * 90.0);
+      .turnTo([side] { return sumoZeroDeg + side * 90.0; });
 
   // 7. 黒ラインに届くまで押し出す
   plan.step("7_押出")
