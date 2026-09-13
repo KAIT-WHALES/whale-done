@@ -2,8 +2,8 @@
 //
 // 走る順番・調整値はこのファイルを上から読めば分かる。
 // 書き方の一覧は src/Plan.hpp の先頭にある。
-#include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "Plans.hpp"
 
@@ -16,115 +16,52 @@ namespace {
 constexpr int kMovePower = 40;
 constexpr double kMoveMm = 100.0;
 
-// 3. ボトル探索（その場で回りながら距離センサで探す）
+// 3. ボトル探索（その場で「回る → 止まって距離センサを見る」をくり返す）
 constexpr int kScanPower = 25;
 constexpr double kScanStepDeg = 30.0;   // 1回に回る角度
 constexpr double kMaxScanDeg = 180.0;   // ここまで回っても見つからなければあきらめる
 constexpr double kPauseSec = 0.3;       // 回るのをやめて距離センサを見る時間
-constexpr int kBottleMm = 200;          // これより近ければボトルがあるとみなす
-constexpr int kRequiredHits = 2;        // 1回の停止で何回検知できたら「発見」とするか
+constexpr double kBottleMm = 200.0;     // これより近ければボトルがあるとみなす
+// 何周期続けて近くに見えたら「発見」とするかは src/Moves.cpp の kSonarHits（既定2）
 constexpr double kIgnoreLineBelowDeg = 20.0;  // 開始直後は黒線を無視する（まだ右ラインの上）
 constexpr double kLineMarginDeg = 10.0;       // 回りきる直前も黒線を無視する
 
 // 5. ボトルへの接近
 constexpr int kApproachPower = 35;
-constexpr int kApproachStopMm = 80;   // 距離センサでここまで近づいたら止まる
+constexpr double kApproachStopMm = 80.0;  // 距離センサでここまで近づいたら止まる
 constexpr double kApproachMaxMm = 400.0;  // 距離センサが不安定なときの保険
 
 // 7. 押し出し
 constexpr int kPushPower = 40;
 // ═════════════════════════════════════════════════════════════════════
 
+// 探索の結果。区間をまたいで使うのでここに置く。
+double scanStartDeg = 0.0;  // 探索を始めたときの robot().rotatedDeg
+bool bottleFound = false;   // ボトルを見つけた
+bool lineHit = false;       // 探索中に黒線を踏んだ
+double bottleDeg = 0.0;     // ボトルを見つけたときの向き
+
 bool onBlackLine() {
   return robot().color.getReflection() <= robot().targetBrightness;
 }
 
-// ボトル探索。30度ずつ回っては0.3秒止まって距離センサで探す、を繰り返す。
-// 「ボトルを見つけた」「黒線を踏んだ」「180度回りきった」のどれかで終わる。
-//
-// 1つの区間の中でやること（回る⇄止まる）が入れ替わるので、
-// 台本の1行では書けない。こういうときだけクラスを書いて .move() で差し込む。
-class BottleScan {
- public:
-  void begin() {
-    turning_ = true;
-    segmentEndDeg_ = kScanStepDeg;
-    hits_ = 0;
-    found_ = false;
-    finished_ = false;
-  }
+// 探索を始めてから回った量[度]。rotatedDeg は±180で折り返さない積算値なので、
+// 180度ちょうどまで比べられる。
+double scannedDeg() {
+  return std::abs(robot().rotatedDeg - scanStartDeg);
+}
 
-  // 毎周期呼ばれる
-  void tick() {
-    const double turnedDeg = std::abs(robot().stepDeg);
+// 探索中に黒線を踏んだか。開始直後（まだ右ラインの上）と、回りきる直前は見ない。
+bool touchedLine() {
+  const double turned = scannedDeg();
+  lineHit = turned >= kIgnoreLineBelowDeg && turned <= kMaxScanDeg - kLineMarginDeg && onBlackLine();
+  return lineHit;
+}
 
-    // 黒線を踏んだら終わり。ただし開始直後と、回りきる直前は無視する。
-    if (turnedDeg >= kIgnoreLineBelowDeg && turnedDeg <= kMaxScanDeg - kLineMarginDeg &&
-        onBlackLine()) {
-      robot().print("  探索: 黒線を踏んだので終了（未発見）\n");
-      finished_ = true;
-      return;
-    }
-
-    if (turning_) {
-      if (turnedDeg >= segmentEndDeg_) {
-        // 決めた角度まで回ったので、止まって探すほうへ切り替える
-        turning_ = false;
-        pauseEndSec_ = robot().stepSec + kPauseSec;
-        hits_ = 0;
-        robot().stop();
-        return;
-      }
-      spin();
-      return;
-    }
-
-    // 止まって距離センサを見る
-    robot().stop();
-    const int32_t distanceMm = robot().sonar.getDistance();
-    if (distanceMm > 0 && distanceMm <= kBottleMm) {
-      ++hits_;
-    }
-    if (hits_ >= kRequiredHits) {
-      found_ = true;
-      bottleDeg_ = robot().headingDeg;
-      finished_ = true;
-      robot().print("  探索: ボトル発見（向き %d度 / 距離 %dmm）\n", static_cast<int>(bottleDeg_),
-                    static_cast<int>(distanceMm));
-      return;
-    }
-    if (robot().stepSec >= pauseEndSec_) {
-      if (segmentEndDeg_ >= kMaxScanDeg) {
-        robot().print("  探索: %d度まで回ったが見つからなかった\n", static_cast<int>(kMaxScanDeg));
-        finished_ = true;
-        return;
-      }
-      segmentEndDeg_ = std::min(kMaxScanDeg, segmentEndDeg_ + kScanStepDeg);
-      turning_ = true;
-    }
-  }
-
-  bool finished() const { return finished_; }
-  bool found() const { return found_; }
-  double bottleDeg() const { return bottleDeg_; }
-
- private:
-  // Lコースは左まわり、Rコースは右まわりに探す（フィールドが線対称のため）
-  void spin() {
-    const int power = robot().leftCourse ? kScanPower : -kScanPower;
-    robot().motor.setPower(-power, power);  // 正の値で左まわり
-  }
-
-  bool turning_ {true};
-  double segmentEndDeg_ {0.0};  // ここまで回ったら止まって探す
-  double pauseEndSec_ {0.0};
-  int hits_ {0};
-  bool found_ {false};
-  bool finished_ {false};
-  double bottleDeg_ {0.0};
-};
-
-BottleScan scan;
+// 見つけたか黒線を踏んだら、探索の残りの区間は飛ばす
+bool scanOver() {
+  return bottleFound || lineHit;
+}
 
 }  // namespace
 
@@ -133,12 +70,21 @@ void makeSumoPlan(Plan& plan) {
   // 向きにこの符号を掛けるだけで両コースに対応できる。
   const double side = robot().leftCourse ? 1.0 : -1.0;
 
+  // 探索はLコースなら左まわり、Rコースなら右まわり（.spin は +で右まわり）
+  const int scanPower = robot().leftCourse ? -kScanPower : kScanPower;
+
   // ボトルが見つからなかったら、以降の区間は飛ばして終わる。
   // （見つからないまま押し出しに行くと、ボトルのない方向へ突っ込むため）
-  auto notFound = [] { return !scan.found(); };
+  auto notFound = [] { return !bottleFound; };
 
-  // 1. 右ラインの青マーカーから、決めた距離だけライントレースする
+  // 1. 右ラインの青マーカーから、決めた距離だけライントレースする。
+  //    前の走行の探索結果が残っていると3の区間が飛ばされるので、ここで消しておく
+  //    （skipIf は区間の開始より前に見られるため、3の onStart では間に合わない）。
   plan.step("1_移動")
+      .onStart([] {
+        bottleFound = false;
+        lineHit = false;
+      })
       .lineTrace(kMovePower)
       .untilMm(kMoveMm);
 
@@ -146,23 +92,46 @@ void makeSumoPlan(Plan& plan) {
   plan.step("2_姿勢補正")
       .turnTo(0);
 
-  // 3. その場で回りながらボトルを探す
-  plan.step("3_探索")
-      .onStart([] { scan.begin(); })
-      .move([] { scan.tick(); })
-      .until([] { return scan.finished(); }, "探索おわり");
+  // 3. その場で回りながらボトルを探す。
+  //    「30度回る → 止まって距離センサを見る」を180度ぶん区間として並べる。
+  //    見つけたか黒線を踏んだら、残りの区間は skipIf で飛ばす。
+  //    180度回っても見つからなければ bottleFound は false のまま（4以降も飛ぶ）。
+  const int scanSteps = static_cast<int>(kMaxScanDeg / kScanStepDeg);
+  for (int k = 1; k <= scanSteps; ++k) {
+    const double endDeg = kScanStepDeg * k;
+
+    char turnName[32];
+    std::snprintf(turnName, sizeof(turnName), "3_探索_旋回%d", k);
+    char lookName[32];
+    std::snprintf(lookName, sizeof(lookName), "3_探索_監視%d", k);
+
+    Step& turn = plan.step(turnName).skipIf(scanOver);
+    if (k == 1) {
+      turn.onStart([] { scanStartDeg = robot().rotatedDeg; });  // ここから回った量を数える
+    }
+    turn.spin(scanPower)
+        .until(touchedLine, "黒線を踏んだ（未発見）")
+        .until([endDeg] { return scannedDeg() >= endDeg; }, "決めた角度まで回った");
+
+    // 止まったまま距離センサを見る。見つけた周期の向きが bottleDeg に残る。
+    plan.step(lookName)
+        .skipIf(scanOver)
+        .stay()
+        .watch([] { bottleDeg = robot().headingDeg; })
+        .untilNear(kBottleMm, bottleFound)
+        .untilSec(kPauseSec);
+  }
 
   // 4. 見つけた向きへ向き直る
   plan.step("4_向き直り")
       .skipIf(notFound)
-      .turnTo([] { return scan.bottleDeg(); });
+      .turnTo([] { return bottleDeg; });
 
   // 5. ボトルへまっすぐ近づく。本命は距離センサ、保険が走行距離。
   plan.step("5_接近")
       .skipIf(notFound)
       .straight(kApproachPower)
-      .until([] { const int32_t mm = robot().sonar.getDistance();
-                  return mm > 0 && mm <= kApproachStopMm; }, "ボトルに接近")
+      .untilNear(kApproachStopMm)
       .untilMm(kApproachMaxMm);
 
   // 6. 押し出す方向（コースの左側）へ向き直る
