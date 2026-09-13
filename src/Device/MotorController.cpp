@@ -19,6 +19,10 @@ void MotorController::setArmPower(int power) {
     ArmMotor.setPower(power);
 }
 
+void MotorController::holdArm() {
+    ArmMotor.hold();
+}
+
 int32_t MotorController::getRightEncoder() {
     return rightMotor.getCount();
 }

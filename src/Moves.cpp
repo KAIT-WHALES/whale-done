@@ -1,4 +1,4 @@
-// 走り方（.straight / .lineTrace / .spin / .turnTo / .armTo）と、
+// 走り方（.straight / .lineTrace / .spin / .turnTo / .armTo / .stay）と、
 // センサを見る終了条件（.untilBlackLine / .untilColor / .untilColorCount）の中身。
 //
 // モータへの出力はすべてこのファイルにある。動きを調整したいときはここを見る。
@@ -104,6 +104,12 @@ Step& Step::straight(int power) {
   return move([power] { robot().motor.setPower(power, power); });
 }
 
+Step& Step::stay() {
+  // 走行モータだけ止める。アームは前の区間の終わりから保持されている
+  // （robot().stop() を毎周期呼ぶと保持の基準角を掛け直してしまう）
+  return move([] { robot().motor.setPower(0, 0); });
+}
+
 Step& Step::spin(int power) {
   // 左右へ逆向きのパワーを出してその場で回る（+で右まわり）
   return move([power] { robot().motor.setPower(power, -power); });
@@ -200,10 +206,8 @@ Step& Step::armTo(double deg, int power, double toleranceDeg) {
     robot().motor.setArmPower(static_cast<int>(command));
   });
 
-  // ponytail: 目標に着いた周期でこの区間は終わり、以降アームへは何も出力しない
-  // （turnToの駆動モータと違って、次の区間もアームの角度を維持し続けるとは限らない）。
-  // 重力でアームが下がってくるようなら、hold() を呼ぶメソッドを足すか、
-  // 次の区間でも armTo(同じ角度) を維持する。
+  // 区間が終わると robot().stop() がアームをその角度で保持するので、
+  // 次の区間で走ってもアームは下がらない（台本側で保持の出力を書かなくてよい）。
   return until(
       [target, toleranceDeg] {
         return std::abs(*target - robot().motor.getArmEncoder()) <= toleranceDeg;
