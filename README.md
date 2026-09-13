@@ -42,6 +42,7 @@ Make や Docker の入れ方、ビルドや書き込みで詰まったときは�
 └── doc/
     ├── setup.md      # Make / Docker の導入
     ├── build.md      # ビルドと書き込み
+    ├── git.md        # ブランチ〜PR の手順（初学者向け）
     ├── design/       # 走らせ方の書き方と、設計の記録
     ├── delivery.md   # ボトルデリバリーの攻略メモ
     ├── rally.md      # ETラリーの攻略メモ
