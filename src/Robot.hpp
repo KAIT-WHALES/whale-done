@@ -20,6 +20,16 @@
 #undef alignof
 #endif
 
+// TOPPERS の t_stddef.h は true/false を int の 1/0 としてマクロ定義する（C++ ではキーワードなので
+// #ifndef true をすり抜ける）。残すと「return false; と return a < b;」が混ざったラムダの
+// 戻り値の型が int と bool で食い違い、台本の自作条件がビルドできなくなるので解除する。
+#ifdef true
+#undef true
+#endif
+#ifdef false
+#undef false
+#endif
+
 namespace kait {
 
 // 走行体そのもの。センサ・モータと、毎周期更新される計測値を持つ。
@@ -55,7 +65,7 @@ struct Robot {
 
   void update();     // 周期タスクから毎回呼ぶ。上の計測値を今の値にする
   void startStep();  // 区間の始まりで呼ぶ。step... を0に戻す
-  void stop();       // モータを止める
+  void stop();       // 区間の終わりに呼ぶ。走行モータを止め、アームはいまの角度で保持する
   void print(const char* format, ...);  // Bluetoothシリアルへログを出す
 
  private:

@@ -21,7 +21,6 @@ constexpr double kArmRaiseTimeoutSec = 3.0;
 
 // 2. ボトル色識別（アームを上げたまま直進する。ライントレースは不可）
 constexpr int kPickupPower = 40;
-constexpr int kArmHoldPower = 25;  // 直進中も上げ姿勢を保つための最低出力
 constexpr double kPickupMaxMm = 400.0;
 // 何tick続けて同じ色を見たら確定するかは src/Moves.cpp の kColorHits（青線の検知も同じ）
 
@@ -93,15 +92,11 @@ void makeBottleCarryPlan(Plan& plan) {
       .untilSec(kArmRaiseTimeoutSec);
 
   // 2. アームを上げたまま直進し、前方のボトルの色を読む。
-  //    アームが上がっている間はライントレースできないため直進で進む。
-  //    armTo() は目標到達後に出力を止めてしまうので、ここでは使わず、
-  //    駆動とアーム保持を1つの move() にまとめて書く。
+  //    アームが上がっている間はライントレースできないため直進で進む
+  //    （アームは手順1の角度のまま保持されている）。
   //    赤・青・黄のどれかが確定したら、その色を bottleColor に残して止まる。
   plan.step("2_ボトル色識別")
-      .move([] {
-        robot().motor.setPower(kPickupPower, kPickupPower);
-        robot().motor.setArmPower(kArmHoldPower);
-      })
+      .straight(kPickupPower)
       .untilColor({Color::Red, Color::Yellow, Color::Blue}, bottleColor)
       .untilMm(kPickupMaxMm);
 

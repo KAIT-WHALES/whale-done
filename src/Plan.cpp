@@ -19,10 +19,6 @@ Step& Step::move(Move how) {
   return *this;
 }
 
-Step& Step::stay() {
-  return move([] { robot().stop(); });
-}
-
 Step& Step::until(Until condition, const char* reason) {
   conditions_.push_back(Condition{std::move(condition), reason});
   return *this;
