@@ -15,7 +15,7 @@ namespace {
 // 実測値ではない。試走会で実測して差し替える前提。
 
 // 1. アーム上げ
-constexpr double kArmRaisedDeg = 60.0;
+constexpr double kArmRaisedDeg = 90.0;  // 実測値
 constexpr int kArmPower = 40;
 constexpr double kArmRaiseTimeoutSec = 3.0;
 
@@ -24,8 +24,8 @@ constexpr int kPickupPower = 40;
 constexpr double kPickupMaxMm = 400.0;
 // 何tick続けて同じ色を見たら確定するかは src/Moves.cpp の kColorHits（青線の検知も同じ）
 
-// 3. アーム下げ（機械的な0より少し押し込んでセンサを確実にコース面へ戻す）
-constexpr double kArmLoweredDeg = -15.0;
+// 3. アーム下げ（機械的な0より深く狙って下限へ押し当て、確実にコース面へ戻す。実測値）
+constexpr double kArmLoweredDeg = -90.0;
 constexpr double kArmLowerTimeoutSec = 4.0;
 
 // 4. 運搬（青線を数えながらライントレースし、ボトルの色に応じた本数目で曲がる）
@@ -111,9 +111,12 @@ void makeBottleCarryPlan(Plan& plan) {
       .untilColorCount(Color::Blue, [] { return targetBlueLineCount(bottleColor); });
 
   // 5. ドロップゾーンの方へ旋回する（L/Rコースで向きが反転する）。
+  //    運搬(4)のライントレースでどれだけ曲がっていても、そのときの向きから
+  //    見た相対90度で曲がる（絶対角度の90度ではない）。
   plan.step("5_ゾーンへ旋回")
       .onStart([preTurnDeg] { *preTurnDeg = robot().headingDeg; })
-      .turnTo(side * kZoneTurnDeg, kZoneTurnPower);
+      .turnTo([preTurnDeg, side] { return normalizeDeg(*preTurnDeg + side * kZoneTurnDeg); },
+              kZoneTurnPower);
 
   // 6. ボトルを置く位置まで前進する。
   plan.step("6_ゾーンへ前進")
