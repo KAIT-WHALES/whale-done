@@ -131,25 +131,30 @@ plan.step("観察").stay().watch([] { record(); }).untilSec(0.3);
 **条件によって区間を飛ばす**
 
 ```cpp
-plan.step("向き直り").skipIf([] { return !scan.found(); }).turnTo([] { return scan.bottleDeg(); });
+plan.step("向き直り").skipIf([] { return !bottleFound; }).turnTo([] { return bottleDeg; });
 ```
 
 ## 8. 区間の中で「次にやること」が変わるとき
 
-1つの区間の中で状態が移り変わる動き（回る⇄止まるの往復など）は、台本の1行では書けません。
-そういうときだけ**ふつうのクラスを1つ書いて** `.move()` で差し込みます。
+1つの区間の中で状態が移り変わる動き（回る⇄止まるの往復など）は、**区間を分けて並べます**。
+くり返すなら `for` 文で区間を足し、見つかったら `.skipIf()` で残りを飛ばします。
+区間をまたいで使う値（見つけたか・見つけた向き）は、台本ファイルの変数に置きます。
 
-手本は [`src/Plans/Sumo.cpp`](../../src/Plans/Sumo.cpp) の `BottleScan` です。
-`begin()` と `tick()` を持つだけの、ふつうの `if` 文で書いたクラスです。
+**台本の中でクラスは作りません。** 手本は [`src/Plans/Sumo.cpp`](../../src/Plans/Sumo.cpp) の `3_探索` です。
 
 ```cpp
-plan.step("3_探索")
-    .onStart([] { scan.begin(); })
-    .move([] { scan.tick(); })
-    .until([] { return scan.finished(); }, "探索おわり");
+bool bottleFound = false;  // 台本ファイルの先頭（無名名前空間）に置く
+
+for (int k = 1; k <= 6; ++k) {
+  plan.step("旋回").skipIf([] { return bottleFound; }).spin(-25).untilDeg(30);
+  plan.step("監視").skipIf([] { return bottleFound; })
+      .stay().untilNear(200, bottleFound).untilSec(0.3);
+}
 ```
 
-「まっすぐ進む」「向きを変える」程度でクラスを作らないでください。台本の1行で書けます。
+それでも書けないとき（センサの読み方やモータの出し方の工夫が要るとき）は、
+§10 のとおり `src/Moves.cpp` にメソッドを1つ足します。
+クラスが要りそうだと思ったら、作る前に相談してください。
 
 ## 9. 気をつけること
 
