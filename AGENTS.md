@@ -8,7 +8,6 @@
 
 - 導入（GNU Make、Docker、usbipd）: `doc/setup.md`
 - ビルドと実機書き込み: `doc/build.md`
-- `origin` と domain-doc の取り違え: `doc/git-remotes.md`
 
 ドキュメントに書いてある手順を先に示し、環境（Windows / WSL / Linux）に合わせて具体的な次のコマンドを出すこと。
 
@@ -79,33 +78,21 @@ docs: セットアップ手順を doc/setup.md に分離する
 
 ## Git リモート
 
-`origin` はこのアプリ本体（[KAIT-WHALES/whale-done](https://github.com/KAIT-WHALES/whale-done)）を指す。
-`domain-doc` はドキュメント専用リポジトリで、`git push` の既定先ではない。
+`origin` だけを使う。本体もドキュメントも同じリポジトリ
+（[KAIT-WHALES/whale-done](https://github.com/KAIT-WHALES/whale-done)）にある。
+`git pull` / `git push` / PR はすべて `origin`。
 
-`origin` が domain-doc を指している、URL に `domain-doc/.git` のような余分な `/` がある、といった状態では fetch / push が失敗する。確認と直し方は `doc/git-remotes.md` を見ること。
+## 競技・ドメイン資料
 
-## domain-doc との関係
+`doc/` 配下に競技と走行体の資料が入っている。以前は別リポジトリ
+（`domain-doc`）を git subtree で取り込んでいたが、モノレポに統合した。
 
-`doc/domain-doc/` は git subtree として管理されており、単独のリポジトリ
-`https://github.com/KAIT-WHALES/domain-doc.git`（リモート名: `domain-doc`）と連携している。
+| ディレクトリ | 中身 |
+|---|---|
+| `doc/detail/` | 競技規約・モデル審査規約・走行体・開発環境などの詳細 |
+| `doc/guide/` | 競技と審査、モデリングの進め方ガイド |
+| `doc/reference/` | UML 仕様や審査の傾向など参考資料 |
+| `doc/team/` | チームの検討メモ・シーケンス図・クラス図 |
 
-### 基本方針
-
-- **`doc/domain-doc/` 配下のドキュメントは、domain-docリポジトリ側が正（唯一の変更源）とする。**
-- **このリポジトリ側から `doc/domain-doc/` 配下を変更してはならない。**
-  - ドキュメントの新規作成・編集・削除のいずれも禁止。
-  - 編集が必要な場合は、domain-docリポジトリ側で変更し、このリポジトリへ subtree pull で取り込むこと。
-
-### やむを得ずこのリポジトリから変更する場合
-
-1. 変更を行ったら**必ずその場で、すぐに** domain-doc リポジトリへ push すること。
-   （変更したまま放置してはならない。）
-2. push 手順（domain-doc リポジトリの `main` ブランチへ反映）:
-   ```
-   git subtree split --prefix=doc/domain-doc -b subtree-push-tmp HEAD
-   git push domain-doc subtree-push-tmp:main
-   git branch -D subtree-push-tmp
-   ```
-3. **domain-doc リポジトリと差分が重なった場合（競合・コンフリクト）は、必ず domain-doc 側の変更を優先すること。**
-   - このリポジトリ側の変更を捨ててでも、domain-doc 側の内容を採用する。
-   - domain-doc 側の変更が正であり、このリポジトリ側の変更はそれに従属するものとして扱う。
+ふつうのドキュメントと同じように、このリポジトリで直接編集して `origin` へ push する。
+subtree pull や別リモートへの push はもう不要。
