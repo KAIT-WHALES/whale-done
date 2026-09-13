@@ -24,6 +24,9 @@ constexpr double kLineKd = 0.0;
 constexpr double kTurnFullPowerDeg = 40.0;  // これだけズレていれば最大パワー
 constexpr double kTurnBrake = 0.14;         // 回りすぎを抑える強さ
 constexpr double kTurnFixDeg = 165.0;       // 真後ろ付近では回る向きを固定する
+// 目標に近づくほどP制御の出力が下がり、静止摩擦に負けて目標手前で止まってしまう対策。
+// 実機ではその場旋回は出力25未満だと動かなかったため、35まで底上げする（実測値）。
+constexpr int kMinTurnPower = 35;
 
 // アームの角度合わせ（armTo）。考え方はturnToと同じ（差と速さから出力を決める）。
 // アームには「向こう側」が無いので、turnToにある±180度の正規化・向き固定は無い。
@@ -36,14 +39,18 @@ constexpr int kArmMinPowerUp = 25;    // 実機で調整。それでも上がり
 constexpr int kArmMinPowerDown = 15;  // 実機で調整
 
 // 色の検知（untilColor / untilColorCount）。何周期続けて同じ色を見たら成立とするか。
-// 2で16ms・走行5mm程度。1にすれば1周期で成立する。
+// 3で24ms・走行7.5mm程度（実機ではノイズで1〜2周期途切れることがあり、実測で3に決めた）。
 // 色そのものの判定に使うしきい値は src/Color.hpp にある。
-constexpr int kColorHits = 2;
+constexpr int kColorHits = 3;
+// マーカーに差し掛かっている最中、ノイズで一瞬（kColorGapHits未満）途切れても
+// 数え直さない猶予（実測値）。これが無いと、途切れるたびに数え直して
+// kColorHits回に届かず、検知が遅れたり不安定になったりする。
+constexpr int kColorGapHits = 10;
 
-// 距離センサの検知（untilNear）。何周期続けて近くに物が見えたら成立とするか。
+// 距離センサの検知（untilNear）。何周期続けて近くに物が見えたら成立とするか（実測値）。
 // 距離は TRAW（getRawDistance）で測る。DISTL（getDistance）は黒ラベルの力士ボトルを
 // 見落とすことがあり、また両者を混ぜると切り替えのたびに50ms待つため、こちらに統一する。
-constexpr int kSonarHits = 2;
+constexpr int kSonarHits = 3;
 // ═════════════════════════════════════════════════════════════════
 
 // diffとrateからクランプ済みの出力を計算する（turnTo/armTo共通のP+D）。
@@ -72,30 +79,46 @@ Color seenColor() {
 }
 
 // untilColor の中身。1周期の読み違いで区間が終わらないよう、colors のどれかを
-// 続けてkColorHits回見たら成立とする。見た色を *found に書く（nullptrなら書かない）。
+// 続けてkColorHits回見たら成立とする。マーカーに差し掛かっている最中の一瞬の
+// 途切れ（kColorGapHits未満）では数え直さない。見た色を *found に書く（nullptrなら書かない）。
 Step& untilSeenColor(Step& step, std::vector<Color> colors, Color* found, const char* reason) {
-  auto last = std::make_shared<Color>(Color::None);
+  auto seeing = std::make_shared<Color>(Color::None);  // いま数えている候補色
   auto hits = std::make_shared<int>(0);
-  step.onStart([last, hits, found] {
-    *last = Color::None;
+  auto gap = std::make_shared<int>(0);
+  step.onStart([seeing, hits, gap, found] {
+    *seeing = Color::None;
     *hits = 0;
+    *gap = 0;
     if (found != nullptr) {
       *found = Color::None;
     }
   });
 
   return step.until(
-      [colors, last, hits, found]() {
+      [colors, seeing, hits, gap, found]() {
         const Color seen = seenColor();
         const bool wanted = std::find(colors.begin(), colors.end(), seen) != colors.end();
-        *hits = !wanted ? 0 : (seen == *last ? *hits + 1 : 1);
-        *last = seen;
+        if (wanted && seen == *seeing) {
+          *gap = 0;
+          ++*hits;
+        } else if (wanted) {
+          *seeing = seen;
+          *hits = 1;
+          *gap = 0;
+        } else if (*hits > 0) {
+          // 数え始めている途中の一瞬の途切れ。すぐには数え直さない
+          if (++*gap >= kColorGapHits) {
+            *seeing = Color::None;
+            *hits = 0;
+            *gap = 0;
+          }
+        }
         if (*hits < kColorHits) {
           return false;
         }
         if (found != nullptr) {
-          *found = seen;
-          robot().print("  %s\n", colorReason(seen));
+          *found = *seeing;
+          robot().print("  %s\n", colorReason(*seeing));
         }
         return true;
       },
@@ -193,7 +216,7 @@ Step& Step::turnTo(std::function<double()> deg, int power, double toleranceDeg) 
     }
     *turnSign = sign;
 
-    double command = pdCommand(diff, rate, power, kTurnFullPowerDeg, kTurnBrake);
+    double command = pdCommand(diff, rate, power, kTurnFullPowerDeg, kTurnBrake, kMinTurnPower);
     // 向きを固定しているあいだは、その向きを優先する
     if (sign * command < 0.0) {
       command = sign * std::abs(command);
@@ -201,7 +224,7 @@ Step& Step::turnTo(std::function<double()> deg, int power, double toleranceDeg) 
 
     int output = static_cast<int>(command);
     if (output == 0) {
-      output = sign;  // 0だと動かないので、最低限の力は残す
+      output = sign * kMinTurnPower;  // 0だと動かないので、最低限の力は残す
     }
     // 正のoutputは headingDeg が増える向き（左まわり）
     robot().motor.setPower(-output, output);
@@ -269,23 +292,37 @@ Step& Step::untilColorCount(Color color, std::function<int()> count) {
   auto target = std::make_shared<int>(0);
   auto crossed = std::make_shared<int>(0);
   auto hits = std::make_shared<int>(0);
-  onStart([target, count, crossed, hits] {
+  auto gap = std::make_shared<int>(0);
+  auto onMarker = std::make_shared<bool>(false);  // 立ち上がり検出。マーカーの上を走り続けても1本と数える
+  onStart([target, count, crossed, hits, gap, onMarker] {
     *target = count();
     *crossed = 0;
     *hits = 0;
+    *gap = 0;
+    *onMarker = false;
   });
 
   return until(
-      [color, target, crossed, hits]() {
-        if (seenColor() != color) {
-          *hits = 0;  // 線から外れた。次に乗ったら数え直す
-          return false;
-        }
-        ++*hits;
-        // 線の上を走り続けても1本は1本。乗ってちょうどkColorHits回目の周期でだけ数える
-        if (*hits == kColorHits) {
-          ++*crossed;
-          robot().print("  %s（%d本目）\n", colorReason(color), *crossed);
+      [color, target, crossed, hits, gap, onMarker]() {
+        if (seenColor() == color) {
+          *gap = 0;
+          ++*hits;
+          // マーカーに乗ってからkColorHits回目の周期で、立ち上がりとして1本数える
+          if (!*onMarker && *hits >= kColorHits) {
+            *onMarker = true;
+            ++*crossed;
+            robot().print("  %s（%d本目）\n", colorReason(color), *crossed);
+          }
+        } else {
+          *hits = 0;
+          if (*onMarker) {
+            // マーカーの上にいる間の一瞬の途切れで「離れた」と誤判定しないよう、
+            // 一定周期連続で見えなくなってから初めて離れたとみなす
+            if (++*gap >= kColorGapHits) {
+              *onMarker = false;
+              *gap = 0;
+            }
+          }
         }
         return *crossed >= *target;
       },
