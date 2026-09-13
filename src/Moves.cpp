@@ -1,5 +1,5 @@
 // 走り方（.straight / .lineTrace / .spin / .turnTo / .armTo / .stay）と、
-// センサを見る終了条件（.untilBlackLine / .untilColor / .untilColorCount）の中身。
+// センサを見る終了条件（.untilBlackLine / .untilColor / .untilColorCount / .untilNear）の中身。
 //
 // モータへの出力はすべてこのファイルにある。動きを調整したいときはここを見る。
 #include <algorithm>
@@ -39,6 +39,11 @@ constexpr int kArmMinPowerDown = 15;  // 実機で調整
 // 2で16ms・走行5mm程度。1にすれば1周期で成立する。
 // 色そのものの判定に使うしきい値は src/Color.hpp にある。
 constexpr int kColorHits = 2;
+
+// 距離センサの検知（untilNear）。何周期続けて近くに物が見えたら成立とするか。
+// 距離は TRAW（getRawDistance）で測る。DISTL（getDistance）は黒ラベルの力士ボトルを
+// 見落とすことがあり、また両者を混ぜると切り替えのたびに50ms待つため、こちらに統一する。
+constexpr int kSonarHits = 2;
 // ═════════════════════════════════════════════════════════════════
 
 // diffとrateからクランプ済みの出力を計算する（turnTo/armTo共通のP+D）。
@@ -96,6 +101,33 @@ Step& untilSeenColor(Step& step, std::vector<Color> colors, Color* found, const 
         return true;
       },
       reason);
+}
+
+// untilNear の中身。mm 以内に物が見えるのを kSonarHits 回続けて見たら成立とする。
+// 成立したら *found を true にする（nullptrなら書かない。区間の開始時に false へ戻す）。
+Step& untilNearBy(Step& step, double mm, bool* found) {
+  auto hits = std::make_shared<int>(0);
+  step.onStart([hits, found] {
+    *hits = 0;
+    if (found != nullptr) {
+      *found = false;
+    }
+  });
+
+  return step.until(
+      [mm, hits, found]() -> bool {
+        const double distance = robot().sonar.getRawDistance();  // 取れないときは -1
+        *hits = (distance > 0.0 && distance <= mm) ? *hits + 1 : 0;
+        if (*hits < kSonarHits) {
+          return false;
+        }
+        if (found != nullptr) {
+          *found = true;
+          robot().print("  距離センサ: %dmm に物を検知\n", static_cast<int>(distance));
+        }
+        return true;
+      },
+      "近くに物を検知");
 }
 
 }  // namespace
@@ -259,6 +291,14 @@ Step& Step::untilColorCount(Color color, std::function<int()> count) {
         return *crossed >= *target;
       },
       "指定の本数に到達");
+}
+
+Step& Step::untilNear(double mm) {
+  return untilNearBy(*this, mm, nullptr);
+}
+
+Step& Step::untilNear(double mm, bool& found) {
+  return untilNearBy(*this, mm, &found);
 }
 
 }  // namespace kait

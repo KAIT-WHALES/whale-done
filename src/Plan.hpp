@@ -44,6 +44,8 @@ namespace kait {
 //   .untilColor({色, 色}, 変数)  並べたどれかの色を見つけた。見つけた色を変数に書く
 //   .untilColorCount(色, 本数)   指定した色の線をその本数だけ横切った
 //   .untilColorCount(色, []{ ... })  本数が走る直前まで決まらないとき
+//   .untilNear(mm)        距離センサでその距離より近くに物が見えた
+//   .untilNear(mm, 変数)  同上。見えたら変数を true にする（見えなければ false）
 //   .until([]{ ... })     自作の終了条件（trueを返したら次の区間へ）
 //   ※ .turnTo() と .armTo() は「目標に着いたら止まる」が自動でつく。
 //   ※ 区間が終わるとアームはその角度で保持される（次の区間で走っても下がらない）。
@@ -57,7 +59,7 @@ namespace kait {
 //   自作の走り方・終了条件の中では robot() で走行体に触る。
 //     robot().stepMm / stepDeg / stepSec   この区間が始まってからの進み具合
 //     robot().headingDeg                   いまの向き（前が0度、左まわりで増える）
-//     robot().sonar.getDistance()          距離センサ [mm]
+//     robot().sonar.getRawDistance()       距離センサ [mm]（取れないと-1。getDistance と混ぜない）
 //     robot().color.getReflection()        カラーセンサの反射光
 //     robot().motor.setPower(right, left)  モータへ出力する
 //   一覧は src/Robot.hpp にある。
@@ -98,6 +100,8 @@ class Step {
   Step& untilColor(std::vector<Color> colors, Color& found);
   Step& untilColorCount(Color color, int count);
   Step& untilColorCount(Color color, std::function<int()> count);
+  Step& untilNear(double mm);
+  Step& untilNear(double mm, bool& found);
   Step& until(Until condition, const char* reason = "自作の条件");
 
   // ── そのほか ──

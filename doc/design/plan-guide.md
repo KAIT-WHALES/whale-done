@@ -70,6 +70,8 @@ void makeSumoPlan(Plan& plan) {
 | `.untilColor({Color::Red, Color::Blue}, 変数)` | 並べたどれかの色を見つけた。見つけた色を変数に書く（見つからなければ `None`） |
 | `.untilColorCount(Color::Blue, 3)` | 指定した色の線をその本数だけ横切った（線の上を走り続けても1本と数える） |
 | `.untilColorCount(Color::Blue, []{ ... })` | 本数が走る直前まで決まらないとき（手前の区間で読んだ色で決まる、など） |
+| `.untilNear(80)` | 距離センサでその距離[mm]より近くに物が見えた |
+| `.untilNear(80, 変数)` | 同上。見えたら変数を `true` にする（見えなければ `false`） |
 | `.until([]{ ... })` | 自作の終了条件（true を返したら次へ） |
 
 `.turnTo()` と `.armTo()` には「目標に着いたら止まる」が自動でつきます。
@@ -102,7 +104,7 @@ void makeSumoPlan(Plan& plan) {
 ```cpp
 robot().stepMm / stepDeg / stepSec   // この区間が始まってからの進み具合
 robot().headingDeg                   // いまの向き（前が0度、左まわりで増える）
-robot().sonar.getDistance()          // 距離センサ [mm]（測れないときは0以下）
+robot().sonar.getRawDistance()       // 距離センサ [mm]（測れないときは-1。getDistance と混ぜない）
 robot().color.getReflection()        // カラーセンサの反射光
 robot().motor.setPower(right, left)  // モータへ出力する
 ```
@@ -116,9 +118,8 @@ robot().motor.setPower(right, left)  // モータへ出力する
 ```cpp
 plan.step("接近")
     .straight(35)
-    .until([] { const int32_t mm = robot().sonar.getDistance();
-                return mm > 0 && mm <= 80; }, "ボトルに接近")   // 本命
-    .untilMm(400);                                              // 保険
+    .untilNear(80)   // 本命：距離センサで80mmまで近づいた
+    .untilMm(400);   // 保険：それでも400mm進んだら止める
 ```
 
 **止まってセンサを見るだけ**
