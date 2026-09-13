@@ -62,7 +62,7 @@ constexpr double kTurnMaxSec = 5.0;
 // コースのどちら側から始まるかは未確認なので、試走会で確かめて符号を決める。
 constexpr double kDepartureHeadingOffsetDeg = 90.0;
 constexpr double kDepartureMaxSec = 10.0;  // 4.離脱の保険
-constexpr double kHandoverMaxSec = 20.0;   // 5.引き継ぎの保険
+constexpr double kHandoverMaxSec = 20.0;   // 5.団子の青へ の保険
 // ═════════════════════════════════════════════════════════════════
 
 double gFieldZeroDeg = 0.0;  // 基準方位。ラリー場に入った直後に記録する
@@ -138,8 +138,10 @@ void makeRallyPlan(Plan& plan) {
       .untilBlackLine()
       .untilSec(kDepartureMaxSec);
 
-  // 5. 引き継ぎ。ET相撲の開始位置（右ラインの一番上の青マーカー）まで進む。
-  plan.step("5_引き継ぎ")
+  // 5. 団子の青まで進んで終わる。団子は相撲の右ラインの丸マーカー4つ（上から青・赤・黄・緑）で、
+  // 青はその一番上にしかないので、下から来ても緑・黄・赤は通り過ぎる。
+  // ここがラリーの終了位置で、ET相撲の開始位置（makeSumoPlan はここから始まる）。
+  plan.step("5_団子の青へ")
       .lineTrace(kDrivePower)
       .untilColor(Color::Blue)
       .untilSec(kHandoverMaxSec);
