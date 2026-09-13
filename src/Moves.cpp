@@ -1,9 +1,11 @@
 // 走り方（.straight / .lineTrace / .spin / .turnTo / .armTo）と、
-// センサを見る終了条件（.untilBlackLine）の中身。
+// センサを見る終了条件（.untilBlackLine / .untilColor / .untilColorCount）の中身。
 //
 // モータへの出力はすべてこのファイルにある。動きを調整したいときはここを見る。
+#include <algorithm>
 #include <cmath>
 #include <memory>
+#include <vector>
 
 #include "Plan.hpp"
 #include "Robot.hpp"
@@ -14,7 +16,7 @@ namespace {
 
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
 // ライントレース（黒と白の中間の明るさをなぞる）
-constexpr double kLineKp = 0.7;  // 明るさのズレに対する曲がり方の強さ
+constexpr double kLineKp = 0.5;  // 明るさのズレに対する曲がり方の強さ
 constexpr double kLineKi = 0.0;
 constexpr double kLineKd = 0.0;
 
@@ -33,7 +35,7 @@ constexpr double kArmBrake = 0.14;
 constexpr int kArmMinPowerUp = 25;    // 実機で調整。それでも上がりきらないなら power 自体も上げる
 constexpr int kArmMinPowerDown = 15;  // 実機で調整
 
-// 色の検知（untilColor）。何周期続けて同じ色を見たら成立とするか。
+// 色の検知（untilColor / untilColorCount）。何周期続けて同じ色を見たら成立とするか。
 // 2で16ms・走行5mm程度。1にすれば1周期で成立する。
 // 色そのものの判定に使うしきい値は src/Color.hpp にある。
 constexpr int kColorHits = 2;
@@ -55,6 +57,45 @@ double pdCommand(double diff, double rate, int power, double kFullPowerDeg, doub
     command = -minPower;
   }
   return command;
+}
+
+// いまカラーセンサに見えている色
+Color seenColor() {
+  ColorSensor::HSV hsv;
+  robot().color.getHSV(hsv);  // センサ自身のLEDで照らして測る
+  return classifyColor(hsv.h, hsv.s, hsv.v);
+}
+
+// untilColor の中身。1周期の読み違いで区間が終わらないよう、colors のどれかを
+// 続けてkColorHits回見たら成立とする。見た色を *found に書く（nullptrなら書かない）。
+Step& untilSeenColor(Step& step, std::vector<Color> colors, Color* found, const char* reason) {
+  auto last = std::make_shared<Color>(Color::None);
+  auto hits = std::make_shared<int>(0);
+  step.onStart([last, hits, found] {
+    *last = Color::None;
+    *hits = 0;
+    if (found != nullptr) {
+      *found = Color::None;
+    }
+  });
+
+  // 戻り値の型を書いておく（SPIKE-RTのヘッダでは false が int として扱われ、推論がずれるため）
+  return step.until(
+      [colors, last, hits, found]() -> bool {
+        const Color seen = seenColor();
+        const bool wanted = std::find(colors.begin(), colors.end(), seen) != colors.end();
+        *hits = !wanted ? 0 : (seen == *last ? *hits + 1 : 1);
+        *last = seen;
+        if (*hits < kColorHits) {
+          return false;
+        }
+        if (found != nullptr) {
+          *found = seen;
+          robot().print("  %s\n", colorReason(seen));
+        }
+        return true;
+      },
+      reason);
 }
 
 }  // namespace
@@ -177,19 +218,43 @@ Step& Step::untilBlackLine() {
 }
 
 Step& Step::untilColor(Color color) {
-  // 1周期の読み違いで区間が終わらないよう、続けてkColorHits回同じ色を見たら成立とする
+  return untilSeenColor(*this, {color}, nullptr, colorReason(color));
+}
+
+Step& Step::untilColor(std::vector<Color> colors, Color& found) {
+  return untilSeenColor(*this, std::move(colors), &found, "色を検知");
+}
+
+Step& Step::untilColorCount(Color color, int count) {
+  return untilColorCount(color, [count] { return count; });
+}
+
+Step& Step::untilColorCount(Color color, std::function<int()> count) {
+  // 本数は区間の開始時に1回だけ決める（手前の区間で読んだ色で決まる、など）
+  auto target = std::make_shared<int>(0);
+  auto crossed = std::make_shared<int>(0);
   auto hits = std::make_shared<int>(0);
-  onStart([hits] { *hits = 0; });
+  onStart([target, count, crossed, hits] {
+    *target = count();
+    *crossed = 0;
+    *hits = 0;
+  });
 
   return until(
-      [color, hits] {
-        ColorSensor::HSV hsv;
-        robot().color.getHSV(hsv);  // センサ自身のLEDで照らして測る
-        const bool match = classifyColor(hsv.h, hsv.s, hsv.v) == color;
-        *hits = match ? *hits + 1 : 0;
-        return *hits >= kColorHits;
+      [color, target, crossed, hits]() -> bool {
+        if (seenColor() != color) {
+          *hits = 0;  // 線から外れた。次に乗ったら数え直す
+          return false;
+        }
+        ++*hits;
+        // 線の上を走り続けても1本は1本。乗ってちょうどkColorHits回目の周期でだけ数える
+        if (*hits == kColorHits) {
+          ++*crossed;
+          robot().print("  %s（%d本目）\n", colorReason(color), *crossed);
+        }
+        return *crossed >= *target;
       },
-      colorReason(color));
+      "指定の本数に到達");
 }
 
 }  // namespace kait

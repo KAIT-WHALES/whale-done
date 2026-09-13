@@ -42,12 +42,13 @@ Make や Docker の入れ方、ビルドや書き込みで詰まったときは�
 └── doc/
     ├── setup.md      # Make / Docker の導入
     ├── build.md      # ビルドと書き込み
-    ├── git-remotes.md # origin と domain-doc のリモート
     ├── design/       # 走らせ方の書き方と、設計の記録
+    ├── delivery.md   # ボトルデリバリーの攻略メモ
     ├── sumo.md       # ET相撲の攻略メモ
-    └── domain-doc/   # 競技・走行体の資料（別リポジトリ）
+    ├── detail/       # 競技規約・走行体・開発環境などの詳細
+    ├── guide/        # 競技と審査、モデリングの進め方ガイド
+    ├── reference/    # UML 仕様や審査の傾向など参考資料
+    └── team/         # チームの検討メモ・シーケンス図・クラス図
 ```
 
-走らせ方を変えるときは [doc/design/plan-guide.md](doc/design/plan-guide.md) を読んでください。1枚で足ります。
-
-なぜこの構成なのかは [doc/design/redesign.md](doc/design/redesign.md)、競技まわりは [doc/domain-doc/](doc/domain-doc/) を参照してください。Git の `origin` は whale-done です。取り違えたときは [doc/git-remotes.md](doc/git-remotes.md) を見てください。
+パッケージの役割は [AGENTS.md](AGENTS.md)、競技まわりは [doc/guide/](doc/guide/) を参照してください。

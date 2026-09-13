@@ -9,5 +9,6 @@
 *.png binary
 *.jpg binary
 *.ico binary
+*.pdf binary
 *.srec binary
 *.syms binary

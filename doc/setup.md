@@ -67,4 +67,4 @@ sudo usermod -aG docker "$USER"
 
 SPIKE-RT 本体がホストにある場合は Docker なしでもビルドできます。手順は [build.md](build.md) の「ホストの SPIKE-RT」を見てください。
 
-クローン後は `git remote -v` で `origin` が [KAIT-WHALES/whale-done](https://github.com/KAIT-WHALES/whale-done) であることを確認してください。domain-doc との取り違えは [git-remotes.md](git-remotes.md) です。
+クローン後は `git remote -v` で `origin` が [KAIT-WHALES/whale-done](https://github.com/KAIT-WHALES/whale-done) であることを確認してください。
