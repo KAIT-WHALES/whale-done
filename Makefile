@@ -206,6 +206,8 @@ test:
 	@./build/test_plan
 	@g++ -std=gnu++17 -Wall -o build/test_color test/test_color.cpp
 	@./build/test_color
+	@g++ -std=gnu++17 -Wall -o build/test_rally test/test_rally.cpp
+	@./build/test_rally
 
 clean: docker-image native-setup
 	@if $(RUN_DIRECT); then \
