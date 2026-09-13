@@ -84,9 +84,8 @@ Step& untilSeenColor(Step& step, std::vector<Color> colors, Color* found, const 
     }
   });
 
-  // 戻り値の型を書いておく（SPIKE-RTのヘッダでは false が int として扱われ、推論がずれるため）
   return step.until(
-      [colors, last, hits, found]() -> bool {
+      [colors, last, hits, found]() {
         const Color seen = seenColor();
         const bool wanted = std::find(colors.begin(), colors.end(), seen) != colors.end();
         *hits = !wanted ? 0 : (seen == *last ? *hits + 1 : 1);
@@ -115,7 +114,7 @@ Step& untilNearBy(Step& step, double mm, bool* found) {
   });
 
   return step.until(
-      [mm, hits, found]() -> bool {
+      [mm, hits, found]() {
         const double distance = robot().sonar.getRawDistance();  // 取れないときは -1
         *hits = (distance > 0.0 && distance <= mm) ? *hits + 1 : 0;
         if (*hits < kSonarHits) {
@@ -277,7 +276,7 @@ Step& Step::untilColorCount(Color color, std::function<int()> count) {
   });
 
   return until(
-      [color, target, crossed, hits]() -> bool {
+      [color, target, crossed, hits]() {
         if (seenColor() != color) {
           *hits = 0;  // 線から外れた。次に乗ったら数え直す
           return false;
