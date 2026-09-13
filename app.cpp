@@ -38,8 +38,11 @@ void main_task(intptr_t unused) {
   kait::calibrate();
 
   // 走らせる台本を組み立てる。別の難所を走らせたいならここを差し替える。
+  // 続けて呼ぶと区間が後ろに足され、難所をつなげて走る。
   // kait::makeSamplePlan(plan);
-  kait::makeLapPlan(plan);
+  // kait::makeBottleCarryPlan(plan);
+  kait::makeRallyPlan(plan);  // 団子の青で終わる
+  kait::makeSumoPlan(plan);   // 団子の青から始まる
 
   // フォースセンサが押されるまで待つ
   while (!forceSensor.isPressed(0.5f)) {

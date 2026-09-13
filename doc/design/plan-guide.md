@@ -67,12 +67,16 @@ void makeSumoPlan(Plan& plan) {
 | `.untilSec(sec)` | その秒数が過ぎた |
 | `.untilBlackLine()` | 黒線を見つけた |
 | `.untilColor(Color::Blue)` | 指定した色を見つけた（`Black`/`White`/`Red`/`Yellow`/`Green`/`Blue`） |
+| `.untilColor({Color::Red, Color::Blue}, 変数)` | 並べたどれかの色を見つけた。見つけた色を変数に書く（見つからなければ `None`） |
+| `.untilColorCount(Color::Blue, 3)` | 指定した色の線をその本数だけ横切った（線の上を走り続けても1本と数える） |
+| `.untilColorCount(Color::Blue, []{ ... })` | 本数が走る直前まで決まらないとき（手前の区間で読んだ色で決まる、など） |
+| `.untilNear(80)` | 距離センサでその距離[mm]より近くに物が見えた |
+| `.untilNear(80, 変数)` | 同上。見えたら変数を `true` にする（見えなければ `false`） |
 | `.until([]{ ... })` | 自作の終了条件（true を返したら次へ） |
 
 `.turnTo()` と `.armTo()` には「目標に着いたら止まる」が自動でつきます。
-`.armTo()` は目標に着いた区間の終わりでアームへの出力をやめるので、重力で下がってくる
-アームなら次の区間でも同じ角度の `.armTo()` を続けるか、`onStart`/`watch` で電源を入れ続ける
-工夫が要ります（`src/Moves.cpp` の `armTo()` にメモがあります）。
+区間が終わるとアームはその角度で保持されるので、`.armTo()` のあとの区間で走っても
+アームは下がりません（保持のためにモータへ出力を書く必要はありません）。
 
 ### 黒線の検知は2通りある
 
@@ -100,7 +104,7 @@ void makeSumoPlan(Plan& plan) {
 ```cpp
 robot().stepMm / stepDeg / stepSec   // この区間が始まってからの進み具合
 robot().headingDeg                   // いまの向き（前が0度、左まわりで増える）
-robot().sonar.getDistance()          // 距離センサ [mm]（測れないときは0以下）
+robot().sonar.getRawDistance()       // 距離センサ [mm]（測れないときは-1。getDistance と混ぜない）
 robot().color.getReflection()        // カラーセンサの反射光
 robot().motor.setPower(right, left)  // モータへ出力する
 ```
@@ -114,9 +118,8 @@ robot().motor.setPower(right, left)  // モータへ出力する
 ```cpp
 plan.step("接近")
     .straight(35)
-    .until([] { const int32_t mm = robot().sonar.getDistance();
-                return mm > 0 && mm <= 80; }, "ボトルに接近")   // 本命
-    .untilMm(400);                                              // 保険
+    .untilNear(80)   // 本命：距離センサで80mmまで近づいた
+    .untilMm(400);   // 保険：それでも400mm進んだら止める
 ```
 
 **止まってセンサを見るだけ**
@@ -128,25 +131,30 @@ plan.step("観察").stay().watch([] { record(); }).untilSec(0.3);
 **条件によって区間を飛ばす**
 
 ```cpp
-plan.step("向き直り").skipIf([] { return !scan.found(); }).turnTo([] { return scan.bottleDeg(); });
+plan.step("向き直り").skipIf([] { return !bottleFound; }).turnTo([] { return bottleDeg; });
 ```
 
 ## 8. 区間の中で「次にやること」が変わるとき
 
-1つの区間の中で状態が移り変わる動き（回る⇄止まるの往復など）は、台本の1行では書けません。
-そういうときだけ**ふつうのクラスを1つ書いて** `.move()` で差し込みます。
+1つの区間の中で状態が移り変わる動き（回る⇄止まるの往復など）は、**区間を分けて並べます**。
+くり返すなら `for` 文で区間を足し、見つかったら `.skipIf()` で残りを飛ばします。
+区間をまたいで使う値（見つけたか・見つけた向き）は、台本ファイルの変数に置きます。
 
-手本は [`src/Plans/Sumo.cpp`](../../src/Plans/Sumo.cpp) の `BottleScan` です。
-`begin()` と `tick()` を持つだけの、ふつうの `if` 文で書いたクラスです。
+**台本の中でクラスは作りません。** 手本は [`src/Plans/Sumo.cpp`](../../src/Plans/Sumo.cpp) の `3_探索` です。
 
 ```cpp
-plan.step("3_探索")
-    .onStart([] { scan.begin(); })
-    .move([] { scan.tick(); })
-    .until([] { return scan.finished(); }, "探索おわり");
+bool bottleFound = false;  // 台本ファイルの先頭（無名名前空間）に置く
+
+for (int k = 1; k <= 6; ++k) {
+  plan.step("旋回").skipIf([] { return bottleFound; }).spin(-25).untilDeg(30);
+  plan.step("監視").skipIf([] { return bottleFound; })
+      .stay().untilNear(200, bottleFound).untilSec(0.3);
+}
 ```
 
-「まっすぐ進む」「向きを変える」程度でクラスを作らないでください。台本の1行で書けます。
+それでも書けないとき（センサの読み方やモータの出し方の工夫が要るとき）は、
+§10 のとおり `src/Moves.cpp` にメソッドを1つ足します。
+クラスが要りそうだと思ったら、作る前に相談してください。
 
 ## 9. 気をつけること
 

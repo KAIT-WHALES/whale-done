@@ -9,6 +9,8 @@ public:
     MotorController();
     void setPower(int rightPower, int leftPower);
     void setArmPower(int power);
+    // アームをいまの角度で保持する（pbio の位置制御。毎周期呼ばなくても保ち続ける）
+    void holdArm();
     int32_t getLeftEncoder();
     int32_t getRightEncoder();
     int32_t getArmEncoder();

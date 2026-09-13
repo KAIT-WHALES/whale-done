@@ -1,9 +1,11 @@
-// 走り方（.straight / .lineTrace / .spin / .turnTo / .armTo）と、
-// センサを見る終了条件（.untilBlackLine）の中身。
+// 走り方（.straight / .lineTrace / .spin / .turnTo / .armTo / .stay）と、
+// センサを見る終了条件（.untilBlackLine / .untilColor / .untilColorCount / .untilNear）の中身。
 //
 // モータへの出力はすべてこのファイルにある。動きを調整したいときはここを見る。
+#include <algorithm>
 #include <cmath>
 #include <memory>
+#include <vector>
 
 #include "Plan.hpp"
 #include "Robot.hpp"
@@ -33,10 +35,15 @@ constexpr double kArmBrake = 0.14;
 constexpr int kArmMinPowerUp = 25;    // 実機で調整。それでも上がりきらないなら power 自体も上げる
 constexpr int kArmMinPowerDown = 15;  // 実機で調整
 
-// 色の検知（untilColor）。何周期続けて同じ色を見たら成立とするか。
+// 色の検知（untilColor / untilColorCount）。何周期続けて同じ色を見たら成立とするか。
 // 2で16ms・走行5mm程度。1にすれば1周期で成立する。
 // 色そのものの判定に使うしきい値は src/Color.hpp にある。
 constexpr int kColorHits = 2;
+
+// 距離センサの検知（untilNear）。何周期続けて近くに物が見えたら成立とするか。
+// 距離は TRAW（getRawDistance）で測る。DISTL（getDistance）は黒ラベルの力士ボトルを
+// 見落とすことがあり、また両者を混ぜると切り替えのたびに50ms待つため、こちらに統一する。
+constexpr int kSonarHits = 2;
 // ═════════════════════════════════════════════════════════════════
 
 // diffとrateからクランプ済みの出力を計算する（turnTo/armTo共通のP+D）。
@@ -57,10 +64,81 @@ double pdCommand(double diff, double rate, int power, double kFullPowerDeg, doub
   return command;
 }
 
+// いまカラーセンサに見えている色
+Color seenColor() {
+  ColorSensor::HSV hsv;
+  robot().color.getHSV(hsv);  // センサ自身のLEDで照らして測る
+  return classifyColor(hsv.h, hsv.s, hsv.v);
+}
+
+// untilColor の中身。1周期の読み違いで区間が終わらないよう、colors のどれかを
+// 続けてkColorHits回見たら成立とする。見た色を *found に書く（nullptrなら書かない）。
+Step& untilSeenColor(Step& step, std::vector<Color> colors, Color* found, const char* reason) {
+  auto last = std::make_shared<Color>(Color::None);
+  auto hits = std::make_shared<int>(0);
+  step.onStart([last, hits, found] {
+    *last = Color::None;
+    *hits = 0;
+    if (found != nullptr) {
+      *found = Color::None;
+    }
+  });
+
+  return step.until(
+      [colors, last, hits, found]() {
+        const Color seen = seenColor();
+        const bool wanted = std::find(colors.begin(), colors.end(), seen) != colors.end();
+        *hits = !wanted ? 0 : (seen == *last ? *hits + 1 : 1);
+        *last = seen;
+        if (*hits < kColorHits) {
+          return false;
+        }
+        if (found != nullptr) {
+          *found = seen;
+          robot().print("  %s\n", colorReason(seen));
+        }
+        return true;
+      },
+      reason);
+}
+
+// untilNear の中身。mm 以内に物が見えるのを kSonarHits 回続けて見たら成立とする。
+// 成立したら *found を true にする（nullptrなら書かない。区間の開始時に false へ戻す）。
+Step& untilNearBy(Step& step, double mm, bool* found) {
+  auto hits = std::make_shared<int>(0);
+  step.onStart([hits, found] {
+    *hits = 0;
+    if (found != nullptr) {
+      *found = false;
+    }
+  });
+
+  return step.until(
+      [mm, hits, found]() {
+        const double distance = robot().sonar.getRawDistance();  // 取れないときは -1
+        *hits = (distance > 0.0 && distance <= mm) ? *hits + 1 : 0;
+        if (*hits < kSonarHits) {
+          return false;
+        }
+        if (found != nullptr) {
+          *found = true;
+          robot().print("  距離センサ: %dmm に物を検知\n", static_cast<int>(distance));
+        }
+        return true;
+      },
+      "近くに物を検知");
+}
+
 }  // namespace
 
 Step& Step::straight(int power) {
   return move([power] { robot().motor.setPower(power, power); });
+}
+
+Step& Step::stay() {
+  // 走行モータだけ止める。アームは前の区間の終わりから保持されている
+  // （robot().stop() を毎周期呼ぶと保持の基準角を掛け直してしまう）
+  return move([] { robot().motor.setPower(0, 0); });
 }
 
 Step& Step::spin(int power) {
@@ -159,10 +237,8 @@ Step& Step::armTo(double deg, int power, double toleranceDeg) {
     robot().motor.setArmPower(static_cast<int>(command));
   });
 
-  // ponytail: 目標に着いた周期でこの区間は終わり、以降アームへは何も出力しない
-  // （turnToの駆動モータと違って、次の区間もアームの角度を維持し続けるとは限らない）。
-  // 重力でアームが下がってくるようなら、hold() を呼ぶメソッドを足すか、
-  // 次の区間でも armTo(同じ角度) を維持する。
+  // 区間が終わると robot().stop() がアームをその角度で保持するので、
+  // 次の区間で走ってもアームは下がらない（台本側で保持の出力を書かなくてよい）。
   return until(
       [target, toleranceDeg] {
         return std::abs(*target - robot().motor.getArmEncoder()) <= toleranceDeg;
@@ -177,19 +253,51 @@ Step& Step::untilBlackLine() {
 }
 
 Step& Step::untilColor(Color color) {
-  // 1周期の読み違いで区間が終わらないよう、続けてkColorHits回同じ色を見たら成立とする
+  return untilSeenColor(*this, {color}, nullptr, colorReason(color));
+}
+
+Step& Step::untilColor(std::vector<Color> colors, Color& found) {
+  return untilSeenColor(*this, std::move(colors), &found, "色を検知");
+}
+
+Step& Step::untilColorCount(Color color, int count) {
+  return untilColorCount(color, [count] { return count; });
+}
+
+Step& Step::untilColorCount(Color color, std::function<int()> count) {
+  // 本数は区間の開始時に1回だけ決める（手前の区間で読んだ色で決まる、など）
+  auto target = std::make_shared<int>(0);
+  auto crossed = std::make_shared<int>(0);
   auto hits = std::make_shared<int>(0);
-  onStart([hits] { *hits = 0; });
+  onStart([target, count, crossed, hits] {
+    *target = count();
+    *crossed = 0;
+    *hits = 0;
+  });
 
   return until(
-      [color, hits] {
-        ColorSensor::HSV hsv;
-        robot().color.getHSV(hsv);  // センサ自身のLEDで照らして測る
-        const bool match = classifyColor(hsv.h, hsv.s, hsv.v) == color;
-        *hits = match ? *hits + 1 : 0;
-        return *hits >= kColorHits;
+      [color, target, crossed, hits]() {
+        if (seenColor() != color) {
+          *hits = 0;  // 線から外れた。次に乗ったら数え直す
+          return false;
+        }
+        ++*hits;
+        // 線の上を走り続けても1本は1本。乗ってちょうどkColorHits回目の周期でだけ数える
+        if (*hits == kColorHits) {
+          ++*crossed;
+          robot().print("  %s（%d本目）\n", colorReason(color), *crossed);
+        }
+        return *crossed >= *target;
       },
-      colorReason(color));
+      "指定の本数に到達");
+}
+
+Step& Step::untilNear(double mm) {
+  return untilNearBy(*this, mm, nullptr);
+}
+
+Step& Step::untilNear(double mm, bool& found) {
+  return untilNearBy(*this, mm, &found);
 }
 
 }  // namespace kait

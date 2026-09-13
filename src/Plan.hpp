@@ -41,8 +41,14 @@ namespace kait {
 //   .untilBlackLine()     黒線を見つけた（キャリブレーション済みの反射光で見る）
 //   .untilColor(色)       指定した色を見つけた（カラーセンサのHSVで見る）
 //                         色は Color::Black / White / Red / Yellow / Green / Blue
+//   .untilColor({色, 色}, 変数)  並べたどれかの色を見つけた。見つけた色を変数に書く
+//   .untilColorCount(色, 本数)   指定した色の線をその本数だけ横切った
+//   .untilColorCount(色, []{ ... })  本数が走る直前まで決まらないとき
+//   .untilNear(mm)        距離センサでその距離より近くに物が見えた
+//   .untilNear(mm, 変数)  同上。見えたら変数を true にする（見えなければ false）
 //   .until([]{ ... })     自作の終了条件（trueを返したら次の区間へ）
 //   ※ .turnTo() と .armTo() は「目標に着いたら止まる」が自動でつく。
+//   ※ 区間が終わるとアームはその角度で保持される（次の区間で走っても下がらない）。
 //
 // ---- そのほか -----------------------------------------------------------
 //   .onStart([]{ ... })   区間の開始時に1回だけ実行する
@@ -53,15 +59,16 @@ namespace kait {
 //   自作の走り方・終了条件の中では robot() で走行体に触る。
 //     robot().stepMm / stepDeg / stepSec   この区間が始まってからの進み具合
 //     robot().headingDeg                   いまの向き（前が0度、左まわりで増える）
-//     robot().sonar.getDistance()          距離センサ [mm]
+//     robot().sonar.getRawDistance()       距離センサ [mm]（取れないと-1。getDistance と混ぜない）
 //     robot().color.getReflection()        カラーセンサの反射光
 //     robot().motor.setPower(right, left)  モータへ出力する
 //   一覧は src/Robot.hpp にある。
 //
 // ---- 区間の中で「次にやること」が変わるとき ------------------------------
 //   1つの区間の中で状態が移り変わる動き（探索の 旋回⇄停止 の往復など）は、
-//   台本には書かず、ふつうのクラスを1つ書いて .move() で差し込む。
-//   手本は src/Plans/Sumo.cpp の BottleScan。
+//   区間を分けて並べ、見つかったら .skipIf() で残りを飛ばす（台本の中でクラスは作らない）。
+//   手本は src/Plans/Sumo.cpp の 3_探索。区間をまたぐ値は台本ファイルの変数に置く。
+//   それでも書けないときは src/Moves.cpp に Step のメソッドを1つ足す。
 // ============================================================================
 
 using Move = std::function<void()>;   // 毎周期呼ばれる。モータへ出力する
@@ -91,6 +98,11 @@ class Step {
   Step& untilSec(double sec);
   Step& untilBlackLine();
   Step& untilColor(Color color);
+  Step& untilColor(std::vector<Color> colors, Color& found);
+  Step& untilColorCount(Color color, int count);
+  Step& untilColorCount(Color color, std::function<int()> count);
+  Step& untilNear(double mm);
+  Step& untilNear(double mm, bool& found);
   Step& until(Until condition, const char* reason = "自作の条件");
 
   // ── そのほか ──

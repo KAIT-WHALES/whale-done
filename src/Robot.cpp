@@ -78,6 +78,7 @@ void Robot::startStep() {
 
 void Robot::stop() {
   motor.setPower(0, 0);
+  motor.holdArm();
 }
 
 void Robot::print(const char* format, ...) {
