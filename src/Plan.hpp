@@ -41,6 +41,9 @@ namespace kait {
 //   .untilBlackLine()     黒線を見つけた（キャリブレーション済みの反射光で見る）
 //   .untilColor(色)       指定した色を見つけた（カラーセンサのHSVで見る）
 //                         色は Color::Black / White / Red / Yellow / Green / Blue
+//   .untilColor({色, 色}, 変数)  並べたどれかの色を見つけた。見つけた色を変数に書く
+//   .untilColorCount(色, 本数)   指定した色の線をその本数だけ横切った
+//   .untilColorCount(色, []{ ... })  本数が走る直前まで決まらないとき
 //   .until([]{ ... })     自作の終了条件（trueを返したら次の区間へ）
 //   ※ .turnTo() と .armTo() は「目標に着いたら止まる」が自動でつく。
 //
@@ -91,6 +94,9 @@ class Step {
   Step& untilSec(double sec);
   Step& untilBlackLine();
   Step& untilColor(Color color);
+  Step& untilColor(std::vector<Color> colors, Color& found);
+  Step& untilColorCount(Color color, int count);
+  Step& untilColorCount(Color color, std::function<int()> count);
   Step& until(Until condition, const char* reason = "自作の条件");
 
   // ── そのほか ──
