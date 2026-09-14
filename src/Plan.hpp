@@ -39,6 +39,7 @@ namespace kait {
 //   .untilDeg(deg)        その角度だけ回った
 //   .untilSec(sec)        その秒数が過ぎた
 //   .untilBlackLine()     黒線を見つけた（キャリブレーション済みの反射光で見る）
+//   .untilBlackLine(mm)   同上。ただし走り出してその距離までは見ない（線の上から出るとき）
 //   .untilColor(色)       指定した色を見つけた（カラーセンサのHSVで見る）
 //                         色は Color::Black / White / Red / Yellow / Green / Blue
 //   .untilColor({色, 色}, 変数)  並べたどれかの色を見つけた。見つけた色を変数に書く
@@ -48,6 +49,7 @@ namespace kait {
 //   .untilNear(mm, 変数)  同上。見えたら変数を true にする（見えなければ false）
 //   .until([]{ ... })     自作の終了条件（trueを返したら次の区間へ）
 //   ※ .turnTo() と .armTo() は「目標に着いたら止まる」が自動でつく。
+//     .turnTo() には「5秒たっても着かなければあきらめる」保険も自動でつく。
 //   ※ 区間が終わるとアームはその角度で保持される（次の区間で走っても下がらない）。
 //
 // ---- そのほか -----------------------------------------------------------
@@ -61,6 +63,8 @@ namespace kait {
 //     robot().headingDeg                   いまの向き（前が0度、左まわりで増える）
 //     robot().sonar.getRawDistance()       距離センサ [mm]（取れないと-1。getDistance と混ぜない）
 //     robot().color.getReflection()        カラーセンサの反射光
+//     robot().onBlackLine()                いま黒線の上にいるか
+//     robot().courseSign()                 Lコース=+1 / Rコース=-1（向きに掛けて両コースに対応する）
 //     robot().motor.setPower(right, left)  モータへ出力する
 //   一覧は src/Robot.hpp にある。
 //
@@ -88,8 +92,8 @@ class Step {
   Step& straight(int power);
   Step& lineTrace(int power, Edge edge = Edge::Right);
   Step& spin(int power);
-  Step& turnTo(double deg, int power = 25, double toleranceDeg = 9.0);
-  Step& turnTo(std::function<double()> deg, int power = 25, double toleranceDeg = 9.0);
+  Step& turnTo(double deg, int power = 35, double toleranceDeg = 9.0);
+  Step& turnTo(std::function<double()> deg, int power = 35, double toleranceDeg = 9.0);
   Step& armTo(double deg, int power = 25, double toleranceDeg = 5.0);
   Step& stay();
   Step& move(Move how);
@@ -98,7 +102,7 @@ class Step {
   Step& untilMm(double mm);
   Step& untilDeg(double deg);
   Step& untilSec(double sec);
-  Step& untilBlackLine();
+  Step& untilBlackLine(double afterMm = 0.0);
   Step& untilColor(Color color);
   Step& untilColor(std::vector<Color> colors, Color& found);
   Step& untilColorCount(Color color, int count);

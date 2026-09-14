@@ -8,7 +8,7 @@ namespace kait {
 
 namespace {
 
-// ══ 実機で合わせるのはここだけ ═══════════════════════════════════════
+// ══ 実機で合わせる値 ═══════════════════════════════════════════════
 // 1. 移動（ライントレース）
 constexpr int kMovePower = 40;
 constexpr double kMoveMm = 100.0;
@@ -40,22 +40,17 @@ constexpr int kCrossLinePower = 30;
 // 右エッジを拾えない（なぞると線から離れていく）ので、迷ったら長めにする。
 constexpr double kCrossLineMm = 24.0;
 constexpr double kDownstreamDeg = 180.0;  // 下流（ガレージ側）＝基準の真後ろ
-// 向き直りの保険。turnTo は目標に着くまで終わらないので、車輪が引っかかると以降が巻き添えになる。
-constexpr double kTurnMaxSec = 5.0;
-// ═════════════════════════════════════════════════════════════════════
+// ═════════════════════════════════════════════════════════════════
 
 // 区間をまたいで使う値はここに置く。
 double sumoZeroDeg = 0.0;  // 相撲の基準の向き（団子の青の上で、黒ラインに沿って前を向いた向き）
 bool bottleFound = false;  // ボトルを見つけた
 
-bool onBlackLine() {
-  return robot().color.getReflection() <= robot().targetBrightness;
-}
-
 // 探索中に黒線を踏んだか。開始直後（まだ右ラインの上）と、回りきる直前は見ない。
 bool touchedLine() {
   const double turned = std::abs(robot().stepDeg);
-  return turned >= kIgnoreLineBelowDeg && turned <= kMaxScanDeg - kLineMarginDeg && onBlackLine();
+  return turned >= kIgnoreLineBelowDeg && turned <= kMaxScanDeg - kLineMarginDeg &&
+         robot().onBlackLine();
 }
 
 }  // namespace
@@ -63,7 +58,7 @@ bool touchedLine() {
 void makeSumoPlan(Plan& plan) {
   // Lコース=+1 / Rコース=-1。フィールドがLコースと線対称なので、
   // 向きにこの符号を掛けるだけで両コースに対応できる。
-  const double side = robot().leftCourse ? 1.0 : -1.0;
+  const double side = robot().courseSign();
 
   // 探索はLコースなら左まわり、Rコースなら右まわり（.spin は +で右まわり）
   const int scanPower = robot().leftCourse ? -kScanPower : kScanPower;
@@ -128,13 +123,12 @@ void makeSumoPlan(Plan& plan) {
   auto found = [] { return bottleFound; };
   plan.step("7_未発見_左ラインへ向く")
       .skipIf(found)
-      .turnTo([side] { return sumoZeroDeg + side * 90.0; })
-      .untilSec(kTurnMaxSec);
+      .turnTo([side] { return sumoZeroDeg + side * 90.0; });
 
   plan.step("7_未発見_左ラインへ渡る")
       .skipIf(found)
       .straight(kCrossFieldPower)
-      .until([] { return robot().stepMm >= kLeaveRightLineMm && onBlackLine(); }, "左ラインを検知")
+      .untilBlackLine(kLeaveRightLineMm)  // 左ラインを検知
       .untilMm(kCrossFieldMaxMm);
 
   // 8〜9. ライン復帰。ゴールへはLコースなら右エッジ（Rコースは左エッジ）をなぞって下る。
@@ -146,8 +140,7 @@ void makeSumoPlan(Plan& plan) {
       .untilMm(kCrossLineMm);
 
   plan.step("9_下流へ向く")
-      .turnTo([] { return sumoZeroDeg + kDownstreamDeg; })
-      .untilSec(kTurnMaxSec);
+      .turnTo([] { return sumoZeroDeg + kDownstreamDeg; });
 }
 
 }  // namespace kait

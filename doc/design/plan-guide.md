@@ -55,7 +55,8 @@ void makeSumoPlan(Plan& plan) {
 | `.stay()` | 止まったまま |
 | `.move([]{ ... })` | 自作の走り方（毎周期呼ばれる） |
 
-`.turnTo()` はパワーと許容誤差も渡せます：`.turnTo(90, 25, 9.0)`（既定は 25 / 9度）。
+`.turnTo()` はパワーと許容誤差も渡せます：`.turnTo(90, 35, 9.0)`（既定は 35 / 9度）。
+パワーは35より小さくしても35で回ります（その場旋回は小さい出力だと動かないため。`src/Moves.cpp` の `kMinTurnPower`）。
 `.armTo()` も同じ形です：`.armTo(90, 25, 5.0)`（既定は 25 / 5度）。
 
 ## 4. いつ止まるか（何個でも。書いた順が優先度）
@@ -66,6 +67,7 @@ void makeSumoPlan(Plan& plan) {
 | `.untilDeg(deg)` | その角度だけ回った |
 | `.untilSec(sec)` | その秒数が過ぎた |
 | `.untilBlackLine()` | 黒線を見つけた |
+| `.untilBlackLine(50)` | 同上。ただし走り出して50mmまでは見ない（線の上から出るとき・後退で離れるとき） |
 | `.untilColor(Color::Blue)` | 指定した色を見つけた（`Black`/`White`/`Red`/`Yellow`/`Green`/`Blue`） |
 | `.untilColor({Color::Red, Color::Blue}, 変数)` | 並べたどれかの色を見つけた。見つけた色を変数に書く（見つからなければ `None`） |
 | `.untilColorCount(Color::Blue, 3)` | 指定した色の線をその本数だけ横切った（線の上を走り続けても1本と数える） |
@@ -75,6 +77,8 @@ void makeSumoPlan(Plan& plan) {
 | `.until([]{ ... })` | 自作の終了条件（true を返したら次へ） |
 
 `.turnTo()` と `.armTo()` には「目標に着いたら止まる」が自動でつきます。
+`.turnTo()` には「5秒たっても着かなければあきらめる」保険も自動でつきます
+（車輪が引っかかって区間が終わらず、以降の区間まで巻き添えになるのを防ぐ。`src/Moves.cpp` の `kTurnMaxSec`）。
 区間が終わるとアームはその角度で保持されるので、`.armTo()` のあとの区間で走っても
 アームは下がりません（保持のためにモータへ出力を書く必要はありません）。
 
@@ -116,6 +120,8 @@ robot().stepMm / stepDeg / stepSec   // この区間が始まってからの進�
 robot().headingDeg                   // いまの向き（前が0度、左まわりで増える）
 robot().sonar.getRawDistance()       // 距離センサ [mm]（測れないときは-1。getDistance と混ぜない）
 robot().color.getReflection()        // カラーセンサの反射光
+robot().onBlackLine()                // いま黒線の上にいるか
+robot().courseSign()                 // Lコース=+1 / Rコース=-1（向きに掛けて両コースに対応する）
 robot().motor.setPower(right, left)  // モータへ出力する
 ```
 

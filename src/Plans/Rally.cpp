@@ -51,11 +51,6 @@ constexpr double kInsuranceMarginSec = 1.0;  // 見積り時間に足す余裕
 constexpr double kRecoverMaxSec = 10.0;  // 1.基準取り直しの保険
 constexpr double kZeroRecordSec = 0.1;   // 2.基準方位を記録するだけの短い区間
 
-// 向き直りの保険。turnTo は「目標に着いたら止まる」しか終了条件を持たないので、
-// 車輪が引っかかると区間が終わらず、以降の相撲・フィニッシュまで巻き添えになる。
-// skipIf は区間の開始時にしか見られない（src/Plan.cpp の tick）ため、期限では抜けられない。
-constexpr double kTurnMaxSec = 5.0;
-
 // 離脱時に向く方向。基準方位(+y=0度)に対し、左(x負方向)は+90度
 // （src/Plans/RallyRoute.hpp の headingTo と同じ規約）。
 // ponytail: ET相撲の右ラインが格子のx負側にある前提の暫定値。格子の向きが
@@ -117,8 +112,7 @@ void makeRallyPlan(Plan& plan) {
     // 期限を過ぎたらこの2区間ごと飛ばす。残りの周回が飛んで4の離脱へ落ちる。
     plan.step(turnName)
         .skipIf(deadlineOver)
-        .turnTo([h] { return normalizeDeg(gFieldZeroDeg + h); })
-        .untilSec(kTurnMaxSec);
+        .turnTo([h] { return normalizeDeg(gFieldZeroDeg + h); });
 
     plan.step(straightName)
         .skipIf(deadlineOver)
@@ -130,8 +124,7 @@ void makeRallyPlan(Plan& plan) {
   // 4. 離脱。左(ET相撲の右ライン)へ向き直り、黒線に復帰する。
   // ここで積もったオドメトリ誤差がリセットされる。期限を過ぎていても必ず走る。
   plan.step("4_離脱_向き直り")
-      .turnTo([] { return normalizeDeg(gFieldZeroDeg + kDepartureHeadingOffsetDeg); })
-      .untilSec(kTurnMaxSec);
+      .turnTo([] { return normalizeDeg(gFieldZeroDeg + kDepartureHeadingOffsetDeg); });
 
   plan.step("4_離脱_直進")
       .straight(kDrivePower)

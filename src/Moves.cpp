@@ -26,7 +26,13 @@ constexpr double kTurnBrake = 0.14;         // 回りすぎを抑える強さ
 constexpr double kTurnFixDeg = 165.0;       // 真後ろ付近では回る向きを固定する
 // 目標に近づくほどP制御の出力が下がり、静止摩擦に負けて目標手前で止まってしまう対策。
 // 実機ではその場旋回は出力25未満だと動かなかったため、35まで底上げする（実測値）。
+// turnTo の既定の power（src/Plan.hpp）もこれと同じ35にしてある。power がこれ以下だと
+// 比例制御の効く幅が無く、常に±35で回る（既定のままだとそうなる）。目標の手前で
+// 減速させたいなら、台本で power をこれより大きく渡す。
 constexpr int kMinTurnPower = 35;
+// 向き直りの保険。turnTo は目標に着くまで終わらないので、車輪が引っかかると区間が終わらず、
+// 以降の区間まで巻き添えになる（skipIf は区間の開始時にしか見ないので、期限でも抜けられない）。
+constexpr double kTurnMaxSec = 5.0;
 
 // アームの角度合わせ（armTo）。考え方はturnToと同じ（差と速さから出力を決める）。
 // アームには「向こう側」が無いので、turnToにある±180度の正規化・向き固定は無い。
@@ -54,7 +60,7 @@ constexpr int kSonarHits = 3;
 // ═════════════════════════════════════════════════════════════════
 
 // diffとrateからクランプ済みの出力を計算する（turnTo/armTo共通のP+D）。
-// minPowerは静止摩擦に打ち勝つための最低出力（0なら底上げしない。turnToは今のところ0のまま）。
+// minPowerは静止摩擦に打ち勝つための最低出力（0なら底上げしない）。
 double pdCommand(double diff, double rate, int power, double kFullPowerDeg, double kBrake,
                   int minPower = 0) {
   double command = (power / kFullPowerDeg) * diff - kBrake * rate;
@@ -231,11 +237,12 @@ Step& Step::turnTo(std::function<double()> deg, int power, double toleranceDeg) 
     robot().motor.setPower(-output, output);
   });
 
-  return until(
+  until(
       [target, toleranceDeg] {
         return std::abs(normalizeDeg(*target - robot().headingDeg)) <= toleranceDeg;
       },
       "目標の向きに到達");
+  return until([] { return robot().stepSec >= kTurnMaxSec; }, "向き直りの時間切れ");
 }
 
 Step& Step::armTo(double deg, int power, double toleranceDeg) {
@@ -270,9 +277,10 @@ Step& Step::armTo(double deg, int power, double toleranceDeg) {
       "アームが目標角度に到達");
 }
 
-Step& Step::untilBlackLine() {
-  // 黒と白の中間より暗ければ黒線の上にいる
-  return until([] { return robot().color.getReflection() <= robot().targetBrightness; },
+Step& Step::untilBlackLine(double afterMm) {
+  // 走り出しでまだ線の上（や線の外の暗い所）にいるときに即成立しないよう、
+  // afterMm 進むまでは見ない。stepMm はバックしても増えるので後退にも使える。
+  return until([afterMm] { return robot().stepMm >= afterMm && robot().onBlackLine(); },
                "黒線を検知");
 }
 

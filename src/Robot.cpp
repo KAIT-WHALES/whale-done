@@ -76,6 +76,10 @@ void Robot::startStep() {
   stepSec = 0.0;
 }
 
+bool Robot::onBlackLine() {
+  return color.getReflection() <= targetBrightness;
+}
+
 void Robot::stop() {
   motor.setPower(0, 0);
   motor.holdArm();

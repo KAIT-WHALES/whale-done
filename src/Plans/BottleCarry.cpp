@@ -10,7 +10,7 @@ namespace kait {
 
 namespace {
 
-// ══ 実機で合わせるのはここだけ ═══════════════════════════════════════
+// ══ 実機で合わせる値 ═══════════════════════════════════════════════
 // doc/delivery.md 冒頭の警告どおり、以下は動画から読み取った暫定値であり
 // 実測値ではない。試走会で実測して差し替える前提。
 
@@ -51,7 +51,7 @@ constexpr int kFinishTurnPower = 40;
 
 // 8. 停止
 constexpr double kStopSec = 0.5;
-// ═════════════════════════════════════════════════════════════════════
+// ═════════════════════════════════════════════════════════════════
 
 // 手順2で確定したボトルの色。確定しなければ None のまま（手順4はフォールバックの本数で曲がる）。
 Color bottleColor = Color::None;
@@ -67,10 +67,6 @@ int targetBlueLineCount(Color color) {
   }
 }
 
-bool onBlackLine() {
-  return robot().color.getReflection() <= robot().targetBrightness;
-}
-
 }  // namespace
 
 // ET相撲がお団子へ戻る際に、同じ本数だけ青線を数えて戻るのに使う
@@ -81,7 +77,7 @@ int deliveryBlueLineCount() {
 
 void makeBottleCarryPlan(Plan& plan) {
   // Lコース=+1 / Rコース=-1。ドロップゾーンへ曲がる向きに掛ける。
-  const double side = robot().leftCourse ? 1.0 : -1.0;
+  const double side = robot().courseSign();
 
   // ゾーンへ旋回する直前の向き。姿勢復帰(6)で戻す先として使う。
   auto preTurnDeg = std::make_shared<double>(0.0);
@@ -127,10 +123,10 @@ void makeBottleCarryPlan(Plan& plan) {
   //    絶対制約：判定はリザルトポイント提示時なので、置いた後に触れて
   //    倒すと不成立になる。アームは動かさない。
   //    開始直後はまだゾーン上（黒線の外）にいるため、一定距離下がるまでは
-  //    黒線判定を無視する（Sumo.cpp の kIgnoreLineBelowDeg と同じ考え方）。
+  //    黒線判定を無視する。
   plan.step("7_リリース後退")
       .straight(-kReleasePower)
-      .until([] { return robot().stepMm >= kIgnoreLineBelowMm && onBlackLine(); }, "黒線を再検知")
+      .untilBlackLine(kIgnoreLineBelowMm)  // 黒線を再検知
       .untilMm(kMaxReleaseBackMm);
 
   // 8. 後退で向いた向きと逆へその場旋回し、ライントレースへ復帰できる姿勢に戻す。
