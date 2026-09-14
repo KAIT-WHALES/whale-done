@@ -38,6 +38,7 @@
     }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; height: 100%; }
   body {
     background: var(--bg);
@@ -235,6 +236,115 @@
   #toast.error { background: var(--bad); color: #fff; }
   #toast code { font-family: var(--mono); }
 
+  /* ── 値がどこで使われるか ── */
+  .uses { margin-top: 3px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .uses-text { font-size: 12px; color: var(--muted); }
+  .map-btn {
+    font-size: 12px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .map-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .map-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .row.in-step { box-shadow: inset 3px 0 0 var(--accent); background: var(--accent-weak); }
+  .row.flash { animation: flash 1.6s ease-out; }
+  @keyframes flash { 0%, 30% { background: var(--edited); } 100% { background: transparent; } }
+  #simToggle.on { background: var(--text); color: var(--panel); border-color: var(--text); }
+
+  /* ── 走行シミュレーション ── */
+  body.sim-open .layout { grid-template-columns: 210px minmax(380px, 1fr) minmax(520px, 1.35fr); }
+  body.sim-open .row { grid-template-columns: minmax(150px, 200px) 130px 1fr; }
+  body.sim-open .row .desc { grid-column: 1 / -1; padding-left: 2px; }
+  body.sim-open main { padding: 18px 18px 80px; }
+  aside#sim {
+    border-left: 1px solid var(--line);
+    overflow-y: auto;
+    padding: 12px 16px 40px;
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  aside#sim > * { flex-shrink: 0; }
+  .sim-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .sim-bar label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .sim-bar select, .sim-timebar select {
+    padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg);
+  }
+  .sim-plans { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 13px; }
+  .sim-plans label { gap: 3px; cursor: pointer; }
+  .sim-status { font-size: 13px; color: var(--muted); }
+  .sim-status.busy { color: var(--accent); }
+  .sim-status.ok { color: var(--text); }
+  .sim-status.warn { color: var(--warn); font-weight: 600; }
+  .sim-status.error pre {
+    margin: 0; padding: 8px 10px; border-radius: 6px; background: var(--warn-weak); color: var(--bad);
+    font: 12px/1.5 var(--mono); white-space: pre-wrap; max-height: 220px; overflow: auto;
+  }
+  .sim-stale { font-size: 12px; padding: 5px 10px; border-radius: 6px; background: var(--edited); border: 1px solid var(--edited-line); }
+  .sim-paraminfo { font-size: 13px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .sim-paraminfo:empty { display: none; }
+  .linkish { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; text-decoration: underline; }
+  .sim-mapwrap { position: relative; }
+  #simMap { width: 100%; height: min(52vh, 560px); border-radius: 8px; display: block; cursor: grab; background: #16361f; }
+  #simMap:active { cursor: grabbing; }
+  .sim-maptools { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; align-items: center; }
+  .sim-maptools .toggle { background: rgba(255,255,255,.9); color: #1c2230; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+  .btn.small { padding: 2px 10px; font-size: 12px; }
+  .sim-tip {
+    position: absolute; pointer-events: none; background: rgba(20,24,32,.9); color: #fff;
+    font-size: 12px; padding: 3px 8px; border-radius: 5px; white-space: nowrap;
+  }
+  .sim-timebar { display: flex; align-items: center; gap: 8px; }
+  #simTimeline { flex: 1; height: 26px; min-width: 0; cursor: pointer; }
+  .sim-time { font: 12px var(--mono); color: var(--muted); white-space: nowrap; }
+  #simChart { width: 100%; height: 170px; display: block; }
+  .sim-steps { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .sim-step {
+    display: grid; grid-template-columns: 10px minmax(120px, 1.2fr) 80px 1fr; gap: 2px 10px;
+    align-items: baseline; padding: 5px 10px; border-top: 1px solid var(--line); cursor: pointer; font-size: 13px;
+  }
+  .sim-step:first-child { border-top: 0; }
+  .sim-step:hover { background: var(--accent-weak); }
+  .sim-step.hl { background: var(--accent-weak); box-shadow: inset 3px 0 0 var(--accent); }
+  .sim-step.cur .nm { font-weight: 700; }
+  .sim-step.cur .nm::after { content: " ◀"; color: var(--accent); font-size: 11px; }
+  .sim-step.skipped { color: var(--muted); }
+  .sim-step .sw { width: 10px; height: 10px; border-radius: 3px; align-self: center; }
+  .sim-step .nm { overflow-wrap: anywhere; }
+  .sim-step .tm { font: 12px var(--mono); color: var(--muted); }
+  .sim-step .rs { color: var(--muted); }
+  .sim-step .rs.warn { color: var(--warn); font-weight: 600; }
+  .sim-chips { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .sim-chip {
+    font: 11px var(--mono); padding: 0 6px; line-height: 18px; border-radius: 4px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--bg);
+  }
+  .sim-chip:hover { border-color: var(--accent); }
+  .sim-chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .sim-shared { font-size: 11px; color: var(--muted); }
+  .sim-logbox summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+  #simLog { max-height: 260px; overflow: auto; font: 12px/1.6 var(--mono); margin-top: 4px; }
+  .sim-logline { display: flex; gap: 10px; cursor: pointer; padding: 0 6px; border-radius: 4px; white-space: pre; }
+  .sim-logline:hover { background: var(--accent-weak); }
+  .sim-logline.step { font-weight: 600; }
+  .sim-logline .tm { color: var(--muted); min-width: 52px; text-align: right; }
+  .sim-logline .cnt { color: var(--muted); }
+  .sim-note { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+
+  @media (max-width: 1200px) {
+    body.sim-open .layout { grid-template-columns: 1fr; }
+    body.sim-open nav { max-height: 30vh; border-right: 0; border-bottom: 1px solid var(--line); }
+    body.sim-open main, body.sim-open aside#sim { overflow: visible; }
+    body.sim-open .layout { overflow-y: auto; }
+    aside#sim { border-left: 0; border-top: 1px solid var(--line); }
+  }
+
   @media (max-width: 760px) {
     .layout { grid-template-columns: 1fr; }
     nav { border-right: 0; border-bottom: 1px solid var(--line); max-height: 40vh; }
@@ -254,10 +364,41 @@
   <button id="reload" class="btn" title="エディタで書き換えたときなど、ファイルから読み直す">再読み込み</button>
   <button id="discard" class="btn" disabled>元に戻す</button>
   <button id="save" class="btn primary" disabled title="Ctrl+S">保存</button>
+  <button id="simToggle" class="btn" title="台本をPCで走らせて、コースの上で動きを見る">走行シミュレーション</button>
 </header>
 <div class="layout">
   <nav id="nav"></nav>
   <main id="main"><p class="empty">読み込み中…</p></main>
+  <aside id="sim" hidden>
+    <div class="sim-bar">
+      <label>コース <select id="simCourse"><option value="L">L</option><option value="R">R</option></select></label>
+      <span class="sim-plans" id="simPlans" title="app.cpp で組み立てている台本。外すとシミュレーションだけ飛ばす（app.cpp は変えない）"></span>
+      <label>開始 <select id="simStart"></select></label>
+      <label>キャリーボトル <select id="simCarry"><option value="blue">青</option><option value="red">赤</option><option value="yellow">黄</option></select></label>
+      <button id="simRun" class="btn primary">▶ 走らせる</button>
+    </div>
+    <div id="simStatus" class="sim-status">「▶ 走らせる」で、実機のコード（app.cpp と src/）をPCで走らせます。保存前の値も反映します。</div>
+    <div id="simStale" class="sim-stale" hidden>走らせた後に値を変えました。目印は新しい値で描いていますが、軌跡は古いままです。もう一度「▶ 走らせる」で反映します。</div>
+    <div id="simParamInfo" class="sim-paraminfo"></div>
+    <div class="sim-mapwrap">
+      <canvas id="simMap"></canvas>
+      <div class="sim-maptools">
+        <button id="simFit" class="btn small">全体</button>
+        <label class="toggle small"><input id="simFollow" type="checkbox"> 走行体を追う</label>
+      </div>
+      <div id="simTip" class="sim-tip" hidden></div>
+    </div>
+    <div class="sim-timebar">
+      <button id="simPlay" class="btn small" title="再生／停止（スペース）">▶</button>
+      <select id="simSpeed" title="再生の速さ"><option value="0.5">×0.5</option><option value="1">×1</option><option value="2" selected>×2</option><option value="4">×4</option><option value="8">×8</option></select>
+      <canvas id="simTimeline" title="押すとその時刻へ（←→で0.1秒、Shift+←→で1秒）"></canvas>
+      <span id="simTime" class="sim-time"></span>
+    </div>
+    <canvas id="simChart"></canvas>
+    <div id="simSteps" class="sim-steps"></div>
+    <details class="sim-logbox"><summary>ログ（Bluetooth に出る内容）</summary><div id="simLog"></div></details>
+    <p class="sim-note">走行体の寸法・速さは「シミュレータ」欄の値（tools/sim/World.cpp）で決まる近似です。実機で測った値に近づけるほど、動きが実機に似ます。</p>
+  </aside>
 </div>
 <div id="toast" role="status"></div>
 
@@ -268,6 +409,7 @@ const TOKEN = "__TOKEN__";
 let model = { files: [] };
 let current = null;          // いま開いているファイルのパス
 const edits = new Map();     // "パス\n名前" → 入力中の値（保存前）
+let stepParamKeys = new Set();  // 地図で選んだ区間が使う値（入力欄を目立たせる）
 
 const $ = (id) => document.getElementById(id);
 const keyOf = (path, name) => path + "\n" + name;
@@ -330,7 +472,8 @@ function unsavedList() {
 function renderNav() {
   const nav = $("nav");
   nav.replaceChildren();
-  const sections = [["plan", "台本（難所ごと）"], ["core", "全体に効く値（走り方・色・センサ）"]];
+  const sections = [["plan", "台本（難所ごと）"], ["core", "全体に効く値（走り方・色・センサ）"],
+    ["sim", "シミュレータ（実機に似せる値）"]];
   for (const [section, label] of sections) {
     const files = model.files.filter((f) => f.section === section);
     if (!files.length) continue;
@@ -364,7 +507,7 @@ function note(text) {
 
 function row(file, item, lead) {
   const k = keyOf(file.path, item.name);
-  const r = el("div", { class: "row" });
+  const r = el("div", { class: "row" + (stepParamKeys.has(k) ? " in-step" : ""), "data-key": k });
   const leadLines = (lead || []).filter((t) => t.trim());
   if (leadLines.length) r.append(el("div", { class: "lead" }, ...leadLines.map(note)));
 
@@ -389,6 +532,24 @@ function row(file, item, lead) {
   const chipSlot = el("span");
   const err = el("span", { class: "err" });
   desc.append(chipSlot, item.comment || "", err);
+  // どの区間で使われているか（tools/params/links.py がソースから調べたもの）
+  const uses = item.uses || [];
+  if (uses.length) {
+    const labels = [...new Set(uses.map((u) => u.step))];
+    const methods = [...new Set(uses.map((u) => "." + u.method))];
+    desc.append(el("div", { class: "uses" },
+      el("button", {
+        class: "map-btn" + (window.Sim && Sim.isSelected(file.path, item.name) ? " on" : ""),
+        title: "走行シミュレーションの地図で、この値を使う区間を見る",
+        onclick: (e) => {
+          Sim.selectParam(file.path, item.name);
+          document.querySelectorAll(".map-btn.on").forEach((b) => b !== e.target && b.classList.remove("on"));
+          e.target.classList.toggle("on", Sim.isSelected(file.path, item.name));
+        },
+      }, "◎ 地図で見る"),
+      el("span", { class: "uses-text" },
+        `${labels.slice(0, 3).join("、")}${labels.length > 3 ? ` ほか${labels.length - 3}区間` : ""}　${methods.join(" ")}`)));
+  }
   r.append(desc);
 
   function refresh() {
@@ -414,6 +575,7 @@ function row(file, item, lead) {
     refresh();
     renderNav();
     renderStatus();
+    if (window.Sim) Sim.onEdit();
   }
   if (input) {
     input.addEventListener(item.type === "bool" ? "change" : "input", () => set(input.value));
@@ -502,6 +664,7 @@ async function load() {
   load.last = text;
   model = JSON.parse(text);
   render();
+  Sim.onModel();
 }
 
 async function save() {
@@ -520,6 +683,8 @@ async function save() {
     model = body.model;
     load.last = null;
     render();
+    Sim.onModel();
+    Sim.onEdit();
     toast([`${list.length}件を保存しました（${body.saved.join(", ")}）。実機へは `,
       el("code", {}, "make build"), " → ", el("code", {}, "make upload"), " で。"], false, 7000);
   } catch (e) {
@@ -545,6 +710,49 @@ document.addEventListener("keydown", (e) => {
 window.addEventListener("focus", () => { if (!edits.size) load(); });
 window.addEventListener("beforeunload", (e) => { if (unsavedList().length) e.preventDefault(); });
 
+// ── 走行シミュレーション（sim.js）に渡す口 ──
+function findItem(path, name) {
+  const file = model.files.find((f) => f.path === path);
+  if (!file) return null;
+  for (const g of file.groups) for (const item of g) if (item.kind === "param" && item.name === name) return { file, item };
+  return null;
+}
+// 入力欄へ移る（地図の区間から値を押したとき）
+function focusParam(path, name) {
+  $("search").value = "";
+  $("onlyChanged").checked = false;
+  current = path;
+  render();
+  const node = document.querySelector(`.row[data-key="${CSS.escape(keyOf(path, name))}"]`);
+  if (node) {
+    node.scrollIntoView({ block: "center", behavior: "smooth" });
+    node.classList.add("flash");
+    setTimeout(() => node.classList.remove("flash"), 1600);
+  }
+}
+// 地図で選んだ区間が使う値を目立たせる（台本の値があれば、その台本を開く）
+function markStepParams(params) {
+  stepParamKeys = new Set(params.map((p) => keyOf(p.path, p.name)));
+  const plan = params.find((p) => p.path.startsWith("src/Plans/"));
+  if (plan && !listMode() && current !== plan.path) {
+    current = plan.path;
+    render();
+  }
+  document.querySelectorAll(".row[data-key]").forEach((n) => n.classList.toggle("in-step", stepParamKeys.has(n.dataset.key)));
+}
+window.Params = {
+  token: TOKEN,
+  model: () => model,
+  valueOf,
+  findItem,
+  unsavedChanges: () => unsavedList().map(({ path, name, value }) => ({ path, name, value })),
+  focusParam,
+  markStepParams,
+};
+</script>
+<script src="sim.js"></script>
+<script>
+Sim.init();
 load().catch((e) => toast([`読み込めませんでした: ${e.message}`], true, 60000));
 </script>
 </body>

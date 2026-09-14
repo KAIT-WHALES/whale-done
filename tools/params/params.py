@@ -16,6 +16,9 @@ GUIに出るのは、ブロックの中に次の形で書いた値だけ。
 
 型は int / double / bool。値が式（kA * 2 など）の行は表示だけして編集させない。
 使うのは Python の標準ライブラリだけ。
+
+画面の「走行シミュレーション」は tools/sim/ を呼び、実機のコードをPCで走らせた軌跡を
+コースの上に描く。値がどの区間で使われているかは tools/params/links.py がソースから調べる。
 """
 
 import argparse
@@ -24,6 +27,7 @@ import re
 import secrets
 import subprocess
 import sys
+import threading
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,6 +35,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT / "tools" / "sim"))
+import links  # noqa: E402
+import sim  # noqa: E402
+
+SIM_WORLD = ROOT / "tools" / "sim" / "World.cpp"  # シミュレータの走行体の寸法など（画面では別の欄に出す）
 
 BLOCK_START = re.compile(r"^\s*//\s*══\s*実機で合わせる値\s*═+\s*$")
 BLOCK_END = re.compile(r"^\s*//\s*═+\s*$")
@@ -148,23 +158,37 @@ def source_files():
         rel = path.relative_to(ROOT)
         if rel.parts[:2] == ("src", "Plans"):
             return (0, order.get(path.stem, len(order)), path.name)
+        if path == SIM_WORLD:
+            return (2, 0, path.name)
         return (1, 0, path.name)
 
     files = [
         p for p in (ROOT / "src").rglob("*")
         if p.suffix in (".cpp", ".hpp") and "Device" not in p.relative_to(ROOT).parts
     ]
+    if SIM_WORLD.exists():
+        files.append(SIM_WORLD)
     return sorted(files, key=key)
 
 
-def load_model():
+def section_of(rel):
+    if rel.startswith("src/Plans/"):
+        return "plan"
+    return "sim" if rel.startswith("tools/sim/") else "core"
+
+
+def load_model(overrides=None):
+    """画面に出す中身。overrides = {相対パス: 中身} なら、ファイルの代わりにそれを読む。"""
+    overrides = overrides or {}
     files = []
+    sources = {}
     for path in source_files():
-        text = path.read_text(encoding="utf-8")
+        rel = path.relative_to(ROOT).as_posix()
+        text = overrides.get(rel) or path.read_text(encoding="utf-8")
+        sources[rel] = text
         groups = parse(text)
         if not groups:
             continue
-        rel = path.relative_to(ROOT).as_posix()
         head = committed_text(rel)
         head_params = params_of(parse(head)) if head is not None else {}
         for g in groups:
@@ -175,11 +199,20 @@ def load_model():
         files.append({
             "path": rel,
             "title": title_of(text, path),
-            "section": "plan" if rel.startswith("src/Plans/") else "core",
+            "section": section_of(rel),
             "tracked": head is not None,  # False なら「コミット時の値」を出さない
             "groups": groups,
         })
-    return {"files": files}
+
+    # 値がどの区間で使われているか（台本の区間の一覧も返す。画面の地図に描くのに使う）
+    names = {f["path"]: [i["name"] for g in f["groups"] for i in g if i["kind"] == "param"] for f in files}
+    found = links.find_links(sources, names)
+    for f in files:
+        for g in f["groups"]:
+            for item in g:
+                if item["kind"] == "param":
+                    item["uses"] = found["params"].get((f["path"], item["name"]), [])
+    return {"files": files, "steps": found["steps"]}
 
 
 # ---------------------------------------------------------------- 書き戻し --
@@ -223,9 +256,9 @@ def set_values(text, changes):
     return "".join(lines)
 
 
-def save(changes):
-    """changes = [{"path", "name", "value"}]。全部確かめてから書く（途中で失敗したら何も書かない）。"""
-    known = {f["path"] for f in load_model()["files"]}
+def apply_changes(changes):
+    """changes = [{"path", "name", "value"}] を当てた中身 {相対パス: 中身} を返す（書かない）。"""
+    known = {str(p.relative_to(ROOT).as_posix()) for p in source_files()}
     by_file = {}
     for c in changes:
         if c.get("path") not in known:
@@ -234,18 +267,48 @@ def save(changes):
 
     outputs = {}
     for rel, file_changes in by_file.items():
-        path = ROOT / rel
-        with open(path, encoding="utf-8", newline="") as f:
+        with open(ROOT / rel, encoding="utf-8", newline="") as f:
             text = f.read()
         try:
-            outputs[path] = set_values(text, file_changes)
+            outputs[rel] = set_values(text, file_changes)
         except ParamError as e:
             raise ParamError(f"{rel}: {e}") from None
-    for path, text in outputs.items():
+    return outputs
+
+
+def save(changes):
+    """changes = [{"path", "name", "value"}]。全部確かめてから書く（途中で失敗したら何も書かない）。"""
+    outputs = apply_changes(changes)
+    for rel, text in outputs.items():
         # 置き換えではなく上書きする（Docker から書いてもファイルの持ち主が変わらない）
-        with open(path, "w", encoding="utf-8", newline="") as f:
+        with open(ROOT / rel, "w", encoding="utf-8", newline="") as f:
             f.write(text)
-    return sorted(p.relative_to(ROOT).as_posix() for p in outputs)
+    return sorted(outputs)
+
+
+# ---------------------------------------------------------------- シミュレーション --
+
+SIM_LOCK = threading.Lock()  # ビルド先（build/sim/）は1つなので、同時に走らせない
+
+
+def sim_options():
+    return {
+        "plans": sim.app_plans(),
+        "presets": {k: v["label"] for k, v in sim.PRESETS.items()},
+        "firstPlanStart": sim.FIRST_PLAN_START,
+        "bottles": {"L": sim.default_bottles("L"), "R": sim.default_bottles("R")},
+    }
+
+
+def sim_run(body):
+    """保存前の値（changes）も反映して走らせる。"""
+    overrides = apply_changes(body.get("changes", []))
+    with SIM_LOCK:
+        result = sim.run(course=body.get("course", "L"), start=body.get("start") or None,
+                         bottles=body.get("bottles"), max_sec=float(body.get("maxSec", 180)),
+                         overrides=overrides, plans=body.get("plans"))
+    result["steps"] = sim.steps_of(result)
+    return result
 
 
 # ---------------------------------------------------------------- サーバ --
@@ -265,33 +328,44 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def send_bytes(self, data, content_type):
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_GET(self):
         if self.path in ("/", "/index.html"):
             html = (HERE / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", self.token)
-            data = html.encode("utf-8")
-            self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+            self.send_bytes(html.encode("utf-8"), "text/html; charset=utf-8")
+        elif self.path == "/sim.js":
+            self.send_bytes((HERE / "sim.js").read_bytes(), "text/javascript; charset=utf-8")
+        elif self.path == "/course.png":
+            self.send_bytes((ROOT / "tools/sim/course/course.png").read_bytes(), "image/png")
         elif self.path == "/api/params":
             self.send_json(HTTPStatus.OK, load_model())
+        elif self.path == "/api/sim/options":
+            self.send_json(HTTPStatus.OK, sim_options())
         else:
             self.send_error(HTTPStatus.NOT_FOUND)
 
     def do_POST(self):
-        if self.path != "/api/save":
+        if self.path not in ("/api/save", "/api/sim/run"):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
-        # 他のサイトからファイルを書き換えられないよう、このページに埋めた合言葉を確かめる
+        # 他のサイトからファイルを書き換えたりビルドさせたりできないよう、このページに埋めた合言葉を確かめる
         if self.headers.get("X-Params-Token") != self.token:
             self.send_json(HTTPStatus.FORBIDDEN, {"error": "ページを開き直してください"})
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(length).decode("utf-8"))
+            if self.path == "/api/sim/run":
+                self.send_json(HTTPStatus.OK, sim_run(body))
+                return
             saved = save(body.get("changes", []))
-        except (ParamError, ValueError, KeyError) as e:
+        except (ParamError, ValueError, KeyError, sim.SimError) as e:
             self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
             return
         print("保存: " + ", ".join(saved), flush=True)

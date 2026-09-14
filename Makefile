@@ -98,13 +98,14 @@ RUN_DIRECT = [ "$(IN_DOCKER)" = "1" ] || [ "$(USE_DOCKER)" = "0" ]
 # 失敗時はコンパイラ行を出さず、error / fatal / No rule だけ（ヒットしなければ末尾）
 SHOW_BUILD_ERRORS = echo "build failed. 全文: build.log"; grep -E 'fatal error:|: error:|undefined reference|No rule to make target' build.log || tail -n 20 build.log
 
-.PHONY: help detail docker-image native-setup usb-setup build test params clean clean-cache upload sync-drivers
+.PHONY: help detail docker-image native-setup usb-setup build test params sim clean clean-cache upload sync-drivers
 
 help:
 	@echo "コマンド一覧:"
 	@echo "  make build                asp.binを作る"
 	@echo "  make test                 台本の仕組みをPCで動かして確かめる"
-	@echo "  make params               実機で合わせる値をブラウザで調整する"
+	@echo "  make params               実機で合わせる値をブラウザで調整する（走行シミュレーションつき）"
+	@echo "  make sim                  台本をPCで走らせて、区間ごとの結果を出す（SIM_ARGS=\"--plans Sumo,Goal\"）"
 	@echo "  make clean                build配下の生成物を消す"
 	@echo "  make upload               asp.binを実機へ書く"
 	@echo ""
@@ -214,9 +215,17 @@ test:
 	@if python3 -c "" >/dev/null 2>&1; then \
 		python3 tools/params/test_params.py 2>build/test_params.log && echo "test_params: OK" || \
 			{ cat build/test_params.log; exit 1; }; \
+		python3 tools/sim/test_sim.py 2>build/test_sim.log && echo "test_sim: OK" || \
+			{ cat build/test_sim.log; exit 1; }; \
 	else \
-		echo "test_params: python3 が無いので飛ばした"; \
+		echo "test_params / test_sim: python3 が無いので飛ばした"; \
 	fi
+
+# 台本をPCで走らせる（実機のコードを偽のSPIKE APIでビルドし、コース画像の上で動かす。tools/sim/）
+# 区間ごとの結果を表示する。地図で見るなら make params の「走行シミュレーション」。
+SIM_ARGS ?=
+sim:
+	@python3 tools/sim/sim.py $(SIM_ARGS)
 
 # パラメータ調整GUI（src の「実機で合わせる値」ブロックをブラウザで編集する。tools/params/）
 # python3 があればそれで、無ければ Docker の中で起動する（イメージに python3 が入っている）。

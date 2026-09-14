@@ -58,6 +58,11 @@ docs: セットアップ手順を doc/setup.md に分離する
 | `src/Device/` | SPIKEAPIのラッパ。壊れたとき以外は触らない |
 | `test/test_plan.cpp` | 区間の実行順序のテスト（`make test`、実機不要） |
 | `tools/params/` | パラメータ調整GUI（`make params`）。PCで動くだけでファームには入らない |
+| `tools/sim/` | 走行シミュレータ（`make sim`・GUIの地図）。`app.cpp` と `src/` をそのままPCでビルドし、SPIKE API（`fake/`）だけ差し替える |
+
+`src/Device/` のラッパが使う SPIKE API を増やしたら、`tools/sim/fake/` の偽物にも足すこと
+（`make test` がシミュレータのビルドを確かめる）。コース画像 `tools/sim/course/` は、公式のコースPDF
+（50%縮尺）を `pdftoppm -r 25.4`（1画素=2mm）で書き出したもの。
 
 実機で合わせる値は、各ファイルの `// ══ 実機で合わせる値 ══` ブロックの中に
 `constexpr int|double|bool kName = 値;` の1行で書くこと。`make params` の画面に出るのは
