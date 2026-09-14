@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>パラメータ調整 · whale-done</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --panel: #ffffff;
+    --text: #1c2230;
+    --muted: #6a7385;
+    --line: #e2e5ea;
+    --accent: #2458d6;
+    --accent-weak: #e9efff;
+    --warn: #a9530a;
+    --warn-weak: #fff3e2;
+    --bad: #d42a2a;
+    --edited: #fff6c7;
+    --edited-line: #e5c84a;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111419;
+      --panel: #1a1e26;
+      --text: #e4e7ec;
+      --muted: #97a0b1;
+      --line: #2a303b;
+      --accent: #7aa5ff;
+      --accent-weak: #1f2a42;
+      --warn: #f0a650;
+      --warn-weak: #35270f;
+      --bad: #ff7676;
+      --edited: #3a3412;
+      --edited-line: #a8902c;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.6 var(--sans);
+    display: flex;
+    flex-direction: column;
+  }
+  button, input, select { font: inherit; color: inherit; }
+
+  /* ── 上の帯 ── */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+  header h1 { font-size: 15px; margin: 0 8px 0 0; white-space: nowrap; }
+  #search {
+    flex: 1 1 220px;
+    max-width: 360px;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+  }
+  .toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; cursor: pointer; }
+  .spacer { flex: 1; }
+  #status { color: var(--muted); white-space: nowrap; }
+  #status.dirty { color: var(--text); font-weight: 600; }
+  .btn {
+    padding: 6px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--muted); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.primary:hover:not(:disabled) { filter: brightness(1.08); }
+
+  /* ── 左の一覧と本文 ── */
+  .layout { flex: 1; display: grid; grid-template-columns: 250px 1fr; min-height: 0; }
+  nav {
+    border-right: 1px solid var(--line);
+    padding: 14px 10px;
+    overflow-y: auto;
+  }
+  nav h2 {
+    font-size: 11px;
+    letter-spacing: .06em;
+    color: var(--muted);
+    margin: 14px 8px 6px;
+    font-weight: 600;
+  }
+  nav h2:first-child { margin-top: 0; }
+  .file {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    cursor: pointer;
+  }
+  .file:hover { background: var(--accent-weak); }
+  .file.active { background: var(--accent-weak); box-shadow: inset 3px 0 0 var(--accent); }
+  .file .names { flex: 1; min-width: 0; }
+  .file .t { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file .p { display: block; font: 11px/1.4 var(--mono); color: var(--muted); }
+  .badge {
+    font-size: 11px;
+    padding: 0 7px;
+    border-radius: 999px;
+    line-height: 18px;
+    white-space: nowrap;
+  }
+  .badge.unsaved { background: var(--edited); color: var(--text); border: 1px solid var(--edited-line); }
+  .badge.fromhead { color: var(--accent); border: 1px solid var(--accent); }
+
+  main { overflow-y: auto; padding: 22px 28px 80px; }
+  .page-title { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 0 0 4px; }
+  .page-title h2 { margin: 0; font-size: 20px; }
+  .page-title code { font: 12px var(--mono); color: var(--muted); }
+  .hint-line { color: var(--muted); margin: 0 0 18px; font-size: 13px; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin-bottom: 12px;
+    max-width: 1000px;
+  }
+  .card-file { margin: 22px 0 8px; font-size: 13px; color: var(--muted); }
+  .card-file:first-of-type { margin-top: 0; }
+  .card-file b { color: var(--text); font-size: 14px; }
+  .note { color: var(--muted); margin: 2px 0; font-size: 13px; white-space: pre-wrap; }
+  .note.gap { height: 6px; }
+  .note.ponytail { color: var(--warn); }
+  .note.heading { color: var(--text); font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+  .tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 0 6px;
+    margin-right: 6px;
+    border-radius: 4px;
+    background: var(--warn-weak);
+    color: var(--warn);
+    line-height: 18px;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: minmax(170px, 230px) 150px 1fr;
+    gap: 4px 14px;
+    align-items: center;
+    padding: 6px 8px;
+    margin: 2px -8px;
+    border-radius: 6px;
+  }
+  .row.edited { background: var(--edited); }
+  .row .name { font: 13px var(--mono); overflow-wrap: anywhere; }
+  .row .name small { display: block; color: var(--muted); font-size: 11px; }
+  .row .field { display: flex; align-items: center; gap: 6px; }
+  .row input, .row select {
+    width: 100%;
+    padding: 5px 8px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    font-family: var(--mono);
+    text-align: right;
+  }
+  .row select { text-align: left; }
+  .row input:focus, .row select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .row.invalid input { border-color: var(--bad); outline-color: var(--bad); }
+  .row .readonly { font: 13px var(--mono); color: var(--muted); }
+  .row .desc { color: var(--muted); font-size: 13px; }
+  .row .desc .err { color: var(--bad); display: block; }
+  .chip {
+    font: 11px var(--mono);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    background: none;
+    border-radius: 4px;
+    padding: 0 6px;
+    line-height: 18px;
+    cursor: pointer;
+    white-space: nowrap;
+    margin-right: 6px;
+  }
+  .chip:hover { background: var(--accent-weak); }
+  .revert {
+    border: 0;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 0 2px;
+    font-size: 15px;
+    visibility: hidden;
+  }
+  .row.edited .revert { visibility: visible; }
+  .lead { grid-column: 1 / -1; color: var(--muted); font-size: 12px; white-space: pre-wrap; }
+  .empty { color: var(--muted); padding: 40px 0; }
+
+  #toast {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    background: var(--text);
+    color: var(--panel);
+    padding: 10px 18px;
+    border-radius: 8px;
+    max-width: calc(100% - 32px);
+    box-shadow: 0 6px 24px rgba(0,0,0,.2);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s;
+  }
+  #toast.show { opacity: 1; }
+  #toast.error { background: var(--bad); color: #fff; }
+  #toast code { font-family: var(--mono); }
+
+  @media (max-width: 760px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { border-right: 0; border-bottom: 1px solid var(--line); max-height: 40vh; }
+    main { padding: 16px; }
+    .row { grid-template-columns: 1fr 130px; }
+    .row .desc { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>パラメータ調整</h1>
+  <input id="search" type="search" placeholder="名前や説明で探す（例: Power, 保険）" autocomplete="off">
+  <label class="toggle"><input id="onlyChanged" type="checkbox"> コミットから変えた値だけ</label>
+  <span class="spacer"></span>
+  <span id="status"></span>
+  <button id="reload" class="btn" title="エディタで書き換えたときなど、ファイルから読み直す">再読み込み</button>
+  <button id="discard" class="btn" disabled>元に戻す</button>
+  <button id="save" class="btn primary" disabled title="Ctrl+S">保存</button>
+</header>
+<div class="layout">
+  <nav id="nav"></nav>
+  <main id="main"><p class="empty">読み込み中…</p></main>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+const TOKEN = "__TOKEN__";
+
+let model = { files: [] };
+let current = null;          // いま開いているファイルのパス
+const edits = new Map();     // "パス\n名前" → 入力中の値（保存前）
+
+const $ = (id) => document.getElementById(id);
+const keyOf = (path, name) => path + "\n" + name;
+
+// ── 値の確かめ（params.py の normalize と同じ決まり） ──
+const INT = /^[+-]?\d+$/;
+const DOUBLE = /^[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$/;
+function problem(type, s) {
+  s = s.trim();
+  if (type === "int") return INT.test(s) ? "" : "整数を入れてください";
+  if (type === "double") return DOUBLE.test(s) ? "" : "数を入れてください";
+  return s === "true" || s === "false" ? "" : "true か false";
+}
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  for (const c of children) if (c != null) node.append(c);
+  return node;
+}
+
+// ファイルの値を、直前の説明（コメント行）といっしょに並べる
+function paramsOf(file) {
+  const out = [];
+  for (const group of file.groups) {
+    let lead = [];
+    for (const item of group) {
+      if (item.kind === "text") { lead.push(item.text); continue; }
+      out.push({ file, item, lead });
+      lead = [];
+    }
+  }
+  return out;
+}
+
+const valueOf = (file, item) => edits.get(keyOf(file.path, item.name)) ?? item.value;
+const isEdited = (file, item) => edits.has(keyOf(file.path, item.name)) &&
+  edits.get(keyOf(file.path, item.name)).trim() !== item.value;
+const differsFromHead = (file, item) =>
+  file.tracked && item.committed !== null && valueOf(file, item).trim() !== item.committed;
+// 左の一覧の「±」は保存済みの値で数える（入力中の値まで数えると「未保存」と同じ数になるため）
+const savedDiffersFromHead = (file, item) =>
+  file.tracked && item.committed !== null && item.value !== item.committed;
+
+function unsavedList() {
+  const list = [];
+  for (const file of model.files) {
+    for (const { item } of paramsOf(file)) {
+      if (isEdited(file, item)) list.push({ path: file.path, name: item.name, value: edits.get(keyOf(file.path, item.name)).trim(), type: item.type });
+    }
+  }
+  return list;
+}
+
+// ── 描画 ──
+function renderNav() {
+  const nav = $("nav");
+  nav.replaceChildren();
+  const sections = [["plan", "台本（難所ごと）"], ["core", "全体に効く値（走り方・色・センサ）"]];
+  for (const [section, label] of sections) {
+    const files = model.files.filter((f) => f.section === section);
+    if (!files.length) continue;
+    nav.append(el("h2", {}, label));
+    for (const file of files) {
+      const ps = paramsOf(file);
+      const unsaved = ps.filter(({ item }) => isEdited(file, item)).length;
+      const fromHead = ps.filter(({ item }) => savedDiffersFromHead(file, item)).length;
+      nav.append(el("button", {
+        class: "file" + (file.path === current && !listMode() ? " active" : ""),
+        onclick: () => { current = file.path; $("search").value = ""; $("onlyChanged").checked = false; render(); },
+      },
+        el("span", { class: "names" },
+          el("span", { class: "t" }, file.title),
+          el("span", { class: "p" }, file.path.replace(/^src\//, ""))),
+        unsaved ? el("span", { class: "badge unsaved", title: "保存していない変更" }, `未保存 ${unsaved}`) : null,
+        fromHead ? el("span", { class: "badge fromhead", title: "コミットから変えた値の数" }, `±${fromHead}`) : null,
+      ));
+    }
+  }
+}
+
+function note(text) {
+  if (!text.trim()) return el("div", { class: "note gap" });
+  const m = text.match(/^ponytail:\s*(.*)$/);
+  if (m) return el("p", { class: "note ponytail" }, el("span", { class: "tag" }, "暫定値"), m[1]);
+  // 「1. 移動」「7〜9. ライン復帰」のような手順の見出し
+  if (/^\d+([〜・,、-]\d+)*\.\s/.test(text)) return el("p", { class: "note heading" }, text);
+  return el("p", { class: "note" }, text);
+}
+
+function row(file, item, lead) {
+  const k = keyOf(file.path, item.name);
+  const r = el("div", { class: "row" });
+  const leadLines = (lead || []).filter((t) => t.trim());
+  if (leadLines.length) r.append(el("div", { class: "lead" }, ...leadLines.map(note)));
+
+  r.append(el("div", { class: "name" }, item.name, el("small", {}, `${item.type} · ${file.path.split("/").pop()}:${item.line}`)));
+
+  const field = el("div", { class: "field" });
+  let input = null;
+  if (!item.editable) {
+    field.append(el("span", { class: "readonly", title: "式なのでファイルで直接直す" }, item.value));
+  } else if (item.type === "bool") {
+    input = el("select", {}, el("option", { value: "true" }, "true"), el("option", { value: "false" }, "false"));
+    input.value = valueOf(file, item);
+  } else {
+    input = el("input", { type: "text", inputmode: "decimal", spellcheck: "false" });
+    input.value = valueOf(file, item);
+  }
+  const revert = el("button", { class: "revert", title: "保存済みの値に戻す (Esc)" }, "↺");
+  if (input) field.append(input, revert);
+  r.append(field);
+
+  const desc = el("div", { class: "desc" });
+  const chipSlot = el("span");
+  const err = el("span", { class: "err" });
+  desc.append(chipSlot, item.comment || "", err);
+  r.append(desc);
+
+  function refresh() {
+    const edited = isEdited(file, item);
+    const msg = input ? problem(item.type, valueOf(file, item)) : "";
+    r.classList.toggle("edited", edited);
+    r.classList.toggle("invalid", !!msg);
+    err.textContent = msg;
+    chipSlot.replaceChildren();
+    if (differsFromHead(file, item)) {
+      chipSlot.append(el("button", {
+        class: "chip",
+        title: "クリックでコミット時の値に戻す",
+        onclick: () => { set(item.committed); },
+      }, `コミット時 ${item.committed} ↺`));
+    } else if (file.tracked && item.committed === null) {
+      chipSlot.append(el("span", { class: "chip", style: "cursor:default" }, "新しい値"));
+    }
+  }
+  function set(v) {
+    if (v === item.value) edits.delete(k); else edits.set(k, v);
+    if (input) input.value = valueOf(file, item);
+    refresh();
+    renderNav();
+    renderStatus();
+  }
+  if (input) {
+    input.addEventListener(item.type === "bool" ? "change" : "input", () => set(input.value));
+    input.addEventListener("keydown", (e) => { if (e.key === "Escape") set(item.value); });
+    revert.addEventListener("click", () => set(item.value));
+  }
+  refresh();
+  return r;
+}
+
+const listMode = () => $("search").value.trim() !== "" || $("onlyChanged").checked;
+
+function renderMain() {
+  const main = $("main");
+  main.replaceChildren();
+  if (!model.files.length) {
+    main.append(el("p", { class: "empty" }, "「実機で合わせる値」ブロックが見つかりません。"));
+    return;
+  }
+
+  if (listMode()) {
+    const q = $("search").value.trim().toLowerCase();
+    const only = $("onlyChanged").checked;
+    let hits = 0;
+    main.append(el("div", { class: "page-title" }, el("h2", {}, only ? "コミットから変えた値" : "検索結果")));
+    main.append(el("p", { class: "hint-line" }, "ファイル名を押すと、その台本の値を全部表示します。"));
+    for (const file of model.files) {
+      const matches = paramsOf(file).filter(({ item, lead }) => {
+        if (only && !differsFromHead(file, item) && !isEdited(file, item)) return false;
+        if (!q) return true;
+        const hay = [item.name, item.comment, file.title, ...lead].join("\n").toLowerCase();
+        return hay.includes(q);
+      });
+      if (!matches.length) continue;
+      hits += matches.length;
+      main.append(el("div", { class: "card-file" }, el("b", {}, file.title), "　", file.path));
+      const card = el("div", { class: "card" });
+      for (const { item, lead } of matches) card.append(row(file, item, lead));
+      main.append(card);
+    }
+    if (!hits) main.append(el("p", { class: "empty" }, only ? "コミットから変えた値はありません。" : "見つかりませんでした。"));
+    return;
+  }
+
+  const file = model.files.find((f) => f.path === current) || model.files[0];
+  current = file.path;
+  main.append(el("div", { class: "page-title" }, el("h2", {}, file.title), el("code", {}, file.path)));
+  main.append(el("p", { class: "hint-line" },
+    "上から書いてある順のまま並べています。保存するとこのファイルの constexpr の値だけを書き換えます。"));
+  for (const group of file.groups) {
+    const card = el("div", { class: "card" });
+    for (const item of group) card.append(item.kind === "text" ? note(item.text) : row(file, item, null));
+    main.append(card);
+  }
+}
+
+function renderStatus() {
+  const list = unsavedList();
+  const invalid = list.some((c) => problem(c.type, c.value));
+  const status = $("status");
+  status.textContent = list.length ? `未保存 ${list.length}件` : "保存済み";
+  status.classList.toggle("dirty", list.length > 0);
+  $("save").disabled = !list.length || invalid;
+  $("save").title = invalid ? "赤い欄を直してください" : "Ctrl+S";
+  $("discard").disabled = !list.length;
+}
+
+function render() { renderNav(); renderMain(); renderStatus(); }
+
+// ── サーバとのやりとり ──
+let toastTimer = 0;
+function toast(nodes, error = false, ms = 5000) {
+  const t = $("toast");
+  t.replaceChildren(...nodes);
+  t.classList.toggle("error", error);
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), ms);
+}
+
+async function load() {
+  const res = await fetch("/api/params");
+  const text = await res.text();
+  // 変わっていなければ描き直さない（入力欄を作り直すとクリックやフォーカスが消えるため）
+  if (text === load.last) return;
+  load.last = text;
+  model = JSON.parse(text);
+  render();
+}
+
+async function save() {
+  const list = unsavedList();
+  if (!list.length || list.some((c) => problem(c.type, c.value))) return;
+  $("save").disabled = true;
+  try {
+    const res = await fetch("/api/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Params-Token": TOKEN },
+      body: JSON.stringify({ changes: list.map(({ path, name, value }) => ({ path, name, value })) }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || res.statusText);
+    edits.clear();
+    model = body.model;
+    load.last = null;
+    render();
+    toast([`${list.length}件を保存しました（${body.saved.join(", ")}）。実機へは `,
+      el("code", {}, "make build"), " → ", el("code", {}, "make upload"), " で。"], false, 7000);
+  } catch (e) {
+    toast([`保存できませんでした: ${e.message}`], true, 9000);
+    renderStatus();
+  }
+}
+
+$("save").addEventListener("click", save);
+$("discard").addEventListener("click", () => { edits.clear(); render(); });
+$("reload").addEventListener("click", async () => {
+  if (edits.size && !confirm("保存していない変更を捨てて、ファイルから読み直しますか？")) return;
+  edits.clear();
+  await load();
+  toast(["ファイルから読み直しました。"], false, 2500);
+});
+$("search").addEventListener("input", () => { renderMain(); renderNav(); });
+$("onlyChanged").addEventListener("change", () => { renderMain(); renderNav(); });
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); }
+});
+// エディタ側で書き換えたときに古い値を見続けないよう、戻ってきたら読み直す（未保存が無いときだけ）
+window.addEventListener("focus", () => { if (!edits.size) load(); });
+window.addEventListener("beforeunload", (e) => { if (unsavedList().length) e.preventDefault(); });
+
+load().catch((e) => toast([`読み込めませんでした: ${e.message}`], true, 60000));
+</script>
+</body>
+</html>
