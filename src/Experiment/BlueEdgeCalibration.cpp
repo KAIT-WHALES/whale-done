@@ -346,34 +346,13 @@ void printWindow(RobotContext& ctx, const char* name, const CalibratedColor& w) 
 // 数字の上で分離できていても、走らせると誤検知が出ることがあるので、
 // ここまで含めて「青にだけ反応する」と言えるようにする。
 void runVerificationPass(RobotContext& ctx, LineTrace& driving, const Recipe& recipe) {
-    // SPIKE-RT（pbio）側の最近傍判定も同時に試す。
-    // 候補色を実測した青・黒・白だけに差し替えると、getColor() は
-    // 「登録した中でいちばん近い色」を返すので、絶対的なしきい値なしに
-    // 「青と黒のどちらに近いか」を聞けるようになる。
-    ColorSensor::HSV palette[4] {};
-    int32_t paletteSize = 0;
-    const ColorReference& blue = recipe.references.blue;
-    const ColorReference& blueEdge = recipe.references.blueEdge;
-    const ColorReference& black = recipe.references.black;
-    if (blue.valid) {
-        palette[paletteSize++] = ColorSensor::HSV{
-            static_cast<uint16_t>(blue.hue), static_cast<uint8_t>(blue.saturation),
-            static_cast<uint8_t>(blue.value)};
-    }
-    if (blueEdge.valid) {
-        palette[paletteSize++] = ColorSensor::HSV{
-            static_cast<uint16_t>(blueEdge.hue), static_cast<uint8_t>(blueEdge.saturation),
-            static_cast<uint8_t>(blueEdge.value)};
-    }
-    if (black.valid) {
-        palette[paletteSize++] = ColorSensor::HSV{
-            static_cast<uint16_t>(black.hue), static_cast<uint8_t>(black.saturation),
-            static_cast<uint8_t>(black.value)};
-    }
-    palette[paletteSize++] = ColorSensor::HSV{0, 0, 100};  // 白
-    ctx.device.colorSensor.setDetectableColors(palette, paletteSize);
+    // SPIKE-RT（pbio）自身の最近傍判定（getColor()/setDetectableColors()）も
+    // 検討したが、classifyByNearestReference() と同じ getHSV() の値・同じ重みを
+    // 使っていて、しかも pbio 側は「2位とどれだけ離れているか」を見ないので
+    // 必ずどれかの色に丸め込んでしまう（Unknown を返せない）。
+    // ホスト側の実装より劣化コピーになるだけなので、比較対象からは外した。
 
-    long windowBlue = 0, referenceBlue = 0, pbioBlue = 0, ticks = 0;
+    long windowBlue = 0, referenceBlue = 0, ticks = 0;
     bool everBlue = false;
     int offBlueStreak = 0;
     constexpr int kOffBlueTicksToFinish = 30;
@@ -383,24 +362,17 @@ void runVerificationPass(RobotContext& ctx, LineTrace& driving, const Recipe& re
     while (1) {
         ColorSensor::HSV hsv {};
         ctx.device.colorSensor.getHSV(hsv);
-        ColorSensor::HSV nearest {};
-        ctx.device.colorSensor.getColor(nearest);
 
         const bool byWindow =
             classifyHsv(hsv.h, hsv.s, hsv.v, recipe.guardedWindow) == CourseColor::Blue;
         const bool byReference =
             classifyByNearestReference(hsv.h, hsv.s, hsv.v, recipe.references) == CourseColor::Blue;
-        // pbio が返すのは登録した候補色そのものなので、青の候補と一致したかを見る
-        const bool byPbio =
-            (blue.valid && nearest.h == blue.hue && nearest.v == blue.value) ||
-            (blueEdge.valid && nearest.h == blueEdge.hue && nearest.v == blueEdge.value);
 
         if (byWindow)    ++windowBlue;
         if (byReference) ++referenceBlue;
-        if (byPbio)      ++pbioBlue;
         ++ticks;
 
-        if (byWindow || byReference || byPbio) {
+        if (byWindow || byReference) {
             everBlue = true;
             offBlueStreak = 0;
         } else if (everBlue) {
@@ -419,8 +391,8 @@ void runVerificationPass(RobotContext& ctx, LineTrace& driving, const Recipe& re
 
     ctx.device.motor.setPower(0, 0);
     fprintf(ctx.device.fp,
-            "検証パス: %ld tick中、青と判定した数 → 窓:%ld  最近傍:%ld  pbio(getColor):%ld\n",
-            ticks, windowBlue, referenceBlue, pbioBlue);
+            "検証パス: %ld tick中、青と判定した数 → 窓:%ld  最近傍:%ld\n",
+            ticks, windowBlue, referenceBlue);
     fprintf(ctx.device.fp,
             "  青マーカーを1本通っただけなら、どれも「通過にかかったtick数」程度になるはず。\n"
             "  極端に多いなら黒でも反応している。0なら青を拾えていない。\n");

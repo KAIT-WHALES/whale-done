@@ -69,18 +69,13 @@ H ≒ 200〜230（青とほぼ同じ）  S ≒ 40〜60（そこそこ高い）  
    これは SPIKE-RT の `pup_color_sensor_color()`（＝`ColorSensor::getColor()`）
    が内部でやっていることと同じ考え方で、重みも `cb_get_hsv_cost()` に合わせてある。
 
-4. **pbio 側に直接やらせる道も開けた**（`ColorSensor::setDetectableColors()`）
-   `getColor()` が返す候補色を、既定の {赤,黄,緑,青,白,無し} から
-   **実測した青・青エッジ・黒・白だけ** に差し替えられるようにした。
-   こうすると `getColor()` は「登録した中でいちばん近い色」を返すので、
-   しきい値を書かずに「青と黒のどちらに近いか」を聞ける。
-   既定の候補のままだと黒に対応するのが `{0,0,0}`（無し）しかなく、
-   実測した黒とはかけ離れているので、黒が青に吸われる。**必ず黒を登録すること。**
-
-あわせて `ColorSensor` の `getRGB()` / `getColor()` / `getAmbient()` が
-未実装のままだったので中身を入れた。生のRGBを見れば
-「そもそも光が返ってきていない（＝黒）」のか「本当に色が付いている」のかを
-比ではなく絶対値で確かめられる。
+   最初は `getColor()`/`setDetectableColors()` を使ってセンサ内部の候補色を
+   実測値に差し替え、pbio自身にこの最近傍判定をやらせる案も試した。
+   しかし中身は結局どちらも `getHSV()` の値と同じ重みの距離計算で、
+   pbio 側は「2位とどれだけ離れているか」を見ないぶん必ずどれかへ丸め込む
+   （Unknown を返せない）。ホスト側の実装の劣化コピーにしかならないので、
+   `classifyByNearestReference()` 1本にまとめた。
+   `ColorSensor::getColor()`/`setDetectableColors()` は使わないままにしてある。
 
 ## 使い方
 
@@ -107,8 +102,8 @@ H ≒ 200〜230（青とほぼ同じ）  S ≒ 40〜60（そこそこ高い）  
 4. 必要なら走行体を手で置き直して2に戻り、パスを繰り返す
 5. 十分なパスを取れたらセンターボタンで確定する
 6. 確定後、もう一度左ボタンを押すと **検証パス** に入る。
-   作った判定のまま実際に走らせて、窓・最近傍・pbio(`getColor()`) の
-   3通りがそれぞれ何tick青と言ったかを数える。センターで終了
+   作った判定のまま実際に走らせて、窓・最近傍の2通りが
+   それぞれ何tick青と言ったかを数える。センターで終了
 
 記録は10ms×1500tick（15秒ぶん）まで。上限に達すると警告が出る。
 
@@ -180,7 +175,7 @@ ctx.calibration.colorThresholds =
 |---|---|
 | `src/Experiment/BlueEdgeCalibration.hpp/cpp` | 実験本体。青と黒の同時サンプリング、分布の集計、判定のやり直し、検証パス |
 | `src/Calculation/ColorClassifier.hpp/cpp` | `clampBlueWindowAboveBlack()` / `classifyByNearestReference()` / `hsvMatchCost()` |
-| `src/Device/ColorSensor.hpp/cpp` | `getRGB()` / `getColor()` / `getAmbient()` / `setDetectableColors()` |
+| `src/Device/ColorSensor.hpp/cpp` | 変更なし（`getHSV()`/`getReflection()`のみ使用） |
 | `src/Context.hpp` の `BlueEdgeSample` | 青と黒の実測範囲（`ctx.calibration.blueEdgeSample`） |
 | `Orchestrator::prepareBlueEdgeExperiment()` | 通常の`prepare()`の代わりに使う準備手順 |
 | `app.cpp` | エントリーポイントをこの実験に差し替えている |
