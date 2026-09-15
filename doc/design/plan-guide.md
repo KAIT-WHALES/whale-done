@@ -123,7 +123,7 @@ robot().headingDeg                   // いまの向き（前が0度、左まわ
 robot().sonar.getRawDistance()       // 距離センサ [mm]（測れないときは-1。getDistance と混ぜない）
 robot().color.getReflection()        // カラーセンサの反射光
 robot().onBlackLine()                // いま黒線の上にいるか
-robot().courseSign()                 // Lコース=+1 / Rコース=-1（向きに掛けて両コースに対応する）
+robot().courseSign()                 // Lコース=-1 / Rコース=+1（向きに掛けて両コースに対応する）
 robot().motor.setPower(right, left)  // モータへ出力する
 ```
 

@@ -57,7 +57,7 @@ bool touchedLine() {
 }  // namespace
 
 void makeSumoPlan(Plan& plan) {
-  // Lコース=+1 / Rコース=-1。フィールドがLコースと線対称なので、
+  // Lコース=-1 / Rコース=+1。フィールドがLコースと線対称なので、
   // 向きにこの符号を掛けるだけで両コースに対応できる。
   const double side = robot().courseSign();
 
@@ -111,7 +111,7 @@ void makeSumoPlan(Plan& plan) {
   // 5. 押し出す方向（コースの左側＝基準から90度）へ向き直る
   plan.step("5_押出姿勢")
       .skipIf(notFound)
-      .turnTo([side] { return sumoZeroDeg + side * 90.0; });
+      .turnTo([side] { return sumoZeroDeg - side * 90.0; });
 
   // 6. 黒ラインに届くまで押し出す
   plan.step("6_押出")
@@ -128,7 +128,7 @@ void makeSumoPlan(Plan& plan) {
   auto found = [] { return bottleFound; };
   plan.step("7_未発見_左ラインへ向く")
       .skipIf(found)
-      .turnTo([side] { return sumoZeroDeg + side * 90.0; });
+      .turnTo([side] { return sumoZeroDeg - side * 90.0; });
 
   plan.step("7_未発見_左ラインへ渡る")
       .skipIf(found)

@@ -29,17 +29,17 @@ constexpr double kFinishHoldSec = 5.0;  // 3秒完全停止＋余裕
 void makeGoalPlan(Plan& plan) {
   // Lコースは右エッジ、Rコースは左エッジをなぞる。下る途中で左ラインは
   // ET相撲の中央側（Lコースなら右下）へ分岐する（doc/sumo.md）ので、その反対側の縁を走る。
-  const double side = robot().courseSign();
+  const double side = robot().courseSign();  // Lコース=-1 / Rコース=+1
 
   // 1. ラップの終わりの青まで下る。ガレージまでの距離はここから測る。
   plan.step("G1_青まで")
-      .lineTrace(kTracePower, side == 1.0 ? Edge::Right : Edge::Left)  // Lコースは左エッジ、Rコースは右エッジをなぞる
+      .lineTrace(kTracePower, side == -1.0 ? Edge::Right : Edge::Left)  // Lコースは右エッジ、Rコースは左エッジをなぞる
       .untilColor(Color::Blue)
       .untilMm(kToBlueMaxMm);
 
   // 2. 青からガレージまで進む。
   plan.step("G2_ガレージへ")
-      .lineTrace(kTracePower, side == 1.0 ? Edge::Right : Edge::Left)  // Lコースは左エッジ、Rコースは右エッジをなぞる
+      .lineTrace(kTracePower, side == -1.0 ? Edge::Right : Edge::Left)  // Lコースは右エッジ、Rコースは左エッジをなぞる
       .untilMm(kBlueToGarageMm);
 
   // 3. ガレージの中で止まる。この区間が終わっても走行体は止まったままなので、
