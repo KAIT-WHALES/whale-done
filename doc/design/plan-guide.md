@@ -48,6 +48,7 @@ void makeSumoPlan(Plan& plan) {
 | `.straight(power)` | まっすぐ進む |
 | `.lineTrace(power)` | 黒線をなぞって進む（既定：右エッジ） |
 | `.lineTrace(power, Edge::Left)` | 黒線の反対側（左エッジ）をなぞって進む |
+| `.lineTrace(power, edge, kp, ki, kd)` | PID（既定値は`src/Moves.cpp`）をこの区間だけ変える。きついカーブでpowerを下げるだけでは曲がりきれないときに使う |
 | `.spin(power)` | その場で回る（+で右まわり / −で左まわり） |
 | `.turnTo(deg)` | 決めた向きに向き直る（0度＝前方＝灰色の円の方向） |
 | `.turnTo([]{ ... })` | 向きが走る直前まで決まらないとき（探索の結果など） |
@@ -72,8 +73,9 @@ void makeSumoPlan(Plan& plan) {
 | `.untilColor({Color::Red, Color::Blue}, 変数)` | 並べたどれかの色を見つけた。見つけた色を変数に書く（見つからなければ `None`） |
 | `.untilColorCount(Color::Blue, 3)` | 指定した色の線をその本数だけ横切った（線の上を走り続けても1本と数える） |
 | `.untilColorCount(Color::Blue, []{ ... })` | 本数が走る直前まで決まらないとき（手前の区間で読んだ色で決まる、など） |
-| `.untilNear(80)` | 距離センサでその距離[mm]より近くに物が見えた |
-| `.untilNear(80, 変数)` | 同上。見えたら変数を `true` にする（見えなければ `false`） |
+| `.untilNear()` | 距離センサに何か見えた（存在判定。距離のmm値は見ない。角度が定まらない探索向き） |
+| `.untilNear(変数)` | 同上。見えたら変数を `true` にする（見えなければ `false`） |
+| `.untilClose(50)` | 距離センサの実測距離がその距離[mm]以下になった（正面から近づく接近向き） |
 | `.until([]{ ... })` | 自作の終了条件（true を返したら次へ） |
 
 `.turnTo()` と `.armTo()` には「目標に着いたら止まる」が自動でつきます。
@@ -134,7 +136,7 @@ robot().motor.setPower(right, left)  // モータへ出力する
 ```cpp
 plan.step("接近")
     .straight(35)
-    .untilNear(80)   // 本命：距離センサで80mmまで近づいた
+    .untilClose(80)  // 本命：距離センサで80mmまで近づいた（実測距離。正面を向いている前提）
     .untilMm(400);   // 保険：それでも400mm進んだら止める
 ```
 
@@ -162,7 +164,7 @@ plan.step("向き直り").skipIf([] { return !bottleFound; }).turnTo([] { return
 plan.step("3_探索")
     .spin(scanPower)
     .until(touchedLine, "黒線を踏んだ（未発見）")
-    .untilNear(200, bottleFound)
+    .untilNear(bottleFound)
     .untilDeg(180);
 ```
 
@@ -177,7 +179,7 @@ bool bottleFound = false;  // 台本ファイルの先頭（無名名前空間�
 for (int k = 1; k <= 6; ++k) {
   plan.step("旋回").skipIf([] { return bottleFound; }).spin(-25).untilDeg(30);
   plan.step("監視").skipIf([] { return bottleFound; })
-      .stay().untilNear(200, bottleFound).untilSec(0.3);
+      .stay().untilNear(bottleFound).untilSec(0.3);
 }
 ```
 
@@ -241,7 +243,7 @@ make params  # http://localhost:8765/ が開く（終了は Ctrl+C）
 
 - 実機のコード（`app.cpp` と `src/` の全部）を、SPIKE API だけ偽物に差し替えてPCで走らせています。
   台本の書き方も判定も実機と同じコードなので、「どの区間が、どの線で、なぜ終わったか」がそのまま分かります。
-- 選んだ値は地図に描きます。`untilMm` なら「その距離進んだ所」、`untilNear` なら距離センサのしきい値の円、
+- 選んだ値は地図に描きます。`untilMm` なら「その距離進んだ所」、`untilClose` なら距離センサのしきい値の円、
   角度なら区間の始まりの向きからの扇形、`turnTo` なら目標の向きの矢印。色の検知は「青を検知（1本目）」の
   ように、数えた線の上に印が出ます。
 - 下のグラフは反射光（黒線のしきい値つき）、色相（`src/Color.hpp` の色の範囲つき）、距離センサです。

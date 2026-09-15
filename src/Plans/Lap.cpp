@@ -8,15 +8,17 @@ namespace kait {
 namespace {
 
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
-constexpr int kTracePower = 40;
+constexpr int kTracePower = 50;
 constexpr double kLapMaxSec = 60.0;  // 青マーカーが見つからなくても、ここで止まる保険
 // ═════════════════════════════════════════════════════════════════
 
 }  // namespace
 
 void makeLapPlan(Plan& plan) {
+  const double side = robot().courseSign();  // Lコース=+1 / Rコース=-1。線対称なので符号を掛けるだけで両コースに対応できる。
+
   plan.step("1_ライントレース")
-      .lineTrace(kTracePower)
+      .lineTrace(kTracePower, side == 1.0 ? Edge::Left : Edge::Right)  // Lコースは左エッジ、Rコースは右エッジをなぞる
       .untilColor(Color::Blue)  // 本命：青マーカーを見つけたら止まる
       .untilSec(kLapMaxSec)     // 保険：見つからなくても止まる
       .watch([] {

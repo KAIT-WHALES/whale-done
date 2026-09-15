@@ -17,6 +17,26 @@ import sim  # noqa: E402
 
 
 class SimTest(unittest.TestCase):
+    def test_rally_reaches_the_dango(self):
+        # ラリー場の右ラインから団子の青まで、L/Rどちらも最後まで走ること。
+        # kStartGridY が実際の停止位置と大きくズレていると、近い側のゲート（黄=行2）の
+        # 目標が印刷された格子の外（黒線の外）まで出てしまい、離脱直後に黒線を誤検知して
+        # 即終了し、団子の青を見つけられず時間切れになる（このテストはそれを検知する）。
+        for course in ("L", "R"):
+            with self.subTest(course=course):
+                result = sim.run(course=course, plans=["Rally"], start="rally", max_sec=90)
+                steps = {s["name"]: s for s in sim.steps_of(result)}
+                self.assertEqual(result["meta"]["end"], "台本を最後まで走った")
+                # 離脱直後の黒線検知が、走った実感のある時間（実際に黒線まで走った）で成立すること
+                self.assertGreater(steps["4_離脱_直進"]["end"] - steps["4_離脱_直進"]["start"], 0.5)
+                self.assertEqual(steps["5_団子の青へ"]["reason"], "青を検知")
+                # kMmPerSec が実際の速さより大きすぎると、長い区間で距離に届く前に
+                # 保険（時間切れ）が働いて止まってしまう。全部の直進区間が「距離に到達」で
+                # 終わっている（保険で打ち切られていない）ことを確かめる。
+                for st in steps.values():
+                    if st["name"].endswith("_直進") and st["name"].startswith("R"):
+                        self.assertEqual(st["reason"], "距離に到達", st["name"])
+
     def test_sumo_runs_to_the_end(self):
         # 相撲とゴールだけ、団子の青から走らせる
         result = sim.run(plans=["Sumo", "Goal"])
@@ -29,11 +49,34 @@ class SimTest(unittest.TestCase):
     def test_unsaved_value_is_used(self):
         # 保存前の値で走らせられる（ファイルは書き換えない）
         text = (sim.ROOT / "src/Plans/Sumo.cpp").read_text(encoding="utf-8")
-        near = params.set_values(text, {"kBottleMm": "400"})
+        near = params.set_values(text, {"kMoveMm": "10"})
         result = sim.run(plans=["Sumo"], overrides={"src/Plans/Sumo.cpp": near})
-        search = next(s for s in sim.steps_of(result) if s["name"] == "3_探索")
-        self.assertEqual(search["reason"], "近くに物を検知")
+        move = next(s for s in sim.steps_of(result) if s["name"] == "1_移動")
+        self.assertEqual(move["reason"], "距離に到達")
+        self.assertLess(move["end"] - move["start"], 1.0)
         self.assertEqual((sim.ROOT / "src/Plans/Sumo.cpp").read_text(encoding="utf-8"), text)
+
+    def test_rally_goes_into_the_grid(self):
+        # ラリー場の右ラインから始めて、ゲートへ向かう直進がラリー場の中で終わること
+        # （向きの符号を間違えると、格子と反対側のドロップゾーンへ走り出す。RallyRoute.hpp の
+        # clampToField が効いていないと、黒線に近い列/行のゲートで黒線の外まで出てしまう）。
+        # 1周目だけ見る（2周目以降は前の周の終わりから近い側に入るため、どちらから入るかが
+        # 当日の配置しだいで変わる）。走行の駆け引き（保険の距離で少し行き過ぎるなど）を
+        # 見込んで、境界には車体ぶんの余裕を足す。
+        for course in ("L", "R"):
+            with self.subTest(course=course):
+                result = sim.run(course=course, plans=["Rally"], start="rally", max_sec=120)
+                lo, hi = sim.RALLY_X_RANGE
+                if course == "R":
+                    lo, hi = sim.mirror_x(hi), sim.mirror_x(lo)
+                frames = result["frames"]
+                runs = [s for s in sim.steps_of(result)
+                        if s["name"].startswith("R1_") and s["name"].endswith("_直進") and not s.get("skipped")]
+                self.assertTrue(runs)
+                for s in runs:
+                    end = min(frames, key=lambda f: abs(f[0] - s["end"]))
+                    self.assertTrue(lo - 100 <= end[1] <= hi + 100,
+                                    f"{s['name']} がラリー場の外（x={end[1]:.0f}）で終わった")
 
     def test_only_plans_keeps_other_lines(self):
         app = "  kait::makeLapPlan(plan);\n  // kait::makeSamplePlan(plan);\n  kait::makeSumoPlan(plan);\n"
@@ -53,7 +96,7 @@ class LinksTest(unittest.TestCase):
         return {(u["step"], u["method"]) for u in self.uses[(path, name)]}
 
     def test_direct_use(self):
-        self.assertIn(("3_探索", "untilNear"), self.methods("src/Plans/Sumo.cpp", "kBottleMm"))
+        self.assertIn(("4_接近", "untilClose"), self.methods("src/Plans/Sumo.cpp", "kApproachStopMm"))
 
     def test_through_local_variable(self):
         # const int scanPower = ... kScanPower ...; → .spin(scanPower)

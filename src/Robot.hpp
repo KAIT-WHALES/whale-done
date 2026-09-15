@@ -69,7 +69,7 @@ struct Robot {
   bool onBlackLine();  // 黒線の上にいるか（黒と白の中間 targetBrightness より暗い）
   // Lコース=+1 / Rコース=-1。フィールドはLとRで線対称なので、向きにこの符号を掛けるだけで
   // 両コースに対応できる。
-  double courseSign() const { return leftCourse ? 1.0 : -1.0; }
+  double courseSign() const { return leftCourse ? -1.0 : 1.0; }
 
   void update();     // 周期タスクから毎回呼ぶ。上の計測値を今の値にする
   void startStep();  // 区間の始まりで呼ぶ。step... を0に戻す

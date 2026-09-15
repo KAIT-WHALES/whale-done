@@ -33,8 +33,21 @@ COURSE_WIDTH_MM = 5460.0
 PRESETS = {
     "start": {"label": "スタート", "pose": (2519, 330, -90)},
     "lap": {"label": "LAPの青（デリバリーの始まり）", "pose": (319, 2609, -90)},
+    "rally": {"label": "ラリー場の右ライン（デリバリーの終わり）", "pose": (2237, 2700, -90)},
     "sumo": {"label": "団子の青（相撲の始まり）", "pose": (907, 2269, 90)},
 }
+
+# ラリー場（Lコース）の横の範囲。相撲の右ラインからコース右端側のラインまで [mm]
+RALLY_X_RANGE = (907, 2237)
+
+# 格子(G1-1)のコース画像上の実座標 [mm]（course.png から実測。列の間隔はdoc/rally.mdの
+# 実測値=250mmと一致し、キャリブレーションが合っていることの裏付けになっている）。
+# Rコースは鏡像配置。gridToMm() は「Rコースのgx」を(6-gx)としてローカル座標(0〜1000)を作るので、
+# ローカル座標の向きはL/Rで同じ（0が近い側の端、1000が遠い側の端）だが、実座標での原点は
+# 逆側になる（COURSE_WIDTH_MM - 1056 が右端の実座標で、そこから1000mm分だけ内側へ戻った点が
+# ローカル0に当たる）。（src/Plans/RallyRoute.hpp の gridToMm() が返すローカル座標に、
+# この原点を足すと実座標になる）。
+RALLY_GRID_ORIGIN_MM = {"L": (1056.0, 2144.0), "R": (COURSE_WIDTH_MM - 1056.0 - 1000.0, 2144.0)}
 
 # 置いておくボトル（Lコース）。キャリーボトルはピックアップポジション（LAPの下の灰色の点）、
 # 力士ボトルは灰色の円の中。色と位置は画面で変えられる。
@@ -44,7 +57,7 @@ DEFAULT_BOTTLES = [
 ]
 
 # app.cpp の最初の台本から、ふさわしい開始位置を選ぶ
-FIRST_PLAN_START = {"Lap": "start", "BottleCarry": "lap", "Sumo": "sumo"}
+FIRST_PLAN_START = {"Lap": "start", "BottleCarry": "lap", "Rally": "rally", "Sumo": "sumo"}
 
 
 class SimError(RuntimeError):
@@ -187,6 +200,24 @@ def course_map():
         with gzip.open(src, "rb") as f:
             dest.write_bytes(f.read())
     return dest
+
+
+def rally_gates():
+    """ETラリーのゲート配置（src/Plans/Rally.cpp の kGates）を、L/R両方、コース画像上の
+    実座標[mm]で返す。実機・シミュレータの状態によらず決まる値なので、走らせなくてよい
+    （--print-gates は main_task を呼ばない。build() だけ済んでいれば軽い）。"""
+    exe = build()
+    r = subprocess.run([str(exe), "--print-gates"], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        raise SimError("ゲート配置を取れませんでした:\n" + (r.stderr or r.stdout)[-4000:])
+    local = json.loads(r.stdout)
+    out = {}
+    for course, gates in local.items():
+        ox, oy = RALLY_GRID_ORIGIN_MM[course]
+        out[course] = [{"order": g["order"], "color": g["color"],
+                        "leg1": [g["leg1"][0] + ox, g["leg1"][1] + oy],
+                        "leg2": [g["leg2"][0] + ox, g["leg2"][1] + oy]} for g in gates]
+    return out
 
 
 # ---------------------------------------------------------------- 実行 --

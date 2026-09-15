@@ -3,6 +3,7 @@
 //
 //   whale-sim --map course.ppm --start X,Y,向き [--course L|R]
 //             [--bottle 名前,X,Y,半径,色]... [--max-sec 180]
+//   whale-sim --print-gates   # ETラリーのゲート配置（L/R両方、ローカル座標）だけをJSONで出す
 //
 // ふつうは tools/sim/sim.py（make params の画面や make sim）から呼ばれる。
 #include <cmath>
@@ -14,6 +15,7 @@
 
 #include "Calibration.hpp"
 #include "Plan.hpp"
+#include "Plans/Plans.hpp"
 #include "Robot.hpp"
 #include "World.hpp"
 #include "app.h"
@@ -75,6 +77,29 @@ void writeJsonString(FILE* out, const std::string& s) {
   std::exit(2);
 }
 
+void writeGateArray(FILE* out, bool leftCourse) {
+  std::fputc('[', out);
+  const std::vector<kait::RallyGateView> views = kait::rallyGateViews(leftCourse);
+  for (size_t i = 0; i < views.size(); ++i) {
+    const kait::RallyGateView& v = views[i];
+    std::fprintf(out, "%s{\"order\":%d,\"color\":", i ? "," : "", v.order);
+    writeJsonString(out, v.colorName);
+    std::fprintf(out, ",\"leg1\":[%.1f,%.1f],\"leg2\":[%.1f,%.1f]}", v.leg1X, v.leg1Y, v.leg2X, v.leg2Y);
+  }
+  std::fputc(']', out);
+}
+
+// ETラリーのゲート配置（L/R両方、ローカル座標）だけをJSONで出す（走らせない。
+// GUIがコースを開いた時点で使う。地図の実座標へは tools/sim/sim.py が既知の格子
+// キャリブレーションを足して直す）。
+void printGates() {
+  std::fputs("{\"L\":", stdout);
+  writeGateArray(stdout, true);
+  std::fputs(",\"R\":", stdout);
+  writeGateArray(stdout, false);
+  std::fputs("}\n", stdout);
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------- キャリブレーションの代わり --
@@ -105,7 +130,8 @@ int main(int argc, char** argv) {
       if (i + 1 >= argc) usage(("値がありません: " + a).c_str());
       return argv[++i];
     };
-    if (a == "--map") mapPath = next();
+    if (a == "--print-gates") { printGates(); return 0; }
+    else if (a == "--map") mapPath = next();
     else if (a == "--course") gLeftCourse = next() != "R";
     else if (a == "--start") start = next();
     else if (a == "--bottle") bottleArgs.push_back(next());

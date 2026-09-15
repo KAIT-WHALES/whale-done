@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #include "../Plan.hpp"
 #include "../Robot.hpp"  // 台本から robot() を使えるように
 
@@ -18,5 +20,18 @@ void makeGoalPlan(Plan& plan);        // ゴール（ガレージ）。相撲の
 // makeBottleCarryPlan が確定させた、曲がった青線の本数。
 // ET相撲がお団子へ戻る際に同じ本数だけ青線を数えて戻るのに使う想定（doc/delivery.md）。
 int deliveryBlueLineCount();
+
+// ETラリーの当日のゲート配置（src/Plans/Rally.cpp の kGates）。
+// tools/sim が地図にゲートを描くためだけに使う（台本自体はこれを使わない）。
+// 脚の位置は gridToMm() と同じ、G1-1原点のラリー場ローカル座標[mm]（0〜1000）。
+// 走らせていなくても分かる値（実機・シミュレータの状態に依存しない）なので、
+// tools/sim/sim.py が既知の格子キャリブレーション（コース画像上の実座標）を足して地図に描く。
+struct RallyGateView {
+  double leg1X, leg1Y;    // ゲート（コの字）の脚の位置1（格子の1点）[mm]
+  double leg2X, leg2Y;    // 脚の位置2（隣の格子点）[mm]
+  int order;              // 通過順（1〜3）
+  const char* colorName;  // "赤" 等
+};
+std::vector<RallyGateView> rallyGateViews(bool leftCourse);
 
 }  // namespace kait

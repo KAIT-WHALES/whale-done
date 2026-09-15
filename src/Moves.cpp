@@ -15,14 +15,16 @@ namespace kait {
 namespace {
 
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
-// ライントレース（黒と白の中間の明るさをなぞる）
+// ライントレース（黒と白の中間の明るさをなぞる）。.lineTrace(power, edge) の既定値。
+// きついカーブなど、この値のままでは曲がりきれない区間だけ
+// .lineTrace(power, edge, kp, ki, kd) でその区間だけの値を渡す。
 constexpr double kLineKp = 0.5;  // 明るさのズレに対する曲がり方の強さ
 constexpr double kLineKi = 0.0;
 constexpr double kLineKd = 0.0;
 
 // 向き直り（turnTo）。目標との差[度]と、回っている速さ[度/秒]から出力を決める
 constexpr double kTurnFullPowerDeg = 40.0;  // これだけズレていれば最大パワー
-constexpr double kTurnBrake = 0.14;         // 回りすぎを抑える強さ
+constexpr double kTurnBrake = 0.10;         // 回りすぎを抑える強さ
 constexpr double kTurnFixDeg = 165.0;       // 真後ろ付近では回る向きを固定する
 // 目標に近づくほどP制御の出力が下がり、静止摩擦に負けて目標手前で止まってしまう対策。
 // 実機ではその場旋回は出力25未満だと動かなかったため、35まで底上げする（実測値）。
@@ -53,10 +55,15 @@ constexpr int kColorHits = 3;
 // kColorHits回に届かず、検知が遅れたり不安定になったりする。
 constexpr int kColorGapHits = 10;
 
-// 距離センサの検知（untilNear）。何周期続けて近くに物が見えたら成立とするか（実測値）。
-// 距離は TRAW（getRawDistance）で測る。DISTL（getDistance）は黒ラベルの力士ボトルを
-// 見落とすことがあり、また両者を混ぜると切り替えのたびに50ms待つため、こちらに統一する。
-constexpr int kSonarHits = 3;
+// 距離センサの検知（untilNear/untilClose）。何周期続けて近くに物が見えたら
+// 成立とするか（実測値）。
+// untilNear は TRAW（getRawPresence）でエコーの有無だけを見る（距離のmm値は使わない。
+// TRAWの往復時間から求めた距離は実測とずれが大きく、しきい値で絞ると探索中にボトルを
+// 見失うため）。DISTL（getDistance）は黒ラベルの力士ボトルの弱いエコーを見落とすことが
+// あり、探索中は角度も定まらないため使わない。untilClose は正面から近づく接近区間用で、
+// 実測距離が欲しいのでDISTLを使う（両者を混ぜると切り替えのたびに50ms待つため、
+// 区間の中では片方に統一する）。
+constexpr int kSonarHits = 1;
 // ═════════════════════════════════════════════════════════════════
 
 // diffとrateからクランプ済みの出力を計算する（turnTo/armTo共通のP+D）。
@@ -132,9 +139,11 @@ Step& untilSeenColor(Step& step, std::vector<Color> colors, Color* found, const 
       reason);
 }
 
-// untilNear の中身。mm 以内に物が見えるのを kSonarHits 回続けて見たら成立とする。
+// untilNear の中身。エコーが取れる（＝視界のどこかに物がある）のを kSonarHits 回
+// 続けて見たら成立とする。距離のmm値は見ない（TRAWの距離換算はずれが大きく、
+// しきい値で絞ると探索中にボトルを見失うため）。
 // 成立したら *found を true にする（nullptrなら書かない。区間の開始時に false へ戻す）。
-Step& untilNearBy(Step& step, double mm, bool* found) {
+Step& untilNearBy(Step& step, bool* found) {
   auto hits = std::make_shared<int>(0);
   step.onStart([hits, found] {
     *hits = 0;
@@ -144,19 +153,40 @@ Step& untilNearBy(Step& step, double mm, bool* found) {
   });
 
   return step.until(
-      [mm, hits, found]() {
-        const double distance = robot().sonar.getRawDistance();  // 取れないときは -1
-        *hits = (distance > 0.0 && distance <= mm) ? *hits + 1 : 0;
+      [hits, found]() {
+        const bool present = robot().sonar.getRawPresence();
+        *hits = present ? *hits + 1 : 0;
         if (*hits < kSonarHits) {
           return false;
         }
         if (found != nullptr) {
           *found = true;
-          robot().print("  距離センサ: %dmm に物を検知\n", static_cast<int>(distance));
+          robot().print("  距離センサ: 物を検知\n");
         }
         return true;
       },
       "近くに物を検知");
+}
+
+// untilClose の中身。DISTL（getDistance）で実測した距離がmm以内になるのを
+// kSonarHits 回続けて見たら成立とする。正面から近づく接近区間など、角度が定まっていて
+// 実測距離が欲しいときに使う（探索中の存在検知には使わない。DISTLは弱いエコーを
+// 取り落とすため、黒ラベルの力士ボトルを見失うことがある）。
+Step& untilCloseBy(Step& step, double mm) {
+  auto hits = std::make_shared<int>(0);
+  step.onStart([hits] { *hits = 0; });
+
+  return step.until(
+      [mm, hits]() {
+        const int32_t distance = robot().sonar.getDistance();  // 取れないときは -1
+        *hits = (distance >= 0 && distance <= mm) ? *hits + 1 : 0;
+        if (*hits < kSonarHits) {
+          return false;
+        }
+        robot().print("  距離センサ: %dmm に物を検知\n", distance);
+        return true;
+      },
+      "近くに物を検知（実測距離）");
 }
 
 }  // namespace
@@ -177,18 +207,22 @@ Step& Step::spin(int power) {
 }
 
 Step& Step::lineTrace(int power, Edge edge) {
+  return lineTrace(power, edge, kLineKp, kLineKi, kLineKd);
+}
+
+Step& Step::lineTrace(int power, Edge edge, double kp, double ki, double kd) {
   // PID制御。積分値と前回のズレは、この区間のあいだ持ち越す
   double integral = 0.0;
   double previousError = 0.0;
   // 反対側のエッジをなぞるには、曲がる向きを丸ごと逆にすればよい
   const double sign = (edge == Edge::Right) ? 1.0 : -1.0;
-  return move([power, integral, previousError, sign]() mutable {
+  return move([power, integral, previousError, sign, kp, ki, kd]() mutable {
     const double error = robot().color.getReflection() - robot().targetBrightness;
     integral += error * robot().deltaSec;
     const double derivative = (error - previousError) / robot().deltaSec;
     previousError = error;
 
-    const double turn = sign * (kLineKp * error + kLineKi * integral + kLineKd * derivative);
+    const double turn = sign * (kp * error + ki * integral + kd * derivative);
     robot().motor.setPower(static_cast<int>(power - turn), static_cast<int>(power + turn));
   });
 }
@@ -338,12 +372,16 @@ Step& Step::untilColorCount(Color color, std::function<int()> count) {
       "指定の本数に到達");
 }
 
-Step& Step::untilNear(double mm) {
-  return untilNearBy(*this, mm, nullptr);
+Step& Step::untilNear() {
+  return untilNearBy(*this, nullptr);
 }
 
-Step& Step::untilNear(double mm, bool& found) {
-  return untilNearBy(*this, mm, &found);
+Step& Step::untilNear(bool& found) {
+  return untilNearBy(*this, &found);
+}
+
+Step& Step::untilClose(double mm) {
+  return untilCloseBy(*this, mm);
 }
 
 }  // namespace kait

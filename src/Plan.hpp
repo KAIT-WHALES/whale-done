@@ -27,6 +27,8 @@ namespace kait {
 //   .straight(power)              まっすぐ進む
 //   .lineTrace(power)             黒線をなぞって進む（既定：右エッジ）
 //   .lineTrace(power, Edge::Left) 黒線の反対側（左エッジ）をなぞって進む
+//   .lineTrace(power, edge, kp, ki, kd)  PID（src/Moves.cppの既定値）をこの区間だけ変える
+//                                        （きついカーブでpowerを下げるだけでは曲がりきれないときに使う）
 //   .spin(power)          その場で回る（+で右まわり / -で左まわり）
 //   .turnTo(deg)          決めた向きに向き直る（0度＝前方）
 //   .turnTo([]{ ... })    向きが走る直前まで決まらないとき（探索の結果など）
@@ -45,8 +47,9 @@ namespace kait {
 //   .untilColor({色, 色}, 変数)  並べたどれかの色を見つけた。見つけた色を変数に書く
 //   .untilColorCount(色, 本数)   指定した色の線をその本数だけ横切った
 //   .untilColorCount(色, []{ ... })  本数が走る直前まで決まらないとき
-//   .untilNear(mm)        距離センサでその距離より近くに物が見えた
-//   .untilNear(mm, 変数)  同上。見えたら変数を true にする（見えなければ false）
+//   .untilNear()          距離センサに何か見えた（存在判定。距離のmm値は見ない。角度が定まらない探索向き）
+//   .untilNear(変数)      同上。見えたら変数を true にする（見えなければ false）
+//   .untilClose(mm)       距離センサの実測距離がその距離以下になった（正面から近づく接近向き）
 //   .until([]{ ... })     自作の終了条件（trueを返したら次の区間へ）
 //   ※ .turnTo() と .armTo() は「目標に着いたら止まる」が自動でつく。
 //     .turnTo() には「5秒たっても着かなければあきらめる」保険も自動でつく。
@@ -91,6 +94,7 @@ class Step {
   // ── どう走るか（中身は src/Moves.cpp） ──
   Step& straight(int power);
   Step& lineTrace(int power, Edge edge = Edge::Right);
+  Step& lineTrace(int power, Edge edge, double kp, double ki, double kd);  // PIDをその区間だけ変える
   Step& spin(int power);
   Step& turnTo(double deg, int power = 35, double toleranceDeg = 9.0);
   Step& turnTo(std::function<double()> deg, int power = 35, double toleranceDeg = 9.0);
@@ -107,8 +111,9 @@ class Step {
   Step& untilColor(std::vector<Color> colors, Color& found);
   Step& untilColorCount(Color color, int count);
   Step& untilColorCount(Color color, std::function<int()> count);
-  Step& untilNear(double mm);
-  Step& untilNear(double mm, bool& found);
+  Step& untilNear();
+  Step& untilNear(bool& found);
+  Step& untilClose(double mm);
   Step& until(Until condition, const char* reason = "自作の条件");
 
   // ── そのほか ──

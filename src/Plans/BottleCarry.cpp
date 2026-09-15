@@ -16,7 +16,7 @@ namespace {
 
 // 1. アーム上げ
 constexpr double kArmRaisedDeg = 90.0;  // 実測値
-constexpr int kArmPower = 40;
+constexpr int kArmPower = 55;
 constexpr double kArmRaiseTimeoutSec = 3.0;
 
 // 2. ボトル色識別（アームを上げたまま直進する。ライントレースは不可）
@@ -25,18 +25,24 @@ constexpr double kPickupMaxMm = 400.0;
 // 何tick続けて同じ色を見たら確定するかは src/Moves.cpp の kColorHits（青線の検知も同じ）
 
 // 3. アーム下げ（機械的な0より深く狙って下限へ押し当て、確実にコース面へ戻す。実測値）
-constexpr double kArmLoweredDeg = -90.0;
+constexpr double kArmLoweredDeg = -95.0;
 constexpr double kArmLowerTimeoutSec = 4.0;
 
 // 4. 運搬（青線を数えながらライントレースし、ボトルの色に応じた本数目で曲がる）
-constexpr int kCarryPower = 40;
-constexpr int kYellowLineCount = 2;
-constexpr int kBlueLineCount = 3;
-constexpr int kRedLineCount = 4;
-constexpr int kFallbackLineCount = 2;  // 判別失敗時（デリバリー1点狙い）
+constexpr int kCarryPower = 45;
+constexpr int kYellowLineCount = 1;
+constexpr int kBlueLineCount = 2;
+constexpr int kRedLineCount = 3;
+constexpr int kFallbackLineCount = 1;  // 判別失敗時（デリバリー1点狙い）
+
+// 4-b. きついカーブ。powerを下げるだけでは曲がりきれなかったため、
+// このカーブだけP（とD）を通常のライントレース（src/Moves.cppのkLineKp等）より強めてある。
+constexpr double kCurveKp = 0.75;
+constexpr double kCurveKi = 0.0;
+constexpr double kCurveKd = 0.03;
 
 // 4. ゾーンへ旋回・進入
-constexpr double kZoneTurnDeg = 90.0;
+constexpr double kZoneTurnDeg = -90.0;
 constexpr int kZoneTurnPower = 40;
 constexpr int kZoneEntryPower = 40;
 constexpr double kZoneEntryMm = 150.0;
@@ -96,14 +102,32 @@ void makeBottleCarryPlan(Plan& plan) {
       .untilColor({Color::Red, Color::Yellow, Color::Blue}, bottleColor)
       .untilMm(kPickupMaxMm);
 
+  plan.step("ボトルを落とさないように少し後退")
+      .straight(-kPickupPower)
+      .untilMm(60.0);
+
   // 3. アームを下げてボトルを掴む。センサがコース面に戻る。
   plan.step("3_アーム下げ")
       .armTo(kArmLoweredDeg, kArmPower)
       .untilSec(kArmLowerTimeoutSec);
 
-  // 4. 青線を数えながらライントレースし、ボトルの色に応じた本数目で止まる。
-  plan.step("4_運搬")
-      .lineTrace(kCarryPower)
+  // 4-a. 1本目の青線まで運搬する。
+  plan.step("4-a_1本目までの青線まで運搬")
+        .lineTrace(kCarryPower, side == 1.0 ? Edge::Left : Edge::Right)  // Lコースは左エッジ、Rコースは右エッジをなぞる
+        .untilColor(Color::Blue);
+
+  plan.step("テスト距離指定直進")
+        .lineTrace(kCarryPower, side == 1.0 ? Edge::Left : Edge::Right)  // Lコースは左エッジ、Rコースは右エッジをなぞる
+        .untilMm(150.0);
+
+  // 4-b. きついカーブまで運搬する。powerを下げるだけでは曲がりきれないため、PIDも強める。
+  plan.step("4-b_きついカーブまで運搬")
+      .lineTrace(kCarryPower, side == 1.0 ? Edge::Left : Edge::Right, kCurveKp, kCurveKi, kCurveKd)
+      .untilMm(899.0);
+
+  // 4-c. ボトルカラーに対応した青線の本数目まで運搬する。
+  plan.step("4-c_ボトルカラーに対応した青線の本数目まで運搬")
+      .lineTrace(35.0, side == 1.0 ? Edge::Left : Edge::Right)  // Lコースは左エッジ、Rコースは右エッジをなぞる
       .untilColorCount(Color::Blue, [] { return targetBlueLineCount(bottleColor); });
 
   // 5. ドロップゾーンの方へ旋回する（L/Rコースで向きが反転する）。
@@ -126,7 +150,8 @@ void makeBottleCarryPlan(Plan& plan) {
   //    黒線判定を無視する。
   plan.step("7_リリース後退")
       .straight(-kReleasePower)
-      .untilBlackLine(kIgnoreLineBelowMm)  // 黒線を再検知
+      .untilMm(130.0)
+    //   .untilBlackLine(kIgnoreLineBelowMm)  // 黒線を再検知
       .untilMm(kMaxReleaseBackMm);
 
   // 8. 後退で向いた向きと逆へその場旋回し、ライントレースへ復帰できる姿勢に戻す。

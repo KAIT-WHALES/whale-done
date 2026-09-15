@@ -20,23 +20,41 @@ constexpr Gate kGates[3] = {
 
 namespace {
 
+// 通過順（赤→青→黄。kGates の並び順）。ゲートの色名を出す場所（ログ・GateView）で共有する。
+constexpr const char* kColorNames[3] = {"赤", "青", "黄"};
+
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
-constexpr int kLaps = 3;
+// 3周＝9回の通過ぶん、向き直りのデッドレコニング誤差が積算する（doc/rally.md
+// 「まだ決まっていないこと」）。周回ごとの基準取り直しなど誤差を抑える対策はまだ入れて
+// いないため、まず1周を確実に取ることを優先する（doc自身の優先順位）。誤差対策を
+// 入れた、または試走で1周ぶんのズレが小さいと分かったら増やす。
+constexpr int kLaps = 1;
 
 // ponytail: 走行体規定書が手元に無いための暫定値（全長＋余裕のつもり）。
 // 試走会で走行体の全長を実測し、全長＋数cmの余裕に差し替える。
+// 黒線に近い列/行（G1・G5）のゲートでは、この値が帯（kFieldMarginMm）より大きくても
+// buildRoute() が格子＋帯の中に収めるので、黒線の向こうを目指すことはない。
 constexpr double kRunOutMm = 200.0;
 
 constexpr int kDrivePower = 40;
 
-// ponytail: ラリー場入口の格子座標は目測の暫定値。試走会で実際の入口位置を
-// 実測して差し替える。なお黒線から格子(1列目)までは180mmの帯があり、
-// 格子の交点にぴったり乗っているわけではない（doc/rally.md「座標系と原点」）。
-constexpr double kStartGridX = 5.0;
-constexpr double kStartGridY = 5.0;
+// 黒線から格子(1列目)までの帯[mm]（コース寸法データで実測。doc/rally.md「座標系と原点」）。
+// 1.基準取り直しは黒線の上（コース右端側のライン）で終わるので、格子の交点にぴったり
+// 乗っているわけではなく、いちばん近い列（Lコースなら黒線に一番近いG5列）からこの帯ぶん外にある。
+constexpr double kBlackLineToGridMm = 180.0;
+constexpr double kStartGridX = 5.0 + kBlackLineToGridMm / kGridPitchMm;
+// ponytail: 5.0（コースの一番下の行）は目測の仮置きで、実際に近い値ですらなかった
+// （シミュレータで測ると行3.6相当。1.4行＝350mmもズレており、近い側のゲート（行の小さい
+// ゲート）が印刷された格子の外まで出てしまっていた）。3.6はシミュレータのキャリブレーション
+// 済みコース画像上で「1.基準取り直し」が実際に止まった位置から逆算した値で、実機の値では
+// ない。また1.基準取り直しはデリバリーで運んだボトルの色によって止まる青線が変わるため
+// （doc/rally.md「⚠️ 原点はラリー冒頭で取り直す」）、この値は色によっても変わりうる。
+// 試走会で実測して差し替える。
+constexpr double kStartGridY = 3.6;
 
-// ponytail: 黒線復帰時にどちら向きで立つか未確認の暫定値（0=上向き/180=下向き）。
-// 試走会で基準方位を記録する直前の robot().headingDeg の実際の向きを見て差し替える。
+// 基準方位を記録するとき走行体が向いている方向。縦の+y（コース図の下＝格子の5行目の側）を
+// 向いていれば 0、上を向いていれば 180。デリバリーはガレージ側（下）を向いて終わるので 0。
+// ponytail: シミュレータでは下を向いて記録している。試走会で実機の向きを見て確かめる。
 constexpr double kEntryHeadingOffsetDeg = 0.0;
 
 // ponytail: 120秒の無料時間から相撲・フィニッシュぶんを引いた目測の暫定値。
@@ -44,18 +62,20 @@ constexpr double kEntryHeadingOffsetDeg = 0.0;
 constexpr double kRallyDeadlineSec = 90.0;
 
 // ponytail: kDrivePowerでの走行速度の目測。区間の時間切れ保険（untilSec）を
-// 距離から見積もるのに使う。試走会で実測して差し替える。
-constexpr double kMmPerSec = 300.0;
+// 距離から見積もるのに使う。300（当初の目測）は実際よりだいぶ速く見積もっていて、
+// 長い区間（例: R1_3の入口）で本来の距離に届く前に保険が働いて止まってしまっていた。
+// シミュレータで測った速さ（kDrivePower=40で約205mm/秒）をもとに、届く前に止まらない
+// よう少し低めに置く。試走会で実測して差し替える。
+constexpr double kMmPerSec = 180.0;
 constexpr double kInsuranceMarginSec = 1.0;  // 見積り時間に足す余裕
 
 constexpr double kRecoverMaxSec = 10.0;  // 1.基準取り直しの保険
 constexpr double kZeroRecordSec = 0.1;   // 2.基準方位を記録するだけの短い区間
 
-// 離脱時に向く方向。基準方位(+y=0度)に対し、左(x負方向)は+90度
-// （src/Plans/RallyRoute.hpp の headingTo と同じ規約）。
-// ponytail: ET相撲の右ラインが格子のx負側にある前提の暫定値。格子の向きが
-// コースのどちら側から始まるかは未確認なので、試走会で確かめて符号を決める。
-constexpr double kDepartureHeadingOffsetDeg = 90.0;
+// 離脱時に向く方向（Lコース）。ET相撲の右ラインは格子の x 負側（コース図の左、G1 の側）にあり、
+// 基準方位(+y＝下向き＝0度)から見ると右手側なので -90度（src/Plans/RallyRoute.hpp の headingTo と
+// 同じ規約）。Rコースは鏡像なので、台本の中で符号を反転する。
+constexpr double kDepartureHeadingOffsetDeg = -90.0;
 constexpr double kDepartureMaxSec = 10.0;  // 4.離脱の保険
 constexpr double kHandoverMaxSec = 20.0;   // 5.団子の青へ の保険
 // ═════════════════════════════════════════════════════════════════
@@ -88,7 +108,6 @@ void makeRallyPlan(Plan& plan) {
       .untilSec(kZeroRecordSec);
 
   // 3. 周回。経路は kGates から机上で組み立てるだけで、走行中の経路探索はしない。
-  static const char* kColorNames[3] = {"赤", "青", "黄"};
   const Point start = gridToMm(kStartGridX, kStartGridY, robot().leftCourse);
   const std::vector<Point> route = buildRoute(kGates, kLaps, start, robot().leftCourse, kRunOutMm);
 
@@ -121,10 +140,10 @@ void makeRallyPlan(Plan& plan) {
         .untilSec(insuranceSec(d));
   }
 
-  // 4. 離脱。左(ET相撲の右ライン)へ向き直り、黒線に復帰する。
+  // 4. 離脱。ET相撲の右ライン（Lコースならコース図の左）へ向き直り、黒線に復帰する。
   // ここで積もったオドメトリ誤差がリセットされる。期限を過ぎていても必ず走る。
   plan.step("4_離脱_向き直り")
-      .turnTo([] { return normalizeDeg(gFieldZeroDeg + kDepartureHeadingOffsetDeg); });
+      .turnTo([] { return normalizeDeg(gFieldZeroDeg + robot().courseSign() * kDepartureHeadingOffsetDeg); });
 
   plan.step("4_離脱_直進")
       .straight(kDrivePower)
@@ -138,6 +157,17 @@ void makeRallyPlan(Plan& plan) {
       .lineTrace(kDrivePower)
       .untilColor(Color::Blue)
       .untilSec(kHandoverMaxSec);
+}
+
+std::vector<RallyGateView> rallyGateViews(bool leftCourse) {
+  std::vector<RallyGateView> out;
+  for (int i = 0; i < 3; ++i) {
+    const Gate& g = kGates[i];
+    const Point leg1 = gridToMm(g.x1, g.y1, leftCourse);
+    const Point leg2 = gridToMm(g.x2, g.y2, leftCourse);
+    out.push_back({leg1.x, leg1.y, leg2.x, leg2.y, i + 1, kColorNames[i]});
+  }
+  return out;
 }
 
 }  // namespace kait

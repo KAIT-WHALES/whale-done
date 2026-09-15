@@ -11,13 +11,14 @@ namespace {
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
 // 1. 移動（ライントレース）
 constexpr int kMovePower = 40;
-constexpr double kMoveMm = 100.0;
+constexpr double kMoveMm = 170.0;
 
 // 3. ボトル探索（止まらず旋回し続けながらTRAWで探す。実機で確かめた方式）
-constexpr int kScanPower = 30;
+constexpr int kScanPower = 25;
 constexpr double kMaxScanDeg = 180.0;   // ここまで回っても見つからなければあきらめる
-constexpr double kBottleMm = 200.0;     // これより近ければボトルがあるとみなす
-// 何周期続けて近くに見えたら「発見」とするかは src/Moves.cpp の kSonarHits
+// TRAWはエコーが取れたか（＝視界に物があるか）だけを見る。距離のmm値は使わない
+// （換算はずれが大きく、しきい値で絞ると探索中にボトルを見失う）。
+// 何周期続けて見えたら「発見」とするかは src/Moves.cpp の kSonarHits
 constexpr double kIgnoreLineBelowDeg = 20.0;  // 開始直後は黒線を無視する（まだ右ラインの上）
 constexpr double kLineMarginDeg = 10.0;       // 回りきる直前も黒線を無視する
 
@@ -93,14 +94,18 @@ void makeSumoPlan(Plan& plan) {
   plan.step("3_探索")
       .spin(scanPower)
       .until(touchedLine, "黒線を踏んだ（未発見）")
-      .untilNear(kBottleMm, bottleFound)
-      .untilDeg(kMaxScanDeg);
+      .untilNear(bottleFound)
+      .untilDeg(kMaxScanDeg)
+      .watch([] {
+        robot().print("探索ログ: %s\n", robot().sonar.getRawPresence() ? "あり" : "なし");
+      });
 
-  // 4. ボトルへまっすぐ近づく。本命は距離センサ、保険が走行距離。
+  // 4. ボトルへまっすぐ近づく。3で正面を向いているので実測距離（DISTL）で止まれる。
+  //    本命は距離センサ、保険が走行距離。
   plan.step("4_接近")
       .skipIf(notFound)
       .straight(kApproachPower)
-      .untilNear(kApproachStopMm)
+      .untilClose(kApproachStopMm)
       .untilMm(kApproachMaxMm);
 
   // 5. 押し出す方向（コースの左側＝基準から90度）へ向き直る

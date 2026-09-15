@@ -34,10 +34,10 @@ void makeSamplePlan(Plan& plan) {
       .lineTrace(40)
       .untilSec(5.0);
 
-  // 止まったまま距離センサを見て、100mm より近くに何か来たら終わる。
+  // 止まったまま距離センサを見て、何か来たら終わる（距離のmm値は見ない存在判定）。
   plan.step("5_近づくまで待つ")
       .stay()
-      .untilNear(100.0)
+      .untilNear()
       .untilSec(10.0);
 
   // 一覧にない終了条件は until([]{ ... }) に自分で書く（true を返したら次へ）。

@@ -96,8 +96,9 @@ Orchestrator → ScenarioRunner → IScenario → SampleScenario/SumoScenario
 
 - アームは区間の終わりにその角度で保持する（`Robot::stop()` が pbio の `hold()` を掛ける）。
   `armTo()` のあとで走ってもアームは下がらず、保持の出力を台本に書かなくてよい。
-- 距離センサは TRAW に統一し、`.untilNear(mm)` で使う。DISTL は黒ラベルのボトルを
-  見落とし、TRAW と混ぜると切り替えのたびに50ms待つため。
+- 距離センサは TRAW に統一し、`.untilNear()` で使う。DISTL は黒ラベルのボトルを
+  見落とし、TRAW と混ぜると切り替えのたびに50ms待つため。TRAWの距離換算はずれが
+  大きいので、しきい値では絞らずエコーの有無だけを見る。
 - TOPPERS が `true`/`false` を int のマクロにしているのを `Robot.hpp` で解除し、
   自作条件のラムダに `-> bool` を書かなくてよくした。
 

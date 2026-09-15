@@ -297,6 +297,7 @@ def sim_options():
         "presets": {k: v["label"] for k, v in sim.PRESETS.items()},
         "firstPlanStart": sim.FIRST_PLAN_START,
         "bottles": {"L": sim.default_bottles("L"), "R": sim.default_bottles("R")},
+        "rallyGates": sim.rally_gates(),  # {"L": [...], "R": [...]}。地図にゲートを描くのに使う
     }
 
 

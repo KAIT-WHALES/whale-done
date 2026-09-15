@@ -10,6 +10,8 @@ window.Sim = (() => {
   const $ = (id) => document.getElementById(id);
   const PALETTE = ["#e6194b", "#4363d8", "#f58231", "#911eb4", "#0aa6c9", "#f032e6", "#9a6324",
     "#1f8a3b", "#c7a200", "#800000", "#3d5a80", "#e76f51"];
+  // ETラリーのゲートの色（グラフの色相帯 colorBands() と同じ色にそろえる）
+  const GATE_COLORS = { "赤": "#e53935", "青": "#1e6fd9", "黄": "#f2c200" };
   const F = { t: 0, x: 1, y: 2, deg: 3, arm: 4, refl: 5, h: 6, s: 7, v: 8, sonar: 9 };
 
   const S = {
@@ -181,6 +183,24 @@ window.Sim = (() => {
     return [ex, ey];
   }
 
+  // ETラリーのゲート（コの字）を、脚を結ぶ太い線＋通過順と色のラベルで描く
+  function drawGate(ctx, g) {
+    const color = GATE_COLORS[g.color] || "#888";
+    const [x1, y1] = g.leg1, [x2, y2] = g.leg2;
+    const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const nx = -(y2 - y1) / len, ny = (x2 - x1) / len;  // 脚を結ぶ線に垂直（ラベルをよける向き）
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 7 / S.view.scale;
+    ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.restore();
+    dot(ctx, x1, y1, 5, color);
+    dot(ctx, x2, y2, 5, color);
+    label(ctx, cx + nx * 60, cy + ny * 60, `${g.order}. ${g.color}`, color, "center");
+  }
+
   function frameAt(t) {
     const fr = S.run.frames;
     const i = S.run.idxAt(t);
@@ -241,6 +261,11 @@ window.Sim = (() => {
     const sc = S.view.scale * dpr;
     ctx.setTransform(sc, 0, 0, sc, c.width / 2 - S.view.cx * sc, c.height / 2 - S.view.cy * sc);
     if (course.complete) ctx.drawImage(course, 0, 0, course.naturalWidth * 2, course.naturalHeight * 2);
+
+    // ETラリーのゲート配置（実機・走行の状態によらず決まる、コース上の固定位置）
+    const gates = (S.options && S.options.rallyGates && S.options.rallyGates[$("simCourse").value]) || [];
+    for (const g of gates) drawGate(ctx, g);
+
     if (!S.run) return;
 
     const fr = S.run.frames;
@@ -332,7 +357,7 @@ window.Sim = (() => {
         ctx.globalAlpha = 1;
         dot(ctx, fr[st.i0][F.x], fr[st.i0][F.y], 5, "#fff", st.color);
         dot(ctx, fr[i][F.x], fr[i][F.y], 8, st.color);
-      } else if (method === "untilNear" && isFinite(v)) {
+      } else if (method === "untilClose" && isFinite(v)) {
         const [sx, sy] = sensorAt(fr[st.i1], sh.sonar);
         ctx.beginPath(); ctx.arc(sx, sy, v, 0, Math.PI * 2);
         ctx.setLineDash([10 / S.view.scale, 7 / S.view.scale]);
@@ -389,7 +414,7 @@ window.Sim = (() => {
           while (i < fr.length - 1 && S.run.cum[i] - base < parseFloat(val)) i++;
           label(ctx, fr[i][F.x], fr[i][F.y],
             method === "untilBlackLine" ? `${name} = ${val}mm（ここから黒線を見る）` : `${name} = ${val}mm 進んだ所`, st.color);
-        } else if (method === "untilNear") {
+        } else if (method === "untilClose") {
           const [sx, sy] = sensorAt(f1, sh.sonar);
           label(ctx, sx, sy - parseFloat(val), `${name} = ${val}mm（距離センサがこれより近くを見たら）`, "#ff8c00", "center");
         } else if ((method === "untilDeg" || method === "until") && /Deg$/.test(name)) {
@@ -510,7 +535,7 @@ window.Sim = (() => {
       ctx.fillStyle = f[F.s] < chroma || f[F.v] <= paramValue("src/Color.hpp", "kBlackMaxV") ? "rgba(128,128,128,.5)" : hsvCss(f[F.h], f[F.s], f[F.v]);
       ctx.fillRect(X(f[F.t]) - 1.2, hy(f[F.h]) - 1.2, 2.4, 2.4);
     }
-    // 3. 距離センサ（0〜500mm）と、選んだ区間の untilNear のしきい値
+    // 3. 距離センサ（0〜500mm）と、選んだ区間の untilClose のしきい値
     const lc = lanes[2], MAX = 500, sy = (v) => lc.y + lc.h - (Math.min(v, MAX) / MAX) * lc.h;
     ctx.strokeStyle = "#ff8c00"; ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -526,7 +551,7 @@ window.Sim = (() => {
     S.run.steps.forEach((st) => {
       if (st.skipped || !st.source || st.end < t0 || st.start > t1) return;
       for (const p of st.source.params) {
-        if (p.method === "untilNear" && /Mm$/.test(p.name)) near.push({ st, p, v: paramValue(p.path, p.name) });
+        if (p.method === "untilClose" && /Mm$/.test(p.name)) near.push({ st, p, v: paramValue(p.path, p.name) });
       }
     });
     for (const { st, p, v } of near) {
@@ -668,7 +693,7 @@ window.Sim = (() => {
     }
     const shown = ps.filter((p) => !p.st.skipped);
     if (shown.length) {
-      // 距離の値（untilNear の円など）が収まるよう、値のぶん余白を広げる
+      // 距離の値（untilClose の円など）が収まるよう、値のぶん余白を広げる
       const v = paramValue(S.selParam.path, S.selParam.name);
       const pad = /Mm$/.test(S.selParam.name) && isFinite(v) ? Math.max(260, v + 120) : 260;
       fit(boxOf(shown.map((p) => [p.st.i0, p.st.i1])), pad);
@@ -711,6 +736,7 @@ window.Sim = (() => {
       el("input", { type: "checkbox", value: p, checked: "" }), p)));
     $("simStart").replaceChildren(el("option", { value: "" }, "自動（最初の台本から）"),
       ...Object.entries(S.options.presets).map(([k, v]) => el("option", { value: k }, v)));
+    draw();  // ゲート配置など、走らせなくても分かる情報を反映する
   }
 
   async function runSim() {
@@ -850,7 +876,7 @@ window.Sim = (() => {
     $("simSpeed").addEventListener("change", (e) => { S.speed = parseFloat(e.target.value); });
     $("simFollow").addEventListener("change", (e) => { S.follow = e.target.checked; seek(S.t); });
     $("simFit").addEventListener("click", () => { fitAll(); draw(); });
-    $("simCourse").addEventListener("change", runSim);
+    $("simCourse").addEventListener("change", () => { draw(); runSim(); });
     bindMap();
     bindTimeline();
     window.addEventListener("resize", () => refresh(false));
