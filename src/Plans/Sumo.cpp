@@ -28,6 +28,20 @@ constexpr double kApproachMaxMm = 400.0;  // 距離センサが不安定なと�
 
 // 6. 押し出し
 constexpr int kPushPower = 40;
+
+// 7〜9. ライン復帰（ゴールへ向かうため、左ラインの右エッジに乗る）
+constexpr int kCrossFieldPower = 40;
+constexpr double kLeaveRightLineMm = 50.0;  // 未発見時、右ラインから離れるまでは黒線を見ない
+// ponytail: 右ラインから左ラインまでの距離が未実測のための保険。試走会で実測して差し替える。
+constexpr double kCrossFieldMaxMm = 590.0;
+constexpr int kCrossLinePower = 30;
+// ponytail: カラーセンサと回転中心の距離が未実測のための暫定値（その距離＋線幅＋余裕のつもり）。
+// 下流へ向き直ったときセンサが線の向こう側（白）に来る長さにする。短すぎると手前側に落ちて
+// 右エッジを拾えない（なぞると線から離れていく）ので、迷ったら長めにする。
+constexpr double kCrossLineMm = 24.0;
+constexpr double kDownstreamDeg = 180.0;  // 下流（ガレージ側）＝基準の真後ろ
+// 向き直りの保険。turnTo は目標に着くまで終わらないので、車輪が引っかかると以降が巻き添えになる。
+constexpr double kTurnMaxSec = 5.0;
 // ═════════════════════════════════════════════════════════════════════
 
 // 区間をまたいで使う値はここに置く。
@@ -106,7 +120,34 @@ void makeSumoPlan(Plan& plan) {
       .untilBlackLine();
 
   // TODO: 3でボトルが見つからなかったときの代替フロー（円の総当たり走査）は未実装。
-  //       いまは4以降を飛ばして走行を終える。
+  //       いまは4〜6を飛ばし、7で押し出しの代わりに左ラインまで渡ってゴールへ向かう。
+
+  // 7. ボトルが見つからなかったときは、押し出しの代わりに左ラインまで渡る
+  //    （ゴールは左ラインの先にあるので、見つからなくてもゴールへは向かう）。
+  //    右ラインの上から出るので、離れるまでは黒線を見ない。
+  auto found = [] { return bottleFound; };
+  plan.step("7_未発見_左ラインへ向く")
+      .skipIf(found)
+      .turnTo([side] { return sumoZeroDeg + side * 90.0; })
+      .untilSec(kTurnMaxSec);
+
+  plan.step("7_未発見_左ラインへ渡る")
+      .skipIf(found)
+      .straight(kCrossFieldPower)
+      .until([] { return robot().stepMm >= kLeaveRightLineMm && onBlackLine(); }, "左ラインを検知")
+      .untilMm(kCrossFieldMaxMm);
+
+  // 8〜9. ライン復帰。ゴールへはLコースなら右エッジ（Rコースは左エッジ）をなぞって下る。
+  //    6・7は左ラインの手前側の縁で止まるので、そのまま向き直るとセンサは手前側（左エッジ側）に
+  //    落ちる。先に線を越えてから下流へ向き直り、センサを線の向こう側（右エッジ側）に置く。
+  //    ここで終わり、makeGoalPlan へ渡す。
+  plan.step("8_線を越える")
+      .straight(kCrossLinePower)
+      .untilMm(kCrossLineMm);
+
+  plan.step("9_下流へ向く")
+      .turnTo([] { return sumoZeroDeg + kDownstreamDeg; })
+      .untilSec(kTurnMaxSec);
 }
 
 }  // namespace kait

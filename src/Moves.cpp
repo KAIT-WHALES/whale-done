@@ -71,11 +71,12 @@ double pdCommand(double diff, double rate, int power, double kFullPowerDeg, doub
   return command;
 }
 
-// いまカラーセンサに見えている色
+// いまカラーセンサに見えている色。青は実測した判定窓（robot().blueWindow）が
+// あればそちらを優先する（src/Calibration.cpp・src/Color.hpp を参照）。
 Color seenColor() {
   ColorSensor::HSV hsv;
   robot().color.getHSV(hsv);  // センサ自身のLEDで照らして測る
-  return classifyColor(hsv.h, hsv.s, hsv.v);
+  return classifyColor(hsv.h, hsv.s, hsv.v, robot().blueWindow);
 }
 
 // untilColor の中身。1周期の読み違いで区間が終わらないよう、colors のどれかを

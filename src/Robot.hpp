@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 
+#include "Color.hpp"
 #include "Device/Button.hpp"
 #include "Device/Clock.hpp"
 #include "Device/ColorSensor.hpp"
@@ -50,6 +51,7 @@ struct Robot {
   int whiteBrightness {60};
   int targetBrightness {30};  // 黒と白の中間。ライントレースと黒線検知の境目
   bool leftCourse {true};
+  BlueWindow blueWindow {};  // 実機で測った青の判定窓（測るまでは無効）
 
   // ── 毎周期更新される計測値（台本からは読むだけ） ──────────
   double deltaSec {0.008};   // 周期タスクの間隔 [秒]

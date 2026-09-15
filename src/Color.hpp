@@ -26,8 +26,29 @@ constexpr int kBlueMinH = 190;
 constexpr int kBlueMaxH = 260;
 // ═════════════════════════════════════════════════════════════════
 
+// 実機で測った青の判定窓（h/s/vそれぞれの範囲）。src/Calibration.cpp が起動時に
+// 青ライン直上と、白との境目の両方を測って埋める。測るまでは無効（valid=false）で、
+// そのときは下の色相帯（kBlueMinH〜kBlueMaxH）だけで判定する。
+//
+// 青ライン直上でじっと止めたときの見え方と、ライントレース中に境目を横切るときの
+// 見え方はけっこう違う。直上だけで判定基準を作ると、境目の色を誤検知（または
+// 未検知）しやすいため、両方を実測して窓にする。
+struct BlueWindow {
+  bool valid {false};
+  int hueMin {0}, hueMax {0};
+  int satMin {0}, satMax {0};
+  int valMin {0}, valMax {0};
+};
+
 // HSV値から色を決める。センサに触らないので make test で確かめられる。
-inline Color classifyColor(int h, int s, int v) {
+inline Color classifyColor(int h, int s, int v, const BlueWindow& blueWindow = BlueWindow{}) {
+  // 実測した窓があるなら、白黒の判定より先に見る（彩度が低い青が無彩色へ
+  // 落ちるのを避けるため）。
+  if (blueWindow.valid && h >= blueWindow.hueMin && h <= blueWindow.hueMax &&
+      s >= blueWindow.satMin && s <= blueWindow.satMax && v >= blueWindow.valMin &&
+      v <= blueWindow.valMax) {
+    return Color::Blue;
+  }
   if (v <= kBlackMaxV) {
     return Color::Black;
   }
@@ -47,7 +68,9 @@ inline Color classifyColor(int h, int s, int v) {
     return Color::Green;
   }
   if (h >= kBlueMinH && h <= kBlueMaxH) {
-    return Color::Blue;
+    // 窓があるのにそこへ入らなかったものは、色相が青の帯でも青としない
+    // （影や光沢のような「青っぽいだけのもの」を弾くのが窓の役目）。
+    return blueWindow.valid ? Color::None : Color::Blue;
   }
   return Color::None;  // どの範囲にも入らない色相（水色や紫など）
 }
