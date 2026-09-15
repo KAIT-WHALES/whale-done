@@ -40,6 +40,26 @@ int main() {
   assert(classifyColor(120, 70, kait::kBlackMaxV) == Color::Black);
   assert(classifyColor(120, 70, kait::kBlackMaxV + 1) == Color::Green);
 
+  // 青の判定窓（実測値）。窓が無効なら今まで通り色相帯だけで判定する
+  kait::BlueWindow blueWindow;
+  assert(classifyColor(240, 70, 60, blueWindow) == Color::Blue);  // valid=falseのまま
+
+  // 窓を有効にすると、窓の中は青、外は（黒でも白でも灰色でもなければ）色相帯があっても青にしない
+  blueWindow.valid = true;
+  blueWindow.hueMin = 200;
+  blueWindow.hueMax = 215;
+  blueWindow.satMin = 40;
+  blueWindow.satMax = 70;
+  blueWindow.valMin = 55;
+  blueWindow.valMax = 90;
+  assert(classifyColor(210, 50, 70, blueWindow) == Color::Blue);   // 窓の中
+  assert(classifyColor(240, 70, 60, blueWindow) == Color::None);  // 色相帯には入るが窓の外
+  assert(classifyColor(210, 20, 70, blueWindow) == Color::None);  // 彩度だけ窓の外
+
+  // 彩度が低くても、窓に入っていれば無彩色（白黒）より青を優先する
+  blueWindow.satMin = 5;
+  assert(classifyColor(210, 10, 70, blueWindow) == Color::Blue);
+
   std::printf("test_color: OK\n");
   return 0;
 }
