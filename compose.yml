@@ -3,8 +3,8 @@ services:
     build:
       context: .
       args:
-        SPIKE_RT_REPO: ${SPIKE_RT_REPO:-https://github.com/shimojima/spike-rt.git}
-        SPIKE_RT_REF: ${SPIKE_RT_REF:-etrobo}
+        SPIKE_RT_REPO: ${SPIKE_RT_REPO:-https://github.com/etrobocon/spike-rt-RasPike-ART.git}
+        SPIKE_RT_REF: ${SPIKE_RT_REF:-main}
     image: etrobo-basic-builder:latest
     tty: true
     working_dir: /opt/spike-rt/sdk/workspace/${APP_IMG:-whale-done}

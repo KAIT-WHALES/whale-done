@@ -48,6 +48,7 @@ void makeSumoPlan(Plan& plan) {
 | `.straight(power)` | まっすぐ進む |
 | `.lineTrace(power)` | 黒線をなぞって進む（既定：右エッジ） |
 | `.lineTrace(power, Edge::Left)` | 黒線の反対側（左エッジ）をなぞって進む |
+| `.lineTrace(power, edge, kp, ki, kd)` | PID（既定値は`src/Moves.cpp`）をこの区間だけ変える。きついカーブでpowerを下げるだけでは曲がりきれないときに使う |
 | `.spin(power)` | その場で回る（+で右まわり / −で左まわり） |
 | `.turnTo(deg)` | 決めた向きに向き直る（0度＝前方＝灰色の円の方向） |
 | `.turnTo([]{ ... })` | 向きが走る直前まで決まらないとき（探索の結果など） |
@@ -55,7 +56,8 @@ void makeSumoPlan(Plan& plan) {
 | `.stay()` | 止まったまま |
 | `.move([]{ ... })` | 自作の走り方（毎周期呼ばれる） |
 
-`.turnTo()` はパワーと許容誤差も渡せます：`.turnTo(90, 25, 9.0)`（既定は 25 / 9度）。
+`.turnTo()` はパワーと許容誤差も渡せます：`.turnTo(90, 35, 9.0)`（既定は 35 / 9度）。
+パワーは35より小さくしても35で回ります（その場旋回は小さい出力だと動かないため。`src/Moves.cpp` の `kMinTurnPower`）。
 `.armTo()` も同じ形です：`.armTo(90, 25, 5.0)`（既定は 25 / 5度）。
 
 ## 4. いつ止まるか（何個でも。書いた順が優先度）
@@ -66,15 +68,19 @@ void makeSumoPlan(Plan& plan) {
 | `.untilDeg(deg)` | その角度だけ回った |
 | `.untilSec(sec)` | その秒数が過ぎた |
 | `.untilBlackLine()` | 黒線を見つけた |
+| `.untilBlackLine(50)` | 同上。ただし走り出して50mmまでは見ない（線の上から出るとき・後退で離れるとき） |
 | `.untilColor(Color::Blue)` | 指定した色を見つけた（`Black`/`White`/`Red`/`Yellow`/`Green`/`Blue`） |
 | `.untilColor({Color::Red, Color::Blue}, 変数)` | 並べたどれかの色を見つけた。見つけた色を変数に書く（見つからなければ `None`） |
 | `.untilColorCount(Color::Blue, 3)` | 指定した色の線をその本数だけ横切った（線の上を走り続けても1本と数える） |
 | `.untilColorCount(Color::Blue, []{ ... })` | 本数が走る直前まで決まらないとき（手前の区間で読んだ色で決まる、など） |
-| `.untilNear(80)` | 距離センサでその距離[mm]より近くに物が見えた |
-| `.untilNear(80, 変数)` | 同上。見えたら変数を `true` にする（見えなければ `false`） |
+| `.untilNear()` | 距離センサに何か見えた（存在判定。距離のmm値は見ない。角度が定まらない探索向き） |
+| `.untilNear(変数)` | 同上。見えたら変数を `true` にする（見えなければ `false`） |
+| `.untilClose(50)` | 距離センサの実測距離がその距離[mm]以下になった（正面から近づく接近向き） |
 | `.until([]{ ... })` | 自作の終了条件（true を返したら次へ） |
 
 `.turnTo()` と `.armTo()` には「目標に着いたら止まる」が自動でつきます。
+`.turnTo()` には「5秒たっても着かなければあきらめる」保険も自動でつきます
+（車輪が引っかかって区間が終わらず、以降の区間まで巻き添えになるのを防ぐ。`src/Moves.cpp` の `kTurnMaxSec`）。
 区間が終わるとアームはその角度で保持されるので、`.armTo()` のあとの区間で走っても
 アームは下がりません（保持のためにモータへ出力を書く必要はありません）。
 
@@ -116,6 +122,8 @@ robot().stepMm / stepDeg / stepSec   // この区間が始まってからの進�
 robot().headingDeg                   // いまの向き（前が0度、左まわりで増える）
 robot().sonar.getRawDistance()       // 距離センサ [mm]（測れないときは-1。getDistance と混ぜない）
 robot().color.getReflection()        // カラーセンサの反射光
+robot().onBlackLine()                // いま黒線の上にいるか
+robot().courseSign()                 // Lコース=-1 / Rコース=+1（向きに掛けて両コースに対応する）
 robot().motor.setPower(right, left)  // モータへ出力する
 ```
 
@@ -128,7 +136,7 @@ robot().motor.setPower(right, left)  // モータへ出力する
 ```cpp
 plan.step("接近")
     .straight(35)
-    .untilNear(80)   // 本命：距離センサで80mmまで近づいた
+    .untilClose(80)  // 本命：距離センサで80mmまで近づいた（実測距離。正面を向いている前提）
     .untilMm(400);   // 保険：それでも400mm進んだら止める
 ```
 
@@ -156,7 +164,7 @@ plan.step("向き直り").skipIf([] { return !bottleFound; }).turnTo([] { return
 plan.step("3_探索")
     .spin(scanPower)
     .until(touchedLine, "黒線を踏んだ（未発見）")
-    .untilNear(200, bottleFound)
+    .untilNear(bottleFound)
     .untilDeg(180);
 ```
 
@@ -171,7 +179,7 @@ bool bottleFound = false;  // 台本ファイルの先頭（無名名前空間�
 for (int k = 1; k <= 6; ++k) {
   plan.step("旋回").skipIf([] { return bottleFound; }).spin(-25).untilDeg(30);
   plan.step("監視").skipIf([] { return bottleFound; })
-      .stay().untilNear(200, bottleFound).untilSec(0.3);
+      .stay().untilNear(bottleFound).untilSec(0.3);
 }
 ```
 
@@ -211,4 +219,53 @@ Bluetoothのログにこう出るので、条件を足してください。
 make test    # 台本の実行順序をPCで確認する（実機不要・数秒）
 make build   # asp.bin を作る
 make upload  # 実機へ書く
+```
+
+## 12. 値をブラウザで調整する
+
+```bash
+make params  # http://localhost:8765/ が開く（終了は Ctrl+C）
+```
+
+各ファイルの「実機で合わせる値」ブロックが、台本ごとに一覧で出ます。値を直して
+「保存」（Ctrl+S）すると、そのファイルの `constexpr` の値だけが書き換わります。
+あとはいつもどおり `make build` → `make upload` です。
+
+- 上の説明コメントはそのまま画面に出ます。`ponytail:` で始まる行は「暫定値」として目立たせます。
+- 「コミットから変えた値だけ」にすると、試走会で動かした値だけを並べて見られます。
+  「コミット時 40 ↺」を押すとその値に戻せます。
+- python3 が無い環境（Windows の MSYS2 など）では、Docker の中で起動します。
+
+### その値が「どこの話か」を地図で見る（走行シミュレーション）
+
+値の下に「3_探索 .untilNear」のように、**その値を使う区間と書き方**が出ます（ソースから自動で調べています）。
+「◎ 地図で見る」を押すと、右に走行シミュレーションが開き、その区間をコースの上で動かして見せます。
+
+- 実機のコード（`app.cpp` と `src/` の全部）を、SPIKE API だけ偽物に差し替えてPCで走らせています。
+  台本の書き方も判定も実機と同じコードなので、「どの区間が、どの線で、なぜ終わったか」がそのまま分かります。
+- 選んだ値は地図に描きます。`untilMm` なら「その距離進んだ所」、`untilClose` なら距離センサのしきい値の円、
+  角度なら区間の始まりの向きからの扇形、`turnTo` なら目標の向きの矢印。色の検知は「青を検知（1本目）」の
+  ように、数えた線の上に印が出ます。
+- 下のグラフは反射光（黒線のしきい値つき）、色相（`src/Color.hpp` の色の範囲つき）、距離センサです。
+- 保存前の値でも走らせられます。値を変えたら「▶ 走らせる」でもう一度。
+- 相撲の値を選ぶと相撲から、のように、その値を使う台本から走らせます（`app.cpp` は変えません）。
+
+```bash
+make sim                              # 画面を開かずに、区間ごとの結果だけ出す
+make sim SIM_ARGS="--plans Sumo,Goal"  # 走らせる台本を選ぶ
+```
+
+**動きは近似です。** 走行体の寸法・パワーと速さの関係などは「シミュレータ」欄の値（`tools/sim/World.cpp`）で
+決まります。`ponytail:` の付いた値は目測なので、実機を測って合わせるほど実機に近い動きになります。
+センサの見え方もコース画像の色から作ったもので、実機のセンサの値ではありません。
+
+**画面に出したい値は、ブロックの中に1行1つで書きます。** ブロックの外の値や、
+`kA * 2` のような式の値は編集できません（式は表示だけされます）。
+
+```cpp
+// ══ 実機で合わせる値 ═══════════════════════════════════════════════
+// 説明（上に書いたコメントは画面にも出る）
+constexpr int kPushPower = 40;         // 行末のコメントも出る
+constexpr double kPushMaxMm = 300.0;   // 型は int / double / bool
+// ═════════════════════════════════════════════════════════════════
 ```

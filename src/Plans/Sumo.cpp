@@ -8,16 +8,17 @@ namespace kait {
 
 namespace {
 
-// ══ 実機で合わせるのはここだけ ═══════════════════════════════════════
+// ══ 実機で合わせる値 ═══════════════════════════════════════════════
 // 1. 移動（ライントレース）
 constexpr int kMovePower = 40;
-constexpr double kMoveMm = 100.0;
+constexpr double kMoveMm = 170.0;
 
 // 3. ボトル探索（止まらず旋回し続けながらTRAWで探す。実機で確かめた方式）
-constexpr int kScanPower = 30;
+constexpr int kScanPower = 25;
 constexpr double kMaxScanDeg = 180.0;   // ここまで回っても見つからなければあきらめる
-constexpr double kBottleMm = 200.0;     // これより近ければボトルがあるとみなす
-// 何周期続けて近くに見えたら「発見」とするかは src/Moves.cpp の kSonarHits
+// TRAWはエコーが取れたか（＝視界に物があるか）だけを見る。距離のmm値は使わない
+// （換算はずれが大きく、しきい値で絞ると探索中にボトルを見失う）。
+// 何周期続けて見えたら「発見」とするかは src/Moves.cpp の kSonarHits
 constexpr double kIgnoreLineBelowDeg = 20.0;  // 開始直後は黒線を無視する（まだ右ラインの上）
 constexpr double kLineMarginDeg = 10.0;       // 回りきる直前も黒線を無視する
 
@@ -40,30 +41,25 @@ constexpr int kCrossLinePower = 30;
 // 右エッジを拾えない（なぞると線から離れていく）ので、迷ったら長めにする。
 constexpr double kCrossLineMm = 24.0;
 constexpr double kDownstreamDeg = 180.0;  // 下流（ガレージ側）＝基準の真後ろ
-// 向き直りの保険。turnTo は目標に着くまで終わらないので、車輪が引っかかると以降が巻き添えになる。
-constexpr double kTurnMaxSec = 5.0;
-// ═════════════════════════════════════════════════════════════════════
+// ═════════════════════════════════════════════════════════════════
 
 // 区間をまたいで使う値はここに置く。
 double sumoZeroDeg = 0.0;  // 相撲の基準の向き（団子の青の上で、黒ラインに沿って前を向いた向き）
 bool bottleFound = false;  // ボトルを見つけた
 
-bool onBlackLine() {
-  return robot().color.getReflection() <= robot().targetBrightness;
-}
-
 // 探索中に黒線を踏んだか。開始直後（まだ右ラインの上）と、回りきる直前は見ない。
 bool touchedLine() {
   const double turned = std::abs(robot().stepDeg);
-  return turned >= kIgnoreLineBelowDeg && turned <= kMaxScanDeg - kLineMarginDeg && onBlackLine();
+  return turned >= kIgnoreLineBelowDeg && turned <= kMaxScanDeg - kLineMarginDeg &&
+         robot().onBlackLine();
 }
 
 }  // namespace
 
 void makeSumoPlan(Plan& plan) {
-  // Lコース=+1 / Rコース=-1。フィールドがLコースと線対称なので、
+  // Lコース=-1 / Rコース=+1。フィールドがLコースと線対称なので、
   // 向きにこの符号を掛けるだけで両コースに対応できる。
-  const double side = robot().leftCourse ? 1.0 : -1.0;
+  const double side = robot().courseSign();
 
   // 探索はLコースなら左まわり、Rコースなら右まわり（.spin は +で右まわり）
   const int scanPower = robot().leftCourse ? -kScanPower : kScanPower;
@@ -98,20 +94,24 @@ void makeSumoPlan(Plan& plan) {
   plan.step("3_探索")
       .spin(scanPower)
       .until(touchedLine, "黒線を踏んだ（未発見）")
-      .untilNear(kBottleMm, bottleFound)
-      .untilDeg(kMaxScanDeg);
+      .untilNear(bottleFound)
+      .untilDeg(kMaxScanDeg)
+      .watch([] {
+        robot().print("探索ログ: %s\n", robot().sonar.getRawPresence() ? "あり" : "なし");
+      });
 
-  // 4. ボトルへまっすぐ近づく。本命は距離センサ、保険が走行距離。
+  // 4. ボトルへまっすぐ近づく。3で正面を向いているので実測距離（DISTL）で止まれる。
+  //    本命は距離センサ、保険が走行距離。
   plan.step("4_接近")
       .skipIf(notFound)
       .straight(kApproachPower)
-      .untilNear(kApproachStopMm)
+      .untilClose(kApproachStopMm)
       .untilMm(kApproachMaxMm);
 
   // 5. 押し出す方向（コースの左側＝基準から90度）へ向き直る
   plan.step("5_押出姿勢")
       .skipIf(notFound)
-      .turnTo([side] { return sumoZeroDeg + side * 90.0; });
+      .turnTo([side] { return sumoZeroDeg - side * 90.0; });
 
   // 6. 黒ラインに届くまで押し出す
   plan.step("6_押出")
@@ -128,13 +128,12 @@ void makeSumoPlan(Plan& plan) {
   auto found = [] { return bottleFound; };
   plan.step("7_未発見_左ラインへ向く")
       .skipIf(found)
-      .turnTo([side] { return sumoZeroDeg + side * 90.0; })
-      .untilSec(kTurnMaxSec);
+      .turnTo([side] { return sumoZeroDeg - side * 90.0; });
 
   plan.step("7_未発見_左ラインへ渡る")
       .skipIf(found)
       .straight(kCrossFieldPower)
-      .until([] { return robot().stepMm >= kLeaveRightLineMm && onBlackLine(); }, "左ラインを検知")
+      .untilBlackLine(kLeaveRightLineMm)  // 左ラインを検知
       .untilMm(kCrossFieldMaxMm);
 
   // 8〜9. ライン復帰。ゴールへはLコースなら右エッジ（Rコースは左エッジ）をなぞって下る。
@@ -146,8 +145,7 @@ void makeSumoPlan(Plan& plan) {
       .untilMm(kCrossLineMm);
 
   plan.step("9_下流へ向く")
-      .turnTo([] { return sumoZeroDeg + kDownstreamDeg; })
-      .untilSec(kTurnMaxSec);
+      .turnTo([] { return sumoZeroDeg + kDownstreamDeg; });
 }
 
 }  // namespace kait

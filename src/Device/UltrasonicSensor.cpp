@@ -11,7 +11,6 @@ UltrasonicSensor::UltrasonicSensor()
     : ultraSonicSensor_(EPort::PORT_F),
       device_(pup_ultrasonic_sensor_get_device(
           static_cast<pbio_port_id_t>(EPort::PORT_F))),
-      presenceThresholdMm_(kDefaultPresenceMm),
       rawPrimed_(false) {}
 
 int32_t UltrasonicSensor::getDistance() {
@@ -49,11 +48,7 @@ double UltrasonicSensor::getRawDistance() {
 }
 
 bool UltrasonicSensor::getRawPresence() {
-    const double distance = getRawDistance();
-    if (distance < 0.0) {
-        return false;  // 測れなかったときは「物なし」とする
-    }
-    return distance <= presenceThresholdMm_;
+    return getRawDistance() >= 0.0;  // エコーが取れたかどうかだけを見る（距離は問わない）
 }
 
 }  // namespace kait

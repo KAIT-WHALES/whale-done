@@ -10,13 +10,13 @@ namespace kait {
 
 namespace {
 
-// ══ 実機で合わせるのはここだけ ═══════════════════════════════════════
+// ══ 実機で合わせる値 ═══════════════════════════════════════════════
 // doc/delivery.md 冒頭の警告どおり、以下は動画から読み取った暫定値であり
 // 実測値ではない。試走会で実測して差し替える前提。
 
 // 1. アーム上げ
 constexpr double kArmRaisedDeg = 90.0;  // 実測値
-constexpr int kArmPower = 40;
+constexpr int kArmPower = 55;
 constexpr double kArmRaiseTimeoutSec = 3.0;
 
 // 2. ボトル色識別（アームを上げたまま直進する。ライントレースは不可）
@@ -25,18 +25,24 @@ constexpr double kPickupMaxMm = 400.0;
 // 何tick続けて同じ色を見たら確定するかは src/Moves.cpp の kColorHits（青線の検知も同じ）
 
 // 3. アーム下げ（機械的な0より深く狙って下限へ押し当て、確実にコース面へ戻す。実測値）
-constexpr double kArmLoweredDeg = -90.0;
+constexpr double kArmLoweredDeg = -95.0;
 constexpr double kArmLowerTimeoutSec = 4.0;
 
 // 4. 運搬（青線を数えながらライントレースし、ボトルの色に応じた本数目で曲がる）
-constexpr int kCarryPower = 40;
-constexpr int kYellowLineCount = 2;
-constexpr int kBlueLineCount = 3;
-constexpr int kRedLineCount = 4;
-constexpr int kFallbackLineCount = 2;  // 判別失敗時（デリバリー1点狙い）
+constexpr int kCarryPower = 45;
+constexpr int kYellowLineCount = 1;
+constexpr int kBlueLineCount = 2;
+constexpr int kRedLineCount = 3;
+constexpr int kFallbackLineCount = 1;  // 判別失敗時（デリバリー1点狙い）
+
+// 4-b. きついカーブ。powerを下げるだけでは曲がりきれなかったため、
+// このカーブだけP（とD）を通常のライントレース（src/Moves.cppのkLineKp等）より強めてある。
+constexpr double kCurveKp = 0.75;
+constexpr double kCurveKi = 0.0;
+constexpr double kCurveKd = 0.03;
 
 // 4. ゾーンへ旋回・進入
-constexpr double kZoneTurnDeg = 90.0;
+constexpr double kZoneTurnDeg = -90.0;
 constexpr int kZoneTurnPower = 40;
 constexpr int kZoneEntryPower = 40;
 constexpr double kZoneEntryMm = 150.0;
@@ -51,7 +57,7 @@ constexpr int kFinishTurnPower = 40;
 
 // 8. 停止
 constexpr double kStopSec = 0.5;
-// ═════════════════════════════════════════════════════════════════════
+// ═════════════════════════════════════════════════════════════════
 
 // 手順2で確定したボトルの色。確定しなければ None のまま（手順4はフォールバックの本数で曲がる）。
 Color bottleColor = Color::None;
@@ -67,10 +73,6 @@ int targetBlueLineCount(Color color) {
   }
 }
 
-bool onBlackLine() {
-  return robot().color.getReflection() <= robot().targetBrightness;
-}
-
 }  // namespace
 
 // ET相撲がお団子へ戻る際に、同じ本数だけ青線を数えて戻るのに使う
@@ -80,8 +82,8 @@ int deliveryBlueLineCount() {
 }
 
 void makeBottleCarryPlan(Plan& plan) {
-  // Lコース=+1 / Rコース=-1。ドロップゾーンへ曲がる向きに掛ける。
-  const double side = robot().leftCourse ? 1.0 : -1.0;
+  // Lコース=-1 / Rコース=+1。ドロップゾーンへ曲がる向きに掛ける。
+  const double side = robot().courseSign();
 
   // ゾーンへ旋回する直前の向き。姿勢復帰(6)で戻す先として使う。
   auto preTurnDeg = std::make_shared<double>(0.0);
@@ -100,14 +102,32 @@ void makeBottleCarryPlan(Plan& plan) {
       .untilColor({Color::Red, Color::Yellow, Color::Blue}, bottleColor)
       .untilMm(kPickupMaxMm);
 
+  plan.step("ボトルを落とさないように少し後退")
+      .straight(-kPickupPower)
+      .untilMm(60.0);
+
   // 3. アームを下げてボトルを掴む。センサがコース面に戻る。
   plan.step("3_アーム下げ")
       .armTo(kArmLoweredDeg, kArmPower)
       .untilSec(kArmLowerTimeoutSec);
 
-  // 4. 青線を数えながらライントレースし、ボトルの色に応じた本数目で止まる。
-  plan.step("4_運搬")
-      .lineTrace(kCarryPower)
+  // 4-a. 1本目の青線まで運搬する。
+  plan.step("4-a_1本目までの青線まで運搬")
+        .lineTrace(kCarryPower, side == -1.0 ? Edge::Left : Edge::Right)  // Lコースは左エッジ、Rコースは右エッジをなぞる
+        .untilColor(Color::Blue);
+
+  plan.step("テスト距離指定直進")
+        .lineTrace(kCarryPower, side == -1.0 ? Edge::Left : Edge::Right)  // Lコースは左エッジ、Rコースは右エッジをなぞる
+        .untilMm(150.0);
+
+  // 4-b. きついカーブまで運搬する。powerを下げるだけでは曲がりきれないため、PIDも強める。
+  plan.step("4-b_きついカーブまで運搬")
+      .lineTrace(kCarryPower, side == -1.0 ? Edge::Left : Edge::Right, kCurveKp, kCurveKi, kCurveKd)
+      .untilMm(899.0);
+
+  // 4-c. ボトルカラーに対応した青線の本数目まで運搬する。
+  plan.step("4-c_ボトルカラーに対応した青線の本数目まで運搬")
+      .lineTrace(35.0, side == -1.0 ? Edge::Left : Edge::Right)  // Lコースは左エッジ、Rコースは右エッジをなぞる
       .untilColorCount(Color::Blue, [] { return targetBlueLineCount(bottleColor); });
 
   // 5. ドロップゾーンの方へ旋回する（L/Rコースで向きが反転する）。
@@ -127,10 +147,11 @@ void makeBottleCarryPlan(Plan& plan) {
   //    絶対制約：判定はリザルトポイント提示時なので、置いた後に触れて
   //    倒すと不成立になる。アームは動かさない。
   //    開始直後はまだゾーン上（黒線の外）にいるため、一定距離下がるまでは
-  //    黒線判定を無視する（Sumo.cpp の kIgnoreLineBelowDeg と同じ考え方）。
+  //    黒線判定を無視する。
   plan.step("7_リリース後退")
       .straight(-kReleasePower)
-      .until([] { return robot().stepMm >= kIgnoreLineBelowMm && onBlackLine(); }, "黒線を再検知")
+      .untilMm(130.0)
+    //   .untilBlackLine(kIgnoreLineBelowMm)  // 黒線を再検知
       .untilMm(kMaxReleaseBackMm);
 
   // 8. 後退で向いた向きと逆へその場旋回し、ライントレースへ復帰できる姿勢に戻す。
