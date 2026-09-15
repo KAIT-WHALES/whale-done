@@ -1,9 +1,21 @@
 #include "ColorClassifier.hpp"
 
+#include <cstdint>
+
 namespace kait {
 
 CourseColor classifyHsv(int32_t hue, int32_t saturation, int32_t value,
                         const ColorThresholds& thresholds) {
+    // 実測した黒の窓があるなら、何よりも先に黒を弾く。
+    // 黒は明度が低いだけで色相・彩度は青とよく似た値を返すので、
+    // 青の窓を先に見ると、窓を少し広げただけで黒が青になってしまう。
+    // 「黒線の上か青線の上か」を分けるのが目的なので、
+    // 迷ったら黒、というこの順番が要になる。
+    if (thresholds.black.valid &&
+        withinColorWindow(hue, saturation, value, thresholds.black)) {
+        return CourseColor::Black;
+    }
+
     // 実測した青の窓があるなら、色相・彩度・明度の3軸で先に判定する。
     // 彩度が低い青が無彩色へ落ちるのを避けるため、白黒の判定より前に見る
     if (thresholds.blue.valid &&
@@ -116,6 +128,165 @@ ColorThresholds calibrateBlue(const ColorThresholds& base,
     const int32_t saturationFloor = saturationMin - 8;
     if (saturationFloor < t.achromaticSaturation) {
         t.achromaticSaturation = (saturationFloor > 5) ? saturationFloor : 5;
+    }
+
+    return t;
+}
+
+int32_t hsvMatchCost(int32_t hue, int32_t saturation, int32_t value,
+                     const ColorReference& reference) {
+    // 彩度が極端に低いところでは色相は当てにならないので見ない。
+    // （SPIKE-RT 側の変換も s<=3 で色相を0に潰している）
+    int32_t hueError = 0;
+    if (reference.saturation > 5 && saturation > 5) {
+        int32_t h = hue % 360;
+        if (h < 0) {
+            h += 360;
+        }
+        hueError = h > reference.hue ? h - reference.hue : reference.hue - h;
+        if (hueError > 180) {
+            hueError = 360 - hueError;
+        }
+    }
+
+    const int32_t saturationError = saturation > reference.saturation
+                                        ? saturation - reference.saturation
+                                        : reference.saturation - saturation;
+    const int32_t valueError = value > reference.value
+                                   ? value - reference.value
+                                   : reference.value - value;
+
+    // 重みは pbio と同じ。彩度の差をもっとも重く見るが、
+    // 黒と青を分けるのは実際には明度なので、明度にも色相より重い重みを置く。
+    return hueError * hueError
+         + 5 * saturationError * saturationError
+         + 2 * valueError * valueError;
+}
+
+namespace {
+
+void considerReference(int32_t hue, int32_t saturation, int32_t value,
+                       const ColorReference& reference, CourseColor color,
+                       CourseColor& bestColor, int32_t& bestCost,
+                       CourseColor& secondColor, int32_t& secondCost) {
+    if (!reference.valid) {
+        return;
+    }
+    const int32_t cost = hsvMatchCost(hue, saturation, value, reference);
+    if (cost < bestCost) {
+        secondCost = bestCost;
+        secondColor = bestColor;
+        bestCost = cost;
+        bestColor = color;
+    } else if (cost < secondCost) {
+        secondCost = cost;
+        secondColor = color;
+    }
+}
+
+}  // namespace
+
+CourseColor classifyByNearestReference(int32_t hue, int32_t saturation, int32_t value,
+                                       const ColorReferences& references) {
+    CourseColor bestColor = CourseColor::Unknown;
+    CourseColor secondCostColor = CourseColor::Unknown;
+    int32_t bestCost = INT32_MAX;
+    int32_t secondCost = INT32_MAX;
+
+    considerReference(hue, saturation, value, references.blue,  CourseColor::Blue,
+                      bestColor, bestCost, secondCostColor, secondCost);
+    considerReference(hue, saturation, value, references.blueEdge, CourseColor::Blue,
+                      bestColor, bestCost, secondCostColor, secondCost);
+    considerReference(hue, saturation, value, references.black, CourseColor::Black,
+                      bestColor, bestCost, secondCostColor, secondCost);
+    considerReference(hue, saturation, value, references.white, CourseColor::White,
+                      bestColor, bestCost, secondCostColor, secondCost);
+
+    if (bestColor == CourseColor::Unknown) {
+        return CourseColor::Unknown;
+    }
+    if (secondCost == INT32_MAX) {
+        // 候補が1つしかないなら比べようがない
+        return bestColor;
+    }
+
+    // 2位と十分に差が付いていなければ、どちらとも言わない。
+    // ただし青の中央とエッジのように、1位と2位が同じ色なら差は要らない。
+    if (bestColor == CourseColor::Blue &&
+        references.blue.valid && references.blueEdge.valid &&
+        secondCostColor == CourseColor::Blue) {
+        return bestColor;
+    }
+    const int32_t ratio = references.requiredCostRatioPercent > 0
+                              ? references.requiredCostRatioPercent
+                              : 100;
+    if (static_cast<int64_t>(bestCost) * ratio > static_cast<int64_t>(secondCost) * 100) {
+        return CourseColor::Unknown;
+    }
+    return bestColor;
+}
+
+ColorThresholds clampBlueWindowAboveBlack(const ColorThresholds& base,
+                                          const CalibratedColor& measuredBlue,
+                                          const CalibratedColor& measuredBlack,
+                                          int32_t guardPercent) {
+    ColorThresholds t = base;
+    if (!measuredBlack.valid) {
+        return t;
+    }
+
+    // 明度の境界。既定は黒の実測上限のすぐ上。
+    int32_t boundary = measuredBlack.valueMax + 1;
+
+    if (measuredBlue.valid) {
+        if (measuredBlue.valueMin > measuredBlack.valueMax) {
+            // 黒の上限と青の下限のあいだに境界を置く
+            const int32_t percent = clampTo(guardPercent, 0, 100);
+            const int32_t gap = measuredBlue.valueMin - measuredBlack.valueMax;
+            boundary = measuredBlack.valueMax + gap * percent / 100;
+            if (boundary <= measuredBlack.valueMax) {
+                boundary = measuredBlack.valueMax + 1;
+            }
+        } else {
+            // 明度で分離できていない（黒と青の明度が重なっている）。
+            // 青を取りこぼしてでも黒を青と言わないことを優先し、
+            // 青の実測下限をそのまま境界にする。
+            boundary = measuredBlue.valueMin;
+        }
+    }
+    boundary = clampTo(boundary, 1, 100);
+
+    // 黒の窓。色相と彩度はわざと開けっぱなしにする。
+    // 黒の上では chroma が小さく、色相も彩度も意味のある値にならない
+    // （比なので彩度だけは大きく出る）。信じられるのは明度だけなので、
+    // 「明度が境界より下なら何色に見えていても黒」とする。
+    CalibratedColor blackWindow {};
+    blackWindow.valid = true;
+    blackWindow.hueMin = 0;
+    blackWindow.hueMax = 359;
+    blackWindow.saturationMin = 0;
+    blackWindow.saturationMax = 100;
+    blackWindow.valueMin = 0;
+    blackWindow.valueMax = boundary - 1;
+    t.black = blackWindow;
+
+    // 青の窓の下限も境界まで引き上げる。
+    // classifyHsv() は黒を先に見るので判定自体は黒が勝つが、
+    // 窓の値をそのまま人が読むので、実際の境界と食い違わせない。
+    if (t.blue.valid) {
+        if (t.blue.valueMin < boundary) {
+            t.blue.valueMin = boundary;
+        }
+        if (t.blue.valueMax < t.blue.valueMin) {
+            t.blue.valueMax = t.blue.valueMin;
+        }
+    }
+
+    // 無彩色扱いの境界も黒側へ寄せておく。
+    // calibrateBlue() は青の彩度に合わせてこれを下げることがあるが、
+    // 下げすぎると黒が「彩度のある暗い色」として扱われる。
+    if (t.blackValue < blackWindow.valueMax) {
+        t.blackValue = blackWindow.valueMax;
     }
 
     return t;

@@ -39,13 +39,17 @@ struct Device {
 // 実際にライントレースしながら青マーカーを通過して観測した H/S/V の範囲。
 // 中央に置いて静止測定する従来のキャリブレーションと違い、
 // PIDが線の端を追いかける動きも含めて実測するための実験用フィールド。
+//
+// 青だけでなく、同じパスで見えた黒ラインの範囲も持つ。
+// 「黒線の上か青線の上か」を分けるには、青がどこにいるかだけでは足りず、
+// 黒がどこにいるかを知って、そのあいだに境界を引く必要があるため。
 // （`src/Experiment/BlueEdgeCalibration.hpp` 参照）
 struct BlueEdgeSample {
   bool valid {false};
-  int32_t hueMin {0},        hueMax {0};
-  int32_t saturationMin {0}, saturationMax {0};
-  int32_t valueMin {0},      valueMax {0};
-  long sampleCount {0};
+  CalibratedColor blue {};   // 青マーカーの実測範囲（余裕を足す前）
+  CalibratedColor black {};  // 同じパスで見えた黒ラインの実測範囲
+  long blueSampleCount {0};
+  long blackSampleCount {0};
   int passCount {0};  // 通過回数（複数回クロスした結果をまとめて1つにする）
 };
 
