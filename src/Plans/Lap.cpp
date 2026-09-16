@@ -10,8 +10,8 @@ namespace {
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
 constexpr int kTracePower = 30;
 constexpr double kLapMaxSec = 60.0;  // 青マーカーが見つからなくても、ここで止まる保険
+constexpr double kDigDeg = -90.0;    // 逆転旋回の角度。実測値
 // ═════════════════════════════════════════════════════════════════
-
 }  // namespace
 
 void makeLapPlan(Plan& plan) {
@@ -31,8 +31,8 @@ void makeLapPlan(Plan& plan) {
       .stay()
       .untilSec(1.0);
   plan.step("3_逆転旋回する")
-      .turnTo(-90.0,35,9.0)
-      .untilDeg(90.0);
+      .turnTo(kDigDeg, 35, 9.0) 
+      .untilDeg(kDigDeg);
   plan.step("4_止まる")
       .stay()
       .untilSec(1.0);
