@@ -16,6 +16,7 @@ void makeLapPlan(Plan& plan);         // 周回
 void makeRallyPlan(Plan& plan);       // ETラリー（doc/rally.md）。団子の青で終わる
 void makeSumoPlan(Plan& plan);        // ET相撲（doc/sumo.md）。団子の青から始まり、左ラインで下流を向いて終わる
 void makeSonarProbePlan(Plan& plan);  // ET相撲の3_探索だけを確かめる検証用（doc/sonar-probe.md）。単体で走らせる
+void makeSonarWatchPlan(Plan& plan);  // 旋回しながら getRawPresence() だけを出し続ける。単体で走らせる
 void makeGoalPlan(Plan& plan);        // ゴール（ガレージ）。相撲の終わりから始まる。必ず最後に足す
 
 // makeBottleCarryPlan が確定させた、曲がった青線の本数。

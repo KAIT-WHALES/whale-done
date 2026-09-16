@@ -49,6 +49,8 @@ void main_task(intptr_t unused) {
   // 相撲の「3_探索」がうまくいかないときの検証用（doc/sonar-probe.md）。
   // 使うときは上の make...Plan をぜんぶコメントアウトして、この行だけ有効にする。
   // kait::makeSonarProbePlan(plan);
+  // 旋回しながら getRawPresence() の結果だけを出し続ける（止まらない）。
+  // kait::makeSonarWatchPlan(plan);
 
   // フォースセンサが押されるまで待つ
   while (!forceSensor.isPressed(0.5f)) {
