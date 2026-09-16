@@ -46,6 +46,10 @@ void main_task(intptr_t unused) {
   kait::makeSumoPlan(plan);   // 団子の青から始まり、左ラインで下流を向いて終わる
   kait::makeGoalPlan(plan);   // 相撲の終わりからガレージへ。止まると競技が終わるので必ず最後
 
+  // 相撲の「3_探索」がうまくいかないときの検証用（doc/sonar-probe.md）。
+  // 使うときは上の make...Plan をぜんぶコメントアウトして、この行だけ有効にする。
+  // kait::makeSonarProbePlan(plan);
+
   // フォースセンサが押されるまで待つ
   while (!forceSensor.isPressed(0.5f)) {
     dly_tsk(10);

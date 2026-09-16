@@ -47,6 +47,13 @@ public:
     /** `getRawDistance()` でエコーが取れたら true（＝視界のどこかに物がある）。距離は問わない。 */
     bool getRawPresence();
 
+    /**
+     * pbio TRAW の生値[µs]。pbio エラーのときだけ -1 を返し、**しきい値では絞らない**
+     * （エコーなしの 32767 や `kRawMaxUs` 超えもそのまま返す）。
+     * 検証用。ふだんの台本は `getRawPresence()` / `getRawDistance()` を使う。
+     */
+    int32_t getRawUs();
+
 private:
     /** 初回の TRAW 読み取り時にモードを切り替える（切替に 50ms かかるので一度だけ） */
     void primeRawMode();
