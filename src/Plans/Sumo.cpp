@@ -2,6 +2,8 @@
 //
 // 走る順番・調整値はこのファイルを上から読めば分かる。
 // 書き方の一覧は src/Plan.hpp の先頭にある。
+#include <cmath>
+
 #include "Plans.hpp"
 
 namespace kait {
@@ -13,14 +15,25 @@ namespace {
 constexpr int kMovePower = 40;
 constexpr double kMoveMm = 170.0;
 
-// 3. ボトル探索（止まらず旋回し続けながらTRAWで探す。実機で確かめた方式）
-constexpr int kScanPower = 25;
-constexpr double kMaxScanDeg = 180.0;   // ここまで回っても見つからなければあきらめる
-// TRAWはエコーが取れたか（＝視界に物があるか）だけを見る。距離のmm値は使わない
-// （換算はずれが大きく、しきい値で絞ると探索中にボトルを見失う）。
-// 何周期続けて見えたら「発見」とするかは src/Moves.cpp の kSonarHits
-constexpr double kIgnoreLineBelowDeg = 20.0;  // 開始直後は黒線を無視する（まだ右ラインの上）
-constexpr double kLineMarginDeg = 10.0;       // 回りきる直前も黒線を無視する
+// 3. ボトル探索（黒線に挟まれた180度を、止まらず旋回しながら1往復する）
+// 旋回は遅いほどソナーがボトルに滞在する時間が延びて、凹みが厚く出る。
+// ただし25はその場旋回の動き出し（実機で確かめた不感帯）ちょうどで、
+// 下げすぎると片輪だけ動く／まったく回らない。30はその少し上。
+constexpr int kScanPower = 30;
+constexpr double kMaxScanDeg = 180.0;   // 片道の上限。黒線が来なければここで折り返す／終える
+// 探索中の距離はTRAW（getRawDistance）で読む。DISTLは弱いエコーを-1に落とすので、
+// 曲面で黒ラベルのボトルが見えないことがある。
+// TRAW換算のmmは実測とのずれが大きいので、絶対値のしきい値で「近い／遠い」を判定しない。
+// ここで使うのは、同じ往復のサンプルどうしの比較（いちばん近い帯はどこか）だけ。
+constexpr double kDetectMaxMm = 700.0;  // これより遠いエコーは土俵の外（壁など）とみなして捨てる
+constexpr double kIgnoreLineBelowDeg = 20.0;  // 片道の出だしは黒線を無視する（まだ線の上）
+
+// 3. 凹み（＝ボトル）の切り出し。sumo-probe-detect の findDentCenter と同じ手順。
+// ソナーのビームには幅があるので、ボトルは角度方向に幅のある「凹み」として現れる。
+// 最小値の角度をそのまま採ると、平らな凹みの底では最初に当たったサンプル（＝手前の端）が
+// 選ばれて中心から大きくずれる（あちらの実測で40度に置いたボトルが23度と出ていた）。
+constexpr double kDentTolMm = 6.0;  // 最短距離からこの差までを「凹みの底」とみなす
+constexpr int kDentGapDeg = 6;      // これ未満の切れ目は同じ凹みとして繋ぐ
 
 // 4. ボトルへの接近
 constexpr int kApproachPower = 35;
@@ -47,11 +60,92 @@ constexpr double kDownstreamDeg = 180.0;  // 下流（ガレージ側）＝基�
 double sumoZeroDeg = 0.0;  // 相撲の基準の向き（団子の青の上で、黒ラインに沿って前を向いた向き）
 bool bottleFound = false;  // ボトルを見つけた
 
-// 探索中に黒線を踏んだか。開始直後（まだ右ラインの上）と、回りきる直前は見ない。
+// ── 探索の記録 ──
+// 0〜180度を1度刻みのビンで覆い、その角度で見えた最短距離[mm]を残す（-1 は見えなかった）。
+// 往路と復路が同じ目盛りに重なるので、1往復ぶんが自然に合わさる。
+constexpr int kScanBins = static_cast<int>(kMaxScanDeg) + 1;
+double scanBinMm[kScanBins];
+double scanOriginDeg = 0.0;     // 往路を始めたときの robot().rotatedDeg
+double scanDirSign = 1.0;       // 探索でまわる向き（rotatedDeg が増える向きなら +1）
+double bottleBearingDeg = 0.0;  // 見つけたボトルの方位（基準からの角度。探索方向が正）
+double bottleDistanceMm = -1.0; // その凹みの最短距離[mm]（ログ用）
+
+// 探索を始めてから振った角度[度]。往路も復路も同じ目盛りで見る（0＝基準の向き、180＝真後ろ）。
+double scanBearing() {
+  return scanDirSign * (robot().rotatedDeg - scanOriginDeg);
+}
+
+// 毎周期の記録。いま向いている角度のビンに、見えた距離のうち最短のものを残す。
+void recordScan() {
+  const double mm = robot().sonar.getRawDistance();
+  if (mm < 0.0 || mm > kDetectMaxMm) {
+    return;  // エコーなし、または土俵の外
+  }
+  const int bin = static_cast<int>(std::lround(scanBearing()));
+  if (bin < 0 || bin >= kScanBins) {
+    return;  // 行き過ぎ・戻り過ぎ
+  }
+  if (scanBinMm[bin] < 0.0 || mm < scanBinMm[bin]) {
+    scanBinMm[bin] = mm;
+  }
+}
+
+// 往復ぶんの記録から、いちばん幅の広い凹みの中心を方位として決める。
+// 見つからなければ bottleFound は false のまま（以降の区間は skipIf で飛ぶ）。
+void decideBottleBearing() {
+  bottleFound = false;
+  bottleBearingDeg = 0.0;
+  bottleDistanceMm = -1.0;
+
+  double nearest = -1.0;
+  for (int bin = 0; bin < kScanBins; ++bin) {
+    if (scanBinMm[bin] >= 0.0 && (nearest < 0.0 || scanBinMm[bin] < nearest)) {
+      nearest = scanBinMm[bin];
+    }
+  }
+  if (nearest < 0.0) {
+    robot().print("  探索: 何も見えなかった（未発見）\n");
+    return;
+  }
+
+  // 「凹みの底にいる」ビンだけを見て、いちばん角度幅の広い連続区間を採る。
+  const double limit = nearest + kDentTolMm;
+  int bestStart = -1;
+  int bestEnd = -1;
+  int currentStart = -1;
+  int currentEnd = -1;
+  for (int bin = 0; bin < kScanBins; ++bin) {
+    if (scanBinMm[bin] < 0.0 || scanBinMm[bin] > limit) {
+      continue;
+    }
+    if (currentStart < 0 || bin - currentEnd > kDentGapDeg) {
+      currentStart = bin;  // 離れていたら別の凹み
+    }
+    currentEnd = bin;
+    if (bestStart < 0 || (currentEnd - currentStart) > (bestEnd - bestStart)) {
+      bestStart = currentStart;
+      bestEnd = currentEnd;
+    }
+  }
+  if (bestStart < 0) {
+    robot().print("  探索: 凹みを切り出せなかった（未発見）\n");
+    return;
+  }
+
+  bottleFound = true;
+  bottleBearingDeg = (bestStart + bestEnd) / 2.0;
+  bottleDistanceMm = nearest;
+  robot().print("  探索: 凹みの中心 %d度 幅 %d度 最短 %dmm\n",
+                static_cast<int>(bottleBearingDeg), bestEnd - bestStart,
+                static_cast<int>(bottleDistanceMm));
+}
+
+// 片道の折り返し・終了に使う黒線検知。
+// 走行体は黒線の上でその場旋回するので、カラーセンサは回転中心のまわりの小さな円を描く。
+// 180度ぶん回るとセンサは同じ線の反対側へ戻ってくる。つまり黒線を踏んだ時点が
+// ちょうど片道ぶん（≒180度）にあたる。出だしはまだ線の上なので、そのぶんは見ない。
 bool touchedLine() {
-  const double turned = std::abs(robot().stepDeg);
-  return turned >= kIgnoreLineBelowDeg && turned <= kMaxScanDeg - kLineMarginDeg &&
-         robot().onBlackLine();
+  return std::abs(robot().stepDeg) >= kIgnoreLineBelowDeg && robot().onBlackLine();
 }
 
 }  // namespace
@@ -86,21 +180,37 @@ void makeSumoPlan(Plan& plan) {
   plan.step("2_姿勢補正")
       .turnTo([] { return sumoZeroDeg; });
 
-  // 3. 止まらずに旋回し続けながらTRAWでボトルを探す。
-  //    見つけた時点で旋回を止め、そのまま4のアプローチへ渡す
-  //    （旋回を続けながら検知するので、止まった時点ですでにボトルの正面を向いている）。
-  //    黒線を踏んだら未発見として終わる。180度回っても見つからなければ
-  //    bottleFound は false のまま（4以降も skipIf で飛ぶ）。
-  plan.step("3_探索")
+  // 3. 止まらずに旋回し続けながらTRAWで1往復ぶん見渡す（sumo-probe-detect と同じ形）。
+  //    見つけた瞬間に止まるのではなく、往復ぶんを全部記録してから方位を決める。
+  //    ボトルはビーム幅のぶん「角度方向に幅のある凹み」として現れるので、
+  //    最初に当たった角度（＝凹みの手前の端）ではなく、凹みの中心へ向かう。
+  plan.step("3_探索_往路")
+      .onStart([scanPower] {
+        for (int bin = 0; bin < kScanBins; ++bin) {
+          scanBinMm[bin] = -1.0;
+        }
+        scanOriginDeg = robot().rotatedDeg;
+        scanDirSign = (scanPower < 0) ? 1.0 : -1.0;  // .spin は +で右まわり＝rotatedDegは減る
+      })
       .spin(scanPower)
-      .until(touchedLine, "黒線を踏んだ（未発見）")
-      .untilNear(bottleFound)
-      .untilDeg(kMaxScanDeg)
-      .watch([] {
-        robot().print("探索ログ: %s\n", robot().sonar.getRawPresence() ? "あり" : "なし");
-      });
+      .watch(recordScan)
+      .until(touchedLine, "黒線まで振り切った（折り返す）")
+      .untilDeg(kMaxScanDeg);
 
-  // 4. ボトルへまっすぐ近づく。3で正面を向いているので実測距離（DISTL）で止まれる。
+  // 3. 復路。同じ目盛りへ重ねて記録するので、往路で薄かった角度も埋まる。
+  plan.step("3_探索_復路")
+      .spin(-scanPower)
+      .watch(recordScan)
+      .until(touchedLine, "黒線まで戻った（探索おわり）")
+      .untilDeg(kMaxScanDeg);
+
+  // 3. 往復ぶんの記録から凹みの中心を決めて、そこへ向き直る。
+  //    見つからなかったときは基準の向きに戻すだけ（4以降は skipIf で飛ぶ）。
+  plan.step("3_探索_方位へ向く")
+      .onStart(decideBottleBearing)
+      .turnTo([] { return sumoZeroDeg + scanDirSign * bottleBearingDeg; });
+
+  // 4. ボトルへまっすぐ近づく。3で凹みの中心を向いているので実測距離（DISTL）で止まれる。
   //    本命は距離センサ、保険が走行距離。
   plan.step("4_接近")
       .skipIf(notFound)
