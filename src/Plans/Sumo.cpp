@@ -37,11 +37,11 @@ constexpr double kLineValidFromDeg = 120.0;
 // ソナーのビームには幅があるので、ボトルは角度方向に幅のある「凹み」として現れる。
 // 最小値の角度をそのまま採ると、平らな凹みの底では最初に当たったサンプル（＝手前の端）が
 // 選ばれて中心から大きくずれる（あちらの実測で40度に置いたボトルが23度と出ていた）。
-constexpr double kDentTolMm = 6.0;  // 最短距離からこの差までを「凹みの底」とみなす
-constexpr int kDentGapDeg = 6;      // これ未満の切れ目は同じ凹みとして繋ぐ
+constexpr double kDentTolMm = 5.0;  // 最短距離からこの差までを「凹みの底」とみなす
+constexpr int kDentGapDeg = 8;      // これ未満の切れ目は同じ凹みとして繋ぐ
 
 // 4. ボトルへの接近
-constexpr int kApproachPower = 35;
+constexpr int kApproachPower = 60;
 constexpr double kApproachStopMm = 60.0;  // 距離センサでここまで近づいたら止まる（目標50mm+余裕10mm）
 constexpr double kApproachMaxMm = 400.0;  // 距離センサが不安定なときの保険
 
@@ -57,7 +57,7 @@ constexpr int kCrossLinePower = 30;
 // ponytail: カラーセンサと回転中心の距離が未実測のための暫定値（その距離＋線幅＋余裕のつもり）。
 // 下流へ向き直ったときセンサが線の向こう側（白）に来る長さにする。短すぎると手前側に落ちて
 // 右エッジを拾えない（なぞると線から離れていく）ので、迷ったら長めにする。
-constexpr double kCrossLineMm = 24.0;
+constexpr double kCrossLineMm = 50.0;
 constexpr double kDownstreamDeg = 180.0;  // 下流（ガレージ側）＝基準の真後ろ
 // ═════════════════════════════════════════════════════════════════
 
@@ -162,7 +162,7 @@ void makeSumoPlan(Plan& plan) {
   const double side = robot().courseSign();
 
   // 探索はLコースなら左まわり、Rコースなら右まわり（.spin は +で右まわり）
-  const int scanPower = robot().leftCourse ? -kScanPower : +kScanPower;
+  const int scanPower = robot().leftCourse ? kScanPower : -kScanPower;
 
   // ボトルが見つからなかったら、以降の区間は飛ばして終わる。
   // （見つからないまま押し出しに行くと、ボトルのない方向へ突っ込むため）
@@ -227,7 +227,7 @@ void makeSumoPlan(Plan& plan) {
   // 5. 押し出す方向（コースの左側＝基準から90度）へ向き直る
   plan.step("5_押出姿勢")
       .skipIf(notFound)
-      .turnTo([side] { return sumoZeroDeg - side * 90.0; });
+      .turnTo([side] { return sumoZeroDeg + side * 90.0; });
 
   // 6. 黒ラインに届くまで押し出す
   plan.step("6_押出")
@@ -244,7 +244,7 @@ void makeSumoPlan(Plan& plan) {
   auto found = [] { return bottleFound; };
   plan.step("7_未発見_左ラインへ向く")
       .skipIf(found)
-      .turnTo([side] { return sumoZeroDeg - side * 90.0; });
+      .turnTo([side] { return sumoZeroDeg - side * -90.0; });
 
   plan.step("7_未発見_左ラインへ渡る")
       .skipIf(found)
