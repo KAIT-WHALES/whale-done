@@ -40,6 +40,13 @@ constexpr double kLineValidFromDeg = 120.0;
 constexpr double kDentTolMm = 5.0;  // 最短距離からこの差までを「凹みの底」とみなす
 constexpr int kDentGapDeg = 8;      // これ未満の切れ目は同じ凹みとして繋ぐ
 
+// 3. 向き直る角度の補正[度]。プラスで左へ、マイナスで右へ寄せる（headingDeg と同じ向き）。
+// ソナーの取付角と走行体の正面のずれを吸収する。実機で左へ5度行き過ぎたので -5。
+// 機体に固定のずれなので、探索を左右どちらにまわしても、L/Rコースどちらでも同じだけ効く。
+// （L/Rで逆にズレるなら原因は取付角ではなく探索方向がらみなので、
+//   scanDirSign を掛けて反転させる形に変えること）
+constexpr double kBearingOffsetDeg = -5.0;
+
 // 4. ボトルへの接近
 constexpr int kApproachPower = 60;
 constexpr double kApproachStopMm = 60.0;  // 距離センサでここまで近づいたら止まる（目標50mm+余裕10mm）
@@ -214,7 +221,7 @@ void makeSumoPlan(Plan& plan) {
   //    見つからなかったときは基準の向きに戻すだけ（4以降は skipIf で飛ぶ）。
   plan.step("3_探索_方位へ向く")
       .onStart(decideBottleBearing)
-      .turnTo([] { return sumoZeroDeg + scanDirSign * bottleBearingDeg; });
+      .turnTo([] { return sumoZeroDeg + scanDirSign * bottleBearingDeg + kBearingOffsetDeg; });
 
   // 4. ボトルへまっすぐ近づく。3で凹みの中心を向いているので実測距離（DISTL）で止まれる。
   //    本命は距離センサ、保険が走行距離。
