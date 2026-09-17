@@ -156,7 +156,7 @@ void makeSumoPlan(Plan& plan) {
   const double side = robot().courseSign();
 
   // 探索はLコースなら左まわり、Rコースなら右まわり（.spin は +で右まわり）
-  const int scanPower = robot().leftCourse ? -kScanPower : kScanPower;
+  const int scanPower = robot().leftCourse ? -kScanPower : +kScanPower;
 
   // ボトルが見つからなかったら、以降の区間は飛ばして終わる。
   // （見つからないまま押し出しに行くと、ボトルのない方向へ突っ込むため）
