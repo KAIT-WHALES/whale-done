@@ -104,7 +104,7 @@ class LinksTest(unittest.TestCase):
 
     def test_through_helper_function(self):
         # .until(touchedLine, ...) の中で使う値
-        self.assertIn(("3_探索_往路", "until"), self.methods("src/Plans/Sumo.cpp", "kIgnoreLineBelowDeg"))
+        self.assertIn(("3_探索_往路", "until"), self.methods("src/Plans/Sumo.cpp", "kLineValidFromDeg"))
 
     def test_inside_step_method(self):
         # src/Moves.cpp の turnTo の中の値は、turnTo を使う区間につながる

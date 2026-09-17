@@ -26,7 +26,12 @@ constexpr double kMaxScanDeg = 180.0;   // 片道の上限。黒線が来なけ�
 // TRAW換算のmmは実測とのずれが大きいので、絶対値のしきい値で「近い／遠い」を判定しない。
 // ここで使うのは、同じ往復のサンプルどうしの比較（いちばん近い帯はどこか）だけ。
 constexpr double kDetectMaxMm = 700.0;  // これより遠いエコーは土俵の外（壁など）とみなして捨てる
-constexpr double kIgnoreLineBelowDeg = 20.0;  // 片道の出だしは黒線を無視する（まだ線の上）
+// 黒線を「片道ぶん回りきった合図」として認めはじめる角度。
+// 探索を始める時点で走行体は黒線の上にいて、その場旋回でカラーセンサが描くのは
+// 回転中心のまわりの小さな円なので、少し回ったくらいではまだ線の上＝黒のまま。
+// ここが小さいと出だしで即座に成立してしまう。片道は180度なので、
+// その手前まで回ってからでないと合図として受け付けない。
+constexpr double kLineValidFromDeg = 120.0;
 
 // 3. 凹み（＝ボトル）の切り出し。sumo-probe-detect の findDentCenter と同じ手順。
 // ソナーのビームには幅があるので、ボトルは角度方向に幅のある「凹み」として現れる。
@@ -143,9 +148,10 @@ void decideBottleBearing() {
 // 片道の折り返し・終了に使う黒線検知。
 // 走行体は黒線の上でその場旋回するので、カラーセンサは回転中心のまわりの小さな円を描く。
 // 180度ぶん回るとセンサは同じ線の反対側へ戻ってくる。つまり黒線を踏んだ時点が
-// ちょうど片道ぶん（≒180度）にあたる。出だしはまだ線の上なので、そのぶんは見ない。
+// ちょうど片道ぶん（≒180度）にあたる。
+// ただし出だしもまだ線の上（黒）なので、角度と黒線の**両方**がそろって初めて認める。
 bool touchedLine() {
-  return std::abs(robot().stepDeg) >= kIgnoreLineBelowDeg && robot().onBlackLine();
+  return std::abs(robot().stepDeg) >= kLineValidFromDeg && robot().onBlackLine();
 }
 
 }  // namespace
