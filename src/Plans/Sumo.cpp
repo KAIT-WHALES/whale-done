@@ -12,8 +12,8 @@ namespace {
 
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
 // 1. 移動（ライントレース）
-constexpr int kMovePower = 40;
-constexpr double kMoveMm = 170.0;
+constexpr int kMovePower = 30;
+constexpr double kMoveMm = 140.0;
 
 // 3. ボトル探索（黒線に挟まれた180度を、止まらず旋回しながら1往復する）
 // 旋回は遅いほどソナーがボトルに滞在する時間が延びて、凹みが厚く出る。
