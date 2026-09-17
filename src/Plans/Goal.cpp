@@ -33,13 +33,13 @@ void makeGoalPlan(Plan& plan) {
 
   // 1. ラップの終わりの青まで下る。ガレージまでの距離はここから測る。
   plan.step("G1_青まで")
-      .lineTrace(kTracePower, side == -1.0 ? Edge::Right : Edge::Left)  // Lコースは右エッジ、Rコースは左エッジをなぞる
+      .lineTrace(kTracePower, side == 1.0 ? Edge::Right : Edge::Left)  // Lコースは右エッジ、Rコースは左エッジをなぞる
       .untilColor(Color::Blue)
       .untilMm(kToBlueMaxMm);
 
   // 2. 青からガレージまで進む。
   plan.step("G2_ガレージへ")
-      .lineTrace(kTracePower, side == -1.0 ? Edge::Right : Edge::Left)  // Lコースは右エッジ、Rコースは左エッジをなぞる
+      .lineTrace(kTracePower, side == 1.0 ? Edge::Right : Edge::Left)  // Lコースは右エッジ、Rコースは左エッジをなぞる
       .untilMm(kBlueToGarageMm);
 
   // 3. ガレージの中で止まる。この区間が終わっても走行体は止まったままなので、
