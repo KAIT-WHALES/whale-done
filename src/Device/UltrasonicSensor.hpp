@@ -23,7 +23,7 @@ namespace kait {
 class UltrasonicSensor {
 public:
     /** TRAW[µs] → 距離[mm]。音速 343m/s、往復なので ÷2、µs→s で ÷1000 → まとめて ÷2000 */
-    static constexpr double kSoundMmPerUs = 343.0 / 2000.0;
+    static constexpr double kSoundMmPerUs = 0.3375;
     /** これを超える TRAW は測定範囲外とみなす。32767 はエコーなしを表す */
     static constexpr int32_t kRawMaxUs = 30000;
     /** 値が取れなかったときに返す距離 */
