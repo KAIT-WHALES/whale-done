@@ -46,6 +46,26 @@ class SimTest(unittest.TestCase):
         self.assertEqual(steps[0]["reason"], "距離に到達")
         self.assertEqual(result["meta"]["end"], "台本を最後まで走った")
 
+    def test_sumo_ignores_the_green_area(self):
+        # 力士ボトルを置かず、緑エリアの装飾品（競技規約5.2.1）だけを置く。
+        # 装飾品は団子の先端のほぼ正面・土俵の向こう端より近くに見えるので、以前はこれを
+        # 「いちばん近い凹み」として拾い、コースの外へ向かって突っ込んでいた。
+        # src/Plans/SumoField.hpp の判定が入った今は、土俵の中にありえないエコーとして
+        # 落ち、未発見のフロー（4〜6を飛ばして左ラインへ渡る）になること。
+        decoration = [b for b in sim.DEFAULT_BOTTLES if b["name"] == "装飾品"]
+        self.assertTrue(decoration)
+        for course in ("L", "R"):
+            with self.subTest(course=course):
+                bottles = [dict(b) for b in decoration]
+                if course == "R":
+                    for b in bottles:
+                        b["x"] = sim.mirror_x(b["x"])
+                result = sim.run(course=course, plans=["Sumo"], start="sumo", bottles=bottles)
+                steps = {s["name"]: s for s in sim.steps_of(result)}
+                self.assertEqual(steps["4_接近"]["reason"], "飛ばした")
+                self.assertEqual(steps["6_押出"]["reason"], "飛ばした")
+                self.assertEqual(result["meta"]["end"], "台本を最後まで走った")
+
     def test_unsaved_value_is_used(self):
         # 保存前の値で走らせられる（ファイルは書き換えない）
         text = (sim.ROOT / "src/Plans/Sumo.cpp").read_text(encoding="utf-8")

@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "Plans.hpp"
+#include "SumoField.hpp"
 
 namespace kait {
 
@@ -26,12 +27,27 @@ constexpr double kMaxScanDeg = 180.0;   // 片道の上限。黒線が来なけ�
 // TRAW換算のmmは実測とのずれが大きいので、絶対値のしきい値で「近い／遠い」を判定しない。
 // ここで使うのは、同じ往復のサンプルどうしの比較（いちばん近い帯はどこか）だけ。
 constexpr double kDetectMaxMm = 1000.0;  // これより遠いエコーは土俵の外（壁など）とみなして捨てる
+
 // 黒線を「片道ぶん回りきった合図」として認めはじめる角度。
 // 探索を始める時点で走行体は黒線の上にいて、その場旋回でカラーセンサが描くのは
 // 回転中心のまわりの小さな円なので、少し回ったくらいではまだ線の上＝黒のまま。
 // ここが小さいと出だしで即座に成立してしまう。片道は180度なので、
 // その手前まで回ってからでないと合図として受け付けない。
 constexpr double kLineValidFromDeg = 120.0;
+
+// 3. 緑エリアの装飾品よけ。競技規約5.2.1により、緑色のエリアには実行委員会が装飾品
+// （名産品・スポンサー看板など）を不定の置き方で設置する。団子の先端から見渡すと
+// 土俵の向こうの装飾品まで見通せてしまい、土俵の向こう端のボトルより近く出ることがある。
+// コースの実寸（src/Plans/SumoField.hpp）から「土俵の中にありえないエコー」を捨てる。
+// 余裕は、実機の停止位置・取付寸法・TRAWの距離の粗さ（±60mm前後）を見込んだもの。
+// 広げるほどボトルを取りこぼさなくなるが、装飾品も通りやすくなる。
+// 方位35度あたりが最もきわどく、既定値でも緑エリアまで20mmほどしか余裕がない。
+constexpr double kScanBearingMarginDeg = 12.0;
+constexpr double kScanDistanceMarginMm = 80.0;
+// ponytail: 走行体の取付寸法が未実測のための暫定値（tools/sim/World.cpp と同じ値）。
+// 実機で車軸の中心からそれぞれの距離を測って差し替える。
+constexpr double kColorSensorAheadMm = 70.0;  // 回転中心からカラーセンサまで（前が正）
+constexpr double kSonarAheadMm = 90.0;        // 回転中心からソナーまで（前が正）
 
 // 3. 凹み（＝ボトル）の切り出し。sumo-probe-detect の findDentCenter と同じ手順。
 // ソナーのビームには幅があるので、ボトルは角度方向に幅のある「凹み」として現れる。
@@ -68,6 +84,19 @@ constexpr double kCrossLineMm = 50.0;
 constexpr double kDownstreamDeg = 180.0;  // 下流（ガレージ側）＝基準の真後ろ
 // ═════════════════════════════════════════════════════════════════
 
+// 探索地点（その場旋回の回転中心）は、青マーカーから見て何mm前か。
+// 台本の始まりではカラーセンサが青マーカーの上にあり、回転中心はその kColorSensorAheadMm
+// 後ろにいる。そこから kMoveMm ぶん進むので、差し引きがこの値になる。
+constexpr double kScanCenterAheadMm = kMoveMm - kColorSensorAheadMm;
+
+// getRawDistance() が返す「mm」を、コースの実寸[mm]に直す係数。
+// TRAW[µs]→mm の物理は 343/2000。UltrasonicSensor::kSoundMmPerUs には実機合わせで
+// 別の値が入っていることがあるので、コースの寸法と比べる前に物理の換算へ戻す
+// （kSoundMmPerUs が 343/2000 のままなら 1.0 になって何も起きない）。
+// ⚠️ 試走で確かめること：土俵の向こう端（ソナーの読みで実寸 約430mm）に置いたボトルが
+//    「土俵の中に…無かった」で落ちるなら、この換算か取付寸法が実機と合っていない。
+constexpr double kRawToFieldMm = (343.0 / 2000.0) / UltrasonicSensor::kSoundMmPerUs;
+
 // 区間をまたいで使う値はここに置く。
 double sumoZeroDeg = 0.0;  // 相撲の基準の向き（団子の青の上で、黒ラインに沿って前を向いた向き）
 bool bottleFound = false;  // ボトルを見つけた
@@ -102,22 +131,37 @@ void recordScan() {
   }
 }
 
-// 往復ぶんの記録から、いちばん幅の広い凹みの中心を方位として決める。
-// 見つからなければ bottleFound は false のまま（以降の区間は skipIf で飛ぶ）。
-void decideBottleBearing() {
-  bottleFound = false;
-  bottleBearingDeg = 0.0;
-  bottleDistanceMm = -1.0;
+// 探索地点から見た土俵（コースの実寸から決まる。走らせなくても分かる値）。
+sumofield::RingView ringView() {
+  return sumofield::ringFrom(kScanCenterAheadMm, kSonarAheadMm);
+}
 
+// そのビンのエコーを数に入れてよいか。
+// filter=true なら、土俵の中の力士ボトルではありえないエコー（＝緑エリアの装飾品や
+// その向こうの壁）を落とす。false なら記録をそのまま見る（診断用）。
+bool binIsCandidate(int bin, bool filter) {
+  if (scanBinMm[bin] < 0.0) {
+    return false;
+  }
+  if (!filter) {
+    return true;
+  }
+  return sumofield::maybeBottle(ringView(), static_cast<double>(bin),
+                                scanBinMm[bin] * kRawToFieldMm, kScanBearingMarginDeg,
+                                kScanDistanceMarginMm);
+}
+
+// 往復ぶんの記録から、いちばん幅の広い凹みの中心を方位として決める。
+// 見つかったら bottleBearingDeg / bottleDistanceMm に入れて true を返す。
+bool pickDent(bool filter, double& bearingDeg, double& nearestMm, int& widthDeg) {
   double nearest = -1.0;
   for (int bin = 0; bin < kScanBins; ++bin) {
-    if (scanBinMm[bin] >= 0.0 && (nearest < 0.0 || scanBinMm[bin] < nearest)) {
+    if (binIsCandidate(bin, filter) && (nearest < 0.0 || scanBinMm[bin] < nearest)) {
       nearest = scanBinMm[bin];
     }
   }
   if (nearest < 0.0) {
-    robot().print("  探索: 何も見えなかった（未発見）\n");
-    return;
+    return false;
   }
 
   // 「凹みの底にいる」ビンだけを見て、いちばん角度幅の広い連続区間を採る。
@@ -127,7 +171,7 @@ void decideBottleBearing() {
   int currentStart = -1;
   int currentEnd = -1;
   for (int bin = 0; bin < kScanBins; ++bin) {
-    if (scanBinMm[bin] < 0.0 || scanBinMm[bin] > limit) {
+    if (!binIsCandidate(bin, filter) || scanBinMm[bin] > limit) {
       continue;
     }
     if (currentStart < 0 || bin - currentEnd > kDentGapDeg) {
@@ -140,16 +184,51 @@ void decideBottleBearing() {
     }
   }
   if (bestStart < 0) {
-    robot().print("  探索: 凹みを切り出せなかった（未発見）\n");
+    return false;
+  }
+
+  bearingDeg = (bestStart + bestEnd) / 2.0;
+  nearestMm = nearest;
+  widthDeg = bestEnd - bestStart;
+  return true;
+}
+
+// 往復ぶんの記録から、向かう方位を決める。
+// 土俵の中にありうるエコーだけを見る。見つからなければ bottleFound は false のまま
+// （以降の区間は skipIf で飛び、7の「未発見」フローでゴールへ向かう）。
+// 緑エリアの装飾品へ向かって突っ込むよりは、押し出しを諦めるほうが安全なので、
+// フィルタ無しの結果へ落とすことはしない。ただし何が落ちたかはログに出す。
+void decideBottleBearing() {
+  bottleFound = false;
+  bottleBearingDeg = 0.0;
+  bottleDistanceMm = -1.0;
+
+  const sumofield::RingView view = ringView();
+  robot().print("  探索: 土俵は 方位%d度±%d度 距離%dmm（コース実寸より）\n",
+                static_cast<int>(view.centerDeg),
+                static_cast<int>(view.halfDeg + kScanBearingMarginDeg),
+                static_cast<int>(view.distanceMm));
+
+  int widthDeg = 0;
+  if (pickDent(true, bottleBearingDeg, bottleDistanceMm, widthDeg)) {
+    bottleFound = true;
+    robot().print("  探索: 凹みの中心 %d度 幅 %d度 最短 %dmm（実寸 %dmm）\n",
+                  static_cast<int>(bottleBearingDeg), widthDeg,
+                  static_cast<int>(bottleDistanceMm),
+                  static_cast<int>(bottleDistanceMm * kRawToFieldMm));
     return;
   }
 
-  bottleFound = true;
-  bottleBearingDeg = (bestStart + bestEnd) / 2.0;
-  bottleDistanceMm = nearest;
-  robot().print("  探索: 凹みの中心 %d度 幅 %d度 最短 %dmm\n",
-                static_cast<int>(bottleBearingDeg), bestEnd - bestStart,
-                static_cast<int>(bottleDistanceMm));
+  // ここから下は診断だけ。土俵の外に何が見えていたのかをログへ残す。
+  double rawBearing = 0.0;
+  double rawNearest = -1.0;
+  int rawWidth = 0;
+  if (pickDent(false, rawBearing, rawNearest, rawWidth)) {
+    robot().print("  探索: 土俵の中に凹みが無かった（未発見）。土俵の外なら %d度 実寸%dmm\n",
+                  static_cast<int>(rawBearing), static_cast<int>(rawNearest * kRawToFieldMm));
+  } else {
+    robot().print("  探索: 何も見えなかった（未発見）\n");
+  }
 }
 
 // 片道の折り返し・終了に使う黒線検知。

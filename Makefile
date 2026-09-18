@@ -212,6 +212,8 @@ test:
 	@./build/test_color
 	@g++ -std=gnu++17 -Wall -o build/test_rally test/test_rally.cpp
 	@./build/test_rally
+	@g++ -std=gnu++17 -Wall -o build/test_sumo_field test/test_sumo_field.cpp
+	@./build/test_sumo_field
 	@if python3 -c "" >/dev/null 2>&1; then \
 		python3 tools/params/test_params.py 2>build/test_params.log && echo "test_params: OK" || \
 			{ cat build/test_params.log; exit 1; }; \
