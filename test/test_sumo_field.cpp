@@ -17,8 +17,8 @@ namespace {
 using kait::sumofield::RingView;
 namespace field = kait::sumofield;
 
-// src/Plans/Sumo.cpp と同じ値（kMoveMm 190 − kColorSensorAheadMm 70 / kSonarAheadMm）
-constexpr double kCenterAheadMm = 120.0;
+// src/Plans/Sumo.cpp と同じ値（黒線の終端 247.5 − kColorSensorAheadMm 70 / kSonarAheadMm）
+constexpr double kCenterAheadMm = field::kLineEndAheadMm - 70.0;
 constexpr double kSonarAheadMm = 90.0;
 constexpr double kBearingMarginDeg = 12.0;
 constexpr double kDistanceMarginMm = 80.0;
@@ -40,10 +40,10 @@ int main() {
   assert(std::abs(atProbeP.distanceMm - 308.5) < 1.0);
   assert(std::abs(atProbeP.centerDeg - 53.4) < 0.2);
 
-  // 台本の探索地点から見た土俵
-  assert(std::abs(view.distanceMm - 325.9) < 1.0);
-  assert(std::abs(view.centerDeg - 49.6) < 0.5);
-  assert(std::abs(view.halfDeg - 27.6) < 0.5);
+  // 台本の探索地点（カラーセンサが黒線の終端に来る位置）から見た土俵
+  assert(std::abs(view.distanceMm - 291.9) < 1.0);
+  assert(std::abs(view.centerDeg - 58.2) < 0.5);
+  assert(std::abs(view.halfDeg - 31.2) < 0.5);
 
   // ── 1. 土俵の中のボトルは、どこに置かれても通る ──
   // ボトルの中心が入りうる円（土俵の半径 − ボトルの半径）を総当たりして、
@@ -95,8 +95,8 @@ int main() {
       }
     }
   }
-  // いちばんきわどい方位でも、緑エリアまでまだ余裕がある（20mm前後。方位35度あたり）
-  assert(worstMarginMm > 15.0);
+  // いちばんきわどい方位でも、緑エリアまでまだ余裕がある（24mm前後。方位40度あたり）
+  assert(worstMarginMm > 20.0);
 
   // ── 代表例 ──
   // まっすぐ前（方位0度）は土俵から外れているので、距離によらず落ちる

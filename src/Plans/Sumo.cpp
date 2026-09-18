@@ -41,7 +41,7 @@ constexpr double kLineValidFromDeg = 120.0;
 // コースの実寸（src/Plans/SumoField.hpp）から「土俵の中にありえないエコー」を捨てる。
 // 余裕は、実機の停止位置・取付寸法・TRAWの距離の粗さ（±60mm前後）を見込んだもの。
 // 広げるほどボトルを取りこぼさなくなるが、装飾品も通りやすくなる。
-// 方位35度あたりが最もきわどく、既定値でも緑エリアまで20mmほどしか余裕がない。
+// 方位40度あたりが最もきわどく、既定値でも緑エリアまで24mmほどしか余裕がない。
 constexpr double kScanBearingMarginDeg = 12.0;
 constexpr double kScanDistanceMarginMm = 80.0;
 // ponytail: 走行体の取付寸法が未実測のための暫定値（tools/sim/World.cpp と同じ値）。
@@ -85,15 +85,19 @@ constexpr double kDownstreamDeg = 180.0;  // 下流（ガレージ側）＝基�
 // ═════════════════════════════════════════════════════════════════
 
 // 探索地点（その場旋回の回転中心）は、青マーカーから見て何mm前か。
-// 台本の始まりではカラーセンサが青マーカーの上にあり、回転中心はその kColorSensorAheadMm
-// 後ろにいる。そこから kMoveMm ぶん進むので、差し引きがこの値になる。
-constexpr double kScanCenterAheadMm = kMoveMm - kColorSensorAheadMm;
+// 1_移動 は「カラーセンサが右ラインの終端に来るところ」で止まる（実機でそう合わせてある）。
+// 回転中心はカラーセンサの kColorSensorAheadMm ぶん後ろなので、差し引きがこの値になる。
+// ⚠️ kMoveMm を変えて止まる場所が動いたら、ここも合わせること（kMoveMm から計算していない。
+//    走り出しの置き方しだいで、同じ kMoveMm でも止まる場所が変わるため）。
+//    シミュレータはカラーセンサを青マーカーに置いて kMoveMm ぶん走るので、実機より
+//    57mmほど手前で振る。それでも土俵は方位の窓に収まる。
+constexpr double kScanCenterAheadMm = sumofield::kLineEndAheadMm - kColorSensorAheadMm;
 
 // getRawDistance() が返す「mm」を、コースの実寸[mm]に直す係数。
 // TRAW[µs]→mm の物理は 343/2000。UltrasonicSensor::kSoundMmPerUs には実機合わせで
 // 別の値が入っていることがあるので、コースの寸法と比べる前に物理の換算へ戻す
 // （kSoundMmPerUs が 343/2000 のままなら 1.0 になって何も起きない）。
-// ⚠️ 試走で確かめること：土俵の向こう端（ソナーの読みで実寸 約430mm）に置いたボトルが
+// ⚠️ 試走で確かめること：土俵の向こう端（ソナーの読みで実寸 約320mm）に置いたボトルが
 //    「土俵の中に…無かった」で落ちるなら、この換算か取付寸法が実機と合っていない。
 constexpr double kRawToFieldMm = (343.0 / 2000.0) / UltrasonicSensor::kSoundMmPerUs;
 
