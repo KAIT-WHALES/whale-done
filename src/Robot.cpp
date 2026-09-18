@@ -15,6 +15,14 @@ constexpr double kMmPerCount = kWheelDiameterMm * 3.14159265358979 / 360.0;
 // ジャイロの符号。「その場で左に回すと headingDeg が増える」が前提。
 // 実機で逆になっていたら true にする。
 constexpr bool kInvertHeading = false;
+
+// 黒線とみなす明るさの余裕。キャリブレーションで測った黒（blackBrightness）から
+// この値ぶん明るいところまでを黒線とする。
+// 黒と白の中点（targetBrightness）を境目にすると緩すぎて、色マーカー・灰色の円の輪郭・
+// 影でも成立してしまう（彩度の高い色は反射光では暗く出る）。中点はライントレースの
+// 目標値としてそのまま使い、黒線検知だけをこの余裕で絞る。
+// 黒線を踏んでも止まらないなら上げ、線でない所で止まるなら下げる。
+constexpr int kBlackLineMargin = 10;
 // ═════════════════════════════════════════════════════════════════
 
 Robot* g_robot = nullptr;
@@ -77,7 +85,7 @@ void Robot::startStep() {
 }
 
 bool Robot::onBlackLine() {
-  return color.getReflection() <= targetBrightness;
+  return color.getReflection() <= blackBrightness + kBlackLineMargin;
 }
 
 void Robot::stop() {

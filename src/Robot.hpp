@@ -49,7 +49,7 @@ struct Robot {
   // ── キャリブレーションで決まる値（src/Calibration.cpp が入れる） ──
   int blackBrightness {0};
   int whiteBrightness {60};
-  int targetBrightness {30};  // 黒と白の中間。ライントレースと黒線検知の境目
+  int targetBrightness {30};  // 黒と白の中間。ライントレースがなぞる明るさ
   bool leftCourse {true};
   BlueWindow blueWindow {};  // 実機で測った青の判定窓（測るまでは無効）
 
@@ -66,7 +66,7 @@ struct Robot {
   double stepSec {0.0};
 
   // ── 台本から使う判定 ────────────────────────────────────
-  bool onBlackLine();  // 黒線の上にいるか（黒と白の中間 targetBrightness より暗い）
+  bool onBlackLine();  // 黒線の上にいるか（測った黒 blackBrightness から少しの余裕まで）
   // Lコース=-1 / Rコース=+1。フィールドはLとRで線対称なので、向きにこの符号を掛けるだけで
   // 両コースに対応できる。
   double courseSign() const { return leftCourse ? -1.0 : 1.0; }
