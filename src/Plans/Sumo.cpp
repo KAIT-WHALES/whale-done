@@ -25,7 +25,7 @@ constexpr double kMaxScanDeg = 180.0;   // 片道の上限。黒線が来なけ�
 // 曲面で黒ラベルのボトルが見えないことがある。
 // TRAW換算のmmは実測とのずれが大きいので、絶対値のしきい値で「近い／遠い」を判定しない。
 // ここで使うのは、同じ往復のサンプルどうしの比較（いちばん近い帯はどこか）だけ。
-constexpr double kDetectMaxMm = 700.0;  // これより遠いエコーは土俵の外（壁など）とみなして捨てる
+constexpr double kDetectMaxMm = 1000.0;  // これより遠いエコーは土俵の外（壁など）とみなして捨てる
 // 黒線を「片道ぶん回りきった合図」として認めはじめる角度。
 // 探索を始める時点で走行体は黒線の上にいて、その場旋回でカラーセンサが描くのは
 // 回転中心のまわりの小さな円なので、少し回ったくらいではまだ線の上＝黒のまま。
@@ -234,7 +234,7 @@ void makeSumoPlan(Plan& plan) {
   // 5. 押し出す方向（コースの左側＝基準から90度）へ向き直る
   plan.step("5_押出姿勢")
       .skipIf(notFound)
-      .turnTo([side] { return sumoZeroDeg + side * 130.0; });
+      .turnTo([side] { return sumoZeroDeg + side * 90.0; });
 
   // 6. 黒ラインに届くまで押し出す
   plan.step("6_押出")
