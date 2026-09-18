@@ -1,18 +1,10 @@
 {
   "course": "L",
   "laps": 1,
-<<<<<<< HEAD
-  "run_out_mm": 200,
-  "gate_clearance_mm": 25,
-  "field_margin_mm": 180,
-  "start": {
-    "grid": [5.72, 3.6],
-=======
   "run_out_mm": 125,
   "gate_clearance_mm": 25,
   "start": {
     "point_mm": [1180, 145],
->>>>>>> 288b4cf65856c5c745cb3851edb2bf6fa364bfff
     "heading_deg": 0
   },
   "gates": [
