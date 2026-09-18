@@ -13,7 +13,7 @@ namespace {
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
 // 1. 移動（ライントレース）
 constexpr int kMovePower = 30;
-constexpr double kMoveMm = 140.0;
+constexpr double kMoveMm = 190.0;
 
 // 3. ボトル探索（黒線に挟まれた180度を、止まらず旋回しながら1往復する）
 // 旋回は遅いほどソナーがボトルに滞在する時間が延びて、凹みが厚く出る。
@@ -234,7 +234,7 @@ void makeSumoPlan(Plan& plan) {
   // 5. 押し出す方向（コースの左側＝基準から90度）へ向き直る
   plan.step("5_押出姿勢")
       .skipIf(notFound)
-      .turnTo([side] { return sumoZeroDeg + side * 90.0; });
+      .turnTo([side] { return sumoZeroDeg + side * 130.0; });
 
   // 6. 黒ラインに届くまで押し出す
   plan.step("6_押出")
