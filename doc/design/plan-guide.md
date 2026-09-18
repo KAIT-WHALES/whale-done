@@ -86,7 +86,7 @@ void makeSumoPlan(Plan& plan) {
 
 ### 黒線の検知は2通りある
 
-- `.untilBlackLine()` … 反射光を、走る前に測った明るさ（`targetBrightness`）と比べます。
+- `.untilBlackLine()` … 反射光を、走る前に測った黒の明るさ（`blackBrightness`）＋余裕と比べます。
   **ライントレース中の黒線検知はこちら**。照明の変化に強く、コースごとに測り直しています。
 - `.untilColor(Color::Black)` … カラーセンサのHSV値をしきい値で判定します。
   マーカーの色（青・赤・黄・緑）を見分けたいときはこちらしかありません。
