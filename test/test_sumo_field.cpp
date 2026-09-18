@@ -6,6 +6,7 @@
 //   1. 土俵のどこに置かれた力士ボトルでも通ること（TRAWが多少ずれても取りこぼさない）
 //   2. 緑エリア（競技規約5.2.1の装飾品が置かれる場所）のエコーが落ちること
 //   3. 正面寄り（方位15度より手前）は距離によらず落ちること
+//   4. 距離の上限（600mm）より遠いものは、どの方位でも落ちること
 // 寸法（src/Plans/SumoField.hpp）は実機に合わせて動かすので、方位や距離の値は
 // 決め打ちしない。成り立っていてほしい性質だけを見て、実際の値は最後に表示する。
 #include "../src/Plans/SumoField.hpp"
@@ -25,10 +26,11 @@ constexpr double kSonarAheadMm = 90.0;
 constexpr double kMinBearingDeg = 15.0;
 constexpr double kFreeBearingDeg = 70.0;
 constexpr double kGreenMarginMm = 25.0;
+constexpr double kFarLimitMm = 600.0;
 
 bool pass(double bearingDeg, double distanceMm) {
   return field::maybeBottle(kCenterAheadMm, kSonarAheadMm, bearingDeg, distanceMm,
-                            kMinBearingDeg, kFreeBearingDeg, kGreenMarginMm);
+                            kMinBearingDeg, kFreeBearingDeg, kGreenMarginMm, kFarLimitMm);
 }
 
 // 探索地点から見た (side, ahead) の点を、方位[度]とソナーの読み[mm]に直す
@@ -98,9 +100,8 @@ int main() {
     assert(!pass(static_cast<double>(deg), green));
   }
 
-  // 距離を見ない方位（70度以降）では、緑エリアはそもそも遠いところにしかない。
-  // ここは呼ぶ側の粗いしきい値（Sumo.cpp の kDetectMaxMm）に任せる前提なので、
-  // その前提が崩れていないこと（600mmより近くに緑が来ていないこと）を見る。
+  // 緑エリアの境目を見ない方位（70度以降）では、そちら側の緑エリアが距離の上限より
+  // 遠いところにしかないこと。ここが崩れると、その方位の装飾品が通ってしまう。
   double nearestFarGreenMm = 1e9;
   for (int deg = static_cast<int>(kFreeBearingDeg); deg <= 180; ++deg) {
     const double green = field::greenEdgeMm(kCenterAheadMm, kSonarAheadMm,
@@ -109,7 +110,13 @@ int main() {
       nearestFarGreenMm = green;
     }
   }
-  assert(nearestFarGreenMm > 600.0);
+  assert(nearestFarGreenMm > kFarLimitMm);
+
+  // ── 4. 距離の上限より遠いものは、どの方位でも落ちる ──
+  for (int deg = 0; deg <= 180; ++deg) {
+    assert(!pass(static_cast<double>(deg), kFarLimitMm + 1.0));
+    assert(!pass(static_cast<double>(deg), 2000.0));
+  }
 
   // ── 3. 正面寄りは距離によらず落ちる ──
   for (int deg = 0; deg < static_cast<int>(kMinBearingDeg); ++deg) {

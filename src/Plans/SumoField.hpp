@@ -88,17 +88,17 @@ inline double greenEdgeMm(double centerAheadMm, double sonarAheadMm, double bear
 // 白エリアの中に落ちるエコーは土俵の外でもそのまま通す（土俵の中だけに絞ると、
 // 寸法や距離のわずかなずれで本物のボトルまで落ちてしまうため）。
 //
-//   方位 < minBearingDeg    … 落とす。そちらに土俵は無く、正面は白と緑の境目しか無い
-//   方位 >= freeBearingDeg  … 距離を見ずに通す。そちら側の緑エリアは遠いので、
-//                             呼ぶ側の粗いしきい値（kDetectMaxMm）で先に切れる
-//   その間                  … 緑エリアの境目の greenMarginMm 手前までなら通す
+//   farLimitMm より遠い    … どの方位でも落とす
+//   方位 < minBearingDeg   … 落とす。そちらに土俵は無く、正面は白と緑の境目しか無い
+//   方位 >= freeBearingDeg … 上の距離の上限だけ見る（緑エリアの境目は見ない）
+//   その間                 … 緑エリアの境目の greenMarginMm 手前までなら通す
 //
 // bearingDeg : 探索で振った角度[度]（前が0度、探索でまわる向きが正）
 // distanceMm : ソナーの読み[mm]。**コースと同じ実寸**に直してから渡すこと
 inline bool maybeBottle(double centerAheadMm, double sonarAheadMm, double bearingDeg,
                         double distanceMm, double minBearingDeg, double freeBearingDeg,
-                        double greenMarginMm) {
-  if (distanceMm < 0.0) {
+                        double greenMarginMm, double farLimitMm) {
+  if (distanceMm < 0.0 || distanceMm > farLimitMm) {
     return false;
   }
   if (bearingDeg < minBearingDeg) {

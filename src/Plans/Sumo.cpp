@@ -43,8 +43,11 @@ constexpr double kLineValidFromDeg = 120.0;
 //
 // 正面寄りに土俵は無い。ここより手前の方位は何も見ない。
 constexpr double kScanMinBearingDeg = 15.0;
-// ここから先は距離を見ない。そちら側の緑エリアは650mm以上先にあり、kDetectMaxMm で先に切れる。
+// ここから先は緑エリアの境目を見ない（そちら側の境目は658mm以上先で、下の上限より遠い）。
 constexpr double kScanFreeBearingDeg = 70.0;
+// どの方位でも、これより遠いエコーは見ない。土俵の向こう端でもソナーの読みは360mm前後なので、
+// ここまで離れたものは土俵のボトルではない（コースの外の壁・人・向こう側の装飾品）。
+constexpr double kScanFarLimitMm = 600.0;
 // その間は白エリアの中だけ見る。境目のこれだけ手前で切る
 // （装飾品が境目ぎりぎりに置かれた場合と、停止位置のずれのぶん）。
 // 境目ちょうどに置かれた装飾品は、斜めから見ると「境目を横切る点」より手前の面が見える
@@ -155,7 +158,7 @@ bool binIsCandidate(int bin, bool filter) {
   }
   return sumofield::maybeBottle(kScanCenterAheadMm, kSonarAheadMm, static_cast<double>(bin),
                                 scanBinMm[bin] * kRawToFieldMm, kScanMinBearingDeg,
-                                kScanFreeBearingDeg, kGreenMarginMm);
+                                kScanFreeBearingDeg, kGreenMarginMm, kScanFarLimitMm);
 }
 
 // 往復ぶんの記録から、いちばん幅の広い凹みの中心を方位として決める。
