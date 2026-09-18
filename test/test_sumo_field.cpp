@@ -5,7 +5,7 @@
 // 確かめるのは3つ。
 //   1. 土俵のどこに置かれた力士ボトルでも通ること（TRAWが多少ずれても取りこぼさない）
 //   2. 緑エリア（競技規約5.2.1の装飾品が置かれる場所）のエコーが落ちること
-//   3. 正面寄り（方位15度より手前）は距離によらず落ちること
+//   3. 正面寄り（方位46度より手前。実機のログで「平らな面」しか返らない範囲）が落ちること
 //   4. 距離の上限（600mm）より遠いものは、どの方位でも落ちること
 // 寸法（src/Plans/SumoField.hpp）は実機に合わせて動かすので、方位や距離の値は
 // 決め打ちしない。成り立っていてほしい性質だけを見て、実際の値は最後に表示する。
@@ -23,7 +23,7 @@ namespace field = kait::sumofield;
 // src/Plans/Sumo.cpp と同じ立て付け（黒線の終端 − kColorSensorAheadMm / kSonarAheadMm）
 constexpr double kCenterAheadMm = field::kLineEndAheadMm - 70.0;
 constexpr double kSonarAheadMm = 90.0;
-constexpr double kMinBearingDeg = 15.0;
+constexpr double kMinBearingDeg = 46.0;
 constexpr double kFreeBearingDeg = 70.0;
 constexpr double kGreenMarginMm = 25.0;
 constexpr double kFarLimitMm = 600.0;
@@ -50,14 +50,16 @@ int main() {
   assert(std::abs(atProbeP.distanceMm - 308.5) < 1.0);
   assert(std::abs(atProbeP.centerDeg - 53.4) < 0.2);
 
-  // 土俵が「見る方位」の中に収まっていること。手前に食い込むと、その部分は
-  // どう近くても永久に見えない（探索は0〜180度しか振らない）。
-  assert(view.centerDeg - view.halfDeg >= kMinBearingDeg);
+  // 土俵の手前側は、実機のログに合わせて丸ごと捨てている（Sumo.cpp の kScanMinBearingDeg）。
+  // 全部が捨て側に入っていないこと、奥側が探索の範囲（0〜180度）から出ていないことだけ見る。
+  const double blindDeg = kMinBearingDeg - (view.centerDeg - view.halfDeg);
+  assert(view.centerDeg + view.halfDeg > kMinBearingDeg);
   assert(view.centerDeg + view.halfDeg <= 180.0);
 
   // ── 1. 土俵の中のボトルは、どこに置かれても通る ──
   const double reach = field::kRingRadiusMm - field::kBottleRadiusMm;  // ボトル中心が入りうる円
   int checked = 0;
+  int blindBottles = 0;  // 手前側の方位なので落とすボトル
   double worstBottleMm = 1e9;  // 通す上限までいちばん余裕が無かったボトル
   for (int deg = 0; deg < 360; deg += 5) {
     for (double r = 0.0; r <= reach + 1e-9; r += reach / 8.0) {
@@ -68,6 +70,12 @@ int main() {
       double centerMm = 0.0;
       toBearing(side, ahead, bearingDeg, centerMm);
       const double surfaceMm = centerMm - field::kBottleRadiusMm;  // ソナーは手前の面を見る
+      if (bearingDeg < kMinBearingDeg) {
+        ++blindBottles;  // 手前側なので落ちる。落ちることも確かめておく
+        assert(!pass(bearingDeg, surfaceMm));
+        ++checked;
+        continue;
+      }
       assert(pass(bearingDeg, surfaceMm));
       // 手前側は見ないので、TRAWが近く出たぶんは0mmまで詰まってよい
       // （doc/team/引き継ぎ_距離の信頼性判定.md §2.2 の実測は -57.5 / +65.5mm）。
@@ -128,8 +136,9 @@ int main() {
 
   std::printf(
       "test_sumo_field: OK（土俵 方位%.1f度±%.1f度 距離%.1fmm／ボトル %d 通り／"
+      "うち手前側で落とす %d 通り（土俵の手前側 %.0f度は見ない）／"
       "TRAWが遠めに出ても落とさない幅 %.0fmm／70度以降の緑 最短 %.0fmm）\n",
-      view.centerDeg, view.halfDeg, view.distanceMm, checked, worstBottleMm,
-      nearestFarGreenMm);
+      view.centerDeg, view.halfDeg, view.distanceMm, checked, blindBottles, blindDeg,
+      worstBottleMm, nearestFarGreenMm);
   return 0;
 }
