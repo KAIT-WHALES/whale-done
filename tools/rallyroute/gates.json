@@ -1,0 +1,16 @@
+{
+  "course": "L",
+  "laps": 1,
+  "run_out_mm": 200,
+  "gate_clearance_mm": 25,
+  "field_margin_mm": 180,
+  "start": {
+    "grid": [5.72, 3.6],
+    "heading_deg": 0
+  },
+  "gates": [
+    {"name": "赤", "legs": [[2, 5], [3, 5]]},
+    {"name": "青", "legs": [[5, 3], [5, 4]]},
+    {"name": "黄", "legs": [[1, 2], [2, 2]]}
+  ]
+}
