@@ -20,6 +20,10 @@ from pathlib import Path
 
 EPS = 1e-7
 INF = float("inf")
+# RallyのXY座標は左上のG1-1=(0,0)を原点とする。Y正方向は下向き。
+# 目印領域はx方向1180mm・y方向1232mmで扱う。
+FIELD_WIDTH_MM = 1180.0
+FIELD_HEIGHT_MM = 1232.0
 
 
 @dataclass(frozen=True)
@@ -84,8 +88,9 @@ def distance(a: Point, b: Point) -> float:
 
 
 def heading(a: Point, b: Point) -> float:
-    # Matches RallyRoute.hpp: +y is 0 degrees, +x is +90 degrees.
-    return math.degrees(math.atan2(b.x - a.x, b.y - a.y))
+    # Xは右向きのまま、座標上の+Y（下）は実機の方位では反対向き。
+    # RallyRoute.hppと同じく、+X=+90度、座標上の+Y=180度にする。
+    return math.degrees(math.atan2(b.x - a.x, -(b.y - a.y)))
 
 
 def signed_turn(previous: float, current: float) -> float:
@@ -94,8 +99,12 @@ def signed_turn(previous: float, current: float) -> float:
 
 
 def grid_point(gx: float, gy: float, left_course: bool) -> Point:
-    x = gx if left_course else 6.0 - gx
-    return Point((x - 1.0) * 250.0, (gy - 1.0) * 250.0)
+    # GX-Yを左上原点のmmへ変換する。G1-1=(0,0)、G1-5=(0,1000)。
+    # Rコースは左上原点を維持し、領域幅を軸に左右反転する。
+    x = (gx - 1.0) * 250.0
+    if not left_course:
+        x = FIELD_WIDTH_MM - x
+    return Point(x, (gy - 1.0) * 250.0)
 
 
 def read_config(path: Path) -> tuple[dict, list[Gate]]:
@@ -128,7 +137,8 @@ def parse_grid_position(text: str, maximum: float = 5.0) -> tuple[float, float]:
 
 def prompt_value(label: str, default: float, integer: bool = False) -> float:
     while True:
-        text = input(f"{label} [{default:g}]: ").strip()
+        print(f"{label} [{default:g}]: ", end="", file=sys.stderr, flush=True)
+        text = input().strip()
         if not text:
             return int(default) if integer else default
         try:
@@ -140,7 +150,8 @@ def prompt_value(label: str, default: float, integer: bool = False) -> float:
 
 def prompt_grid(label: str, default: str, maximum: float = 5.0) -> tuple[float, float]:
     while True:
-        text = input(f"{label} [{default}]: ").strip()
+        print(f"{label} [{default}]: ", end="", file=sys.stderr, flush=True)
+        text = input().strip()
         try:
             return parse_grid_position(text or default, maximum)
         except ValueError as error:
@@ -148,14 +159,16 @@ def prompt_grid(label: str, default: str, maximum: float = 5.0) -> tuple[float, 
 
 
 def interactive_config() -> tuple[dict, list[Gate]]:
-    print("ETラリー経路計算。座標はGX-Y、またはX Yで入力してください。")
-    course = input("コース L/R [L]: ").strip().upper() or "L"
+    print("ETラリー経路計算。座標はGX-Y、またはX Yで入力してください。", file=sys.stderr)
+    print("コース L/R [L]: ", end="", file=sys.stderr, flush=True)
+    course = input().strip().upper() or "L"
     if course not in ("L", "R"):
         raise ValueError("コースはLまたはRで入力してください")
     laps = int(prompt_value("周回数", 1, integer=True))
-    run_out = prompt_value("ゲート中心から入口/出口までの距離(mm)", 200)
+    run_out = prompt_value("ゲート中心から柱までの距離(mm、柱間は2倍)", 125)
     clearance = prompt_value("他ゲートを避ける安全余裕(mm)", 25)
-    start_x, start_y = prompt_grid("開始位置", "5.72 3.6", maximum=6.0)
+    start_x = prompt_value("開始位置X(mm、L基準)", FIELD_WIDTH_MM)
+    start_y = prompt_value("開始位置Y(mm)", 145)
     start_heading = prompt_value("開始時の方位(+Y=0度)", 0)
 
     names = ("赤", "青", "黄")
@@ -170,13 +183,14 @@ def interactive_config() -> tuple[dict, list[Gate]]:
         "laps": laps,
         "run_out_mm": run_out,
         "gate_clearance_mm": clearance,
-        "field_margin_mm": 180,
-        "start": {"grid": [start_x, start_y], "heading_deg": start_heading},
+        # point_mmはLコース基準。Rコースではrun_optimizer内でXを鏡像化する。
+        "start": {"point_mm": [start_x, start_y], "heading_deg": start_heading},
     }
     return data, gates
 
 
 def gate_rect(gate: Gate, clearance: float) -> Rect:
+    # 対象外ゲートは、柱と測位誤差を含む矩形として通過禁止にする。
     return Rect(
         min(gate.first.x, gate.second.x) - clearance,
         min(gate.first.y, gate.second.y) - clearance,
@@ -233,6 +247,7 @@ def shortest_path(start: Point, goal: Point, obstacles: list[Rect], bounds: Rect
         raise ValueError("start is inside a forbidden gate; move the start point outside the gate clearance")
     if any(point_inside(rect, goal) for rect in obstacles):
         raise ValueError("goal is inside a forbidden gate; increase run_out_mm or reduce gate clearance")
+    # 始点・終点と障害物の角を結ぶ可視グラフを作り、Dijkstra法で最短経路を探す。
     nodes = [start, goal]
     for rect in obstacles:
         nodes.extend(rect.corners())
@@ -277,17 +292,19 @@ def shortest_path(start: Point, goal: Point, obstacles: list[Rect], bounds: Rect
 
 def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
     laps = int(data.get("laps", 1))
-    run_out = float(data.get("run_out_mm", 200.0))
+    run_out = float(data.get("run_out_mm", 125.0))
     clearance = float(data.get("gate_clearance_mm", 25.0))
-    margin = float(data.get("field_margin_mm", 180.0))
-    if laps < 1 or run_out <= 0 or clearance < 0 or margin < 0:
+    if laps < 1 or run_out <= 0 or clearance < 0:
         raise ValueError("laps must be positive; distances must not be negative")
 
-    bounds = Rect(-margin, -margin, 1000.0 + margin, 1000.0 + margin)
+    bounds = Rect(0.0, 0.0, FIELD_WIDTH_MM, FIELD_HEIGHT_MM)
     obstacles = [gate_rect(gate, clearance) for gate in gates]
-    start_raw = data.get("start", {"grid": [5, 3.6], "heading_deg": 0})
+    start_raw = data.get("start", {"point_mm": [FIELD_WIDTH_MM, 145], "heading_deg": 0})
     if "point_mm" in start_raw:
         start = Point(float(start_raw["point_mm"][0]), float(start_raw["point_mm"][1]))
+        # 設定値はL基準で統一し、Rコースだけフィールド幅で鏡像化する。
+        if str(data.get("course", "L")).upper() == "R":
+            start = Point(FIELD_WIDTH_MM - start.x, start.y)
     else:
         start = grid_point(float(start_raw["grid"][0]), float(start_raw["grid"][1]),
                            str(data.get("course", "L")).upper() == "L")
@@ -300,6 +317,8 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
             axis = gate.axis
             center = gate.center
             candidates = []
+            # ゲート中心からrun_out_mm離れた2側を入口候補にする。
+            # 候補間の距離はゲートの柱間で、現在は125*2=250mm。
             for side in (1, -1):
                 entry = Point(center.x + axis.x * run_out * side, center.y + axis.y * run_out * side)
                 exit = Point(center.x - axis.x * run_out * side, center.y - axis.y * run_out * side)
@@ -395,10 +414,20 @@ def print_text(rows: list[dict], summary: dict) -> None:
     print(f"segments: {summary['segments']}")
 
 
+def print_cpp_route(rows: list[dict]) -> None:
+    """Print only the C++ point array pasted into Rally.cpp."""
+    print("constexpr Point kOptimizedRoute[] = {")
+    for row in rows:
+        x, y = row["to_mm"]
+        print(f"    {{{x:.1f}, {y:.1f}}},")
+    print("};")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", nargs="?", type=Path, help="JSON設定ファイル。省略すると対話入力")
     parser.add_argument("--interactive", action="store_true", help="ターミナルから座標を入力")
+    parser.add_argument("--details", action="store_true", help="距離・方位・旋回量も表示")
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     args = parser.parse_args()
     try:
@@ -412,8 +441,10 @@ def main() -> int:
         return 2
     if args.json:
         print(json.dumps({"summary": summary, "segments": rows}, ensure_ascii=False, indent=2))
-    else:
+    elif args.details:
         print_text(rows, summary)
+    else:
+        print_cpp_route(rows)
     return 0
 
 

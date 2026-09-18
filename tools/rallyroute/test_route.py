@@ -27,13 +27,23 @@ class RallyRouteTest(unittest.TestCase):
                 other_obstacles = obstacles[:target] + obstacles[target + 1:]
                 self.assertTrue(route.segment_clear(start, end, other_obstacles))
 
+    def test_corrected_start_points(self):
+        self.assertEqual(self.config["start"]["point_mm"], [1180, 145])
+        rows, _ = route.run_optimizer(self.config, self.gates)
+        self.assertEqual(rows[0]["from_mm"], [1180.0, 145.0])
+
+        data = dict(self.config)
+        data["course"] = "R"
+        rows, _ = route.run_optimizer(data, self.gates)
+        self.assertEqual(rows[0]["from_mm"], [0.0, 145.0])
+
     def test_mirrored_course_runs(self):
         mirrored = [route.Gate(gate.name,
-                               route.Point(1000 - gate.first.x, gate.first.y),
-                               route.Point(1000 - gate.second.x, gate.second.y))
+                               route.Point(route.FIELD_WIDTH_MM - gate.first.x, gate.first.y),
+                               route.Point(route.FIELD_WIDTH_MM - gate.second.x, gate.second.y))
                      for gate in self.gates]
         data = dict(self.config)
-        data["start"] = {"point_mm": [1000 - 1180, 650], "heading_deg": 0}
+        data["start"] = {"point_mm": [0, 145], "heading_deg": 0}
         rows, summary = route.run_optimizer(data, mirrored)
         self.assertTrue(rows)
         self.assertGreater(summary["distance_mm"], 0)
@@ -48,6 +58,14 @@ class RallyRouteTest(unittest.TestCase):
         self.assertEqual(route.parse_grid_position("G2-5"), (2.0, 5.0))
         self.assertEqual(route.parse_grid_position("2 5"), (2.0, 5.0))
         self.assertEqual(route.parse_grid_position("2,5"), (2.0, 5.0))
+
+    def test_grid_origin_is_upper_left(self):
+        self.assertEqual(route.grid_point(1, 1, True), route.Point(0, 0))
+        self.assertEqual(route.grid_point(1, 5, True), route.Point(0, 1000))
+
+    def test_heading_reverses_y_only(self):
+        self.assertEqual(route.heading(route.Point(0, 0), route.Point(0, 100)), 180.0)
+        self.assertEqual(route.heading(route.Point(0, 0), route.Point(100, 0)), 90.0)
 
 
 if __name__ == "__main__":

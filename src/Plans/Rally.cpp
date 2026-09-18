@@ -24,35 +24,28 @@ namespace {
 constexpr const char* kColorNames[3] = {"赤", "青", "黄"};
 
 // tools/rallyroute の出力をLコースのローカル座標[mm]で貼り付ける。
-// 先頭点は kStartGridX/kStartGridY の開始位置なので、配列には開始位置の次の点から書く。
-// Rコースではxを1000-xで鏡像化する。ゲート配置を変更したら、ツールを再実行してこの配列も更新する。
+// 先頭点は開始位置(1180,145)の次の点なので、配列には開始位置の次の点から書く。
+// Rコースではxを1180-xで鏡像化する。ゲート配置を変更したら、ツールを再実行してこの配列も更新する。
 constexpr Point kOptimizedRoute[] = {
-  {1025.0, 775.0},  // 赤へ接近: 中間点
-  {375.0, 800.0},   // 赤入口
-  {375.0, 1180.0},  // 赤出口
-  {1025.0, 775.0},  // 青へ接近: 中間点
-  {1180.0, 625.0},  // 青入口
-  {800.0, 625.0},   // 青出口
-  {125.0, 450.0},   // 黄入口
-  {125.0, 50.0},    // 黄出口
+    {875.0, 125.0},
+    {625.0, 125.0},
+    {375.0, 625.0},
+    {375.0, 875.0},
+    {875.0, 625.0},
+    {1125.0, 625.0},
+    {875.0, 125.0},
+    {625.0, 125.0},
+    {375.0, 625.0},
+    {375.0, 875.0},
+    {875.0, 625.0},
+    {1125.0, 625.0},
 };
 constexpr std::size_t kOptimizedRouteCount = sizeof(kOptimizedRoute) / sizeof(kOptimizedRoute[0]);
 
 constexpr int kDrivePower = 40;
 
-// 黒線から格子(1列目)までの帯[mm]（コース寸法データで実測。doc/rally.md「座標系と原点」）。
-// 1.基準取り直しは黒線の上（コース右端側のライン）で終わるので、格子の交点にぴったり
-// 乗っているわけではなく、いちばん近い列（Lコースなら黒線に一番近いG5列）からこの帯ぶん外にある。
-constexpr double kBlackLineToGridMm = 180.0;
-constexpr double kStartGridX = 5.0 + kBlackLineToGridMm / kGridPitchMm;
-// ponytail: 5.0（コースの一番下の行）は目測の仮置きで、実際に近い値ですらなかった
-// （シミュレータで測ると行3.6相当。1.4行＝350mmもズレており、近い側のゲート（行の小さい
-// ゲート）が印刷された格子の外まで出てしまっていた）。3.6はシミュレータのキャリブレーション
-// 済みコース画像上で「1.基準取り直し」が実際に止まった位置から逆算した値で、実機の値では
-// ない。また1.基準取り直しはデリバリーで運んだボトルの色によって止まる青線が変わるため
-// （doc/rally.md「⚠️ 原点はラリー冒頭で取り直す」）、この値は色によっても変わりうる。
-// 試走会で実測して差し替える。
-constexpr double kStartGridY = 3.6;
+// スタートは格子内ではなく、Lコースの外側の淵(1180,145)mm。
+constexpr Point kStartPointL = {kFieldWidthMm, 145.0};
 
 // 基準方位を記録するとき走行体が向いている方向。縦の+y（コース図の下＝格子の5行目の側）を
 // 向いていれば 0、上を向いていれば 180。デリバリーはガレージ側（下）を向いて終わるので 0。
@@ -110,32 +103,34 @@ void makeRallyPlan(Plan& plan) {
       .untilSec(kZeroRecordSec);
 
   // 3. 周回。経路は kGates から机上で組み立てるだけで、走行中の経路探索はしない。
-  const Point start = gridToMm(kStartGridX, kStartGridY, robot().leftCourse);
+  const Point start = robot().leftCourse
+                          ? kStartPointL
+                          : Point{kFieldWidthMm - kStartPointL.x, kStartPointL.y};
 
   Point prev = start;
   for (std::size_t i = 0; i < kOptimizedRouteCount; ++i) {
     const Point routePoint = robot().leftCourse
                                  ? kOptimizedRoute[i]
-                                 : Point{1000.0 - kOptimizedRoute[i].x, kOptimizedRoute[i].y};
+                                 : Point{kFieldWidthMm - kOptimizedRoute[i].x, kOptimizedRoute[i].y};
     const double h = headingTo(prev, routePoint);
     const double d = distanceTo(prev, routePoint);
     prev = routePoint;
 
     char turnName[48];
     std::snprintf(turnName, sizeof(turnName), "R1_最適経路_%zu_向き", i + 1);
-    char straightName[48];
-    std::snprintf(straightName, sizeof(straightName), "R1_最適経路_%zu_直進", i + 1);
 
     // 期限を過ぎたらこの2区間ごと飛ばす。残りの周回が飛んで4の離脱へ落ちる。
     plan.step(turnName)
         .skipIf(deadlineOver)
         .turnTo([h] { return normalizeDeg(gFieldZeroDeg + h); });
 
+    char straightName[48];
+    std::snprintf(straightName, sizeof(straightName), "R1_最適経路_%zu_直進", i + 1);
     plan.step(straightName)
-        .skipIf(deadlineOver)
-        .straight(kDrivePower)
-        .untilMm(d)
-        .untilSec(insuranceSec(d));
+      .skipIf(deadlineOver)
+      .straight(kDrivePower)
+      .untilMm(d)
+      .untilSec(insuranceSec(d));
   }
 
   // 4. 離脱。ET相撲の右ライン（Lコースならコース図の左）へ向き直り、黒線に復帰する。
