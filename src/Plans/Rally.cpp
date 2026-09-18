@@ -23,18 +23,20 @@ namespace {
 // 通過順（赤→青→黄。kGates の並び順）。ゲートの色名を出す場所（ログ・GateView）で共有する。
 constexpr const char* kColorNames[3] = {"赤", "青", "黄"};
 
-// ══ 実機で合わせる値 ═══════════════════════════════════════════════
-// 3周＝9回の通過ぶん、向き直りのデッドレコニング誤差が積算する（doc/rally.md
-// 「まだ決まっていないこと」）。周回ごとの基準取り直しなど誤差を抑える対策はまだ入れて
-// いないため、まず1周を確実に取ることを優先する（doc自身の優先順位）。誤差対策を
-// 入れた、または試走で1周ぶんのズレが小さいと分かったら増やす。
-constexpr int kLaps = 1;
-
-// ponytail: 走行体規定書が手元に無いための暫定値（全長＋余裕のつもり）。
-// 試走会で走行体の全長を実測し、全長＋数cmの余裕に差し替える。
-// 黒線に近い列/行（G1・G5）のゲートでは、この値が帯（kFieldMarginMm）より大きくても
-// buildRoute() が格子＋帯の中に収めるので、黒線の向こうを目指すことはない。
-constexpr double kRunOutMm = 200.0;
+// tools/rallyroute の出力をLコースのローカル座標[mm]で貼り付ける。
+// 先頭点は kStartGridX/kStartGridY の開始位置なので、配列には開始位置の次の点から書く。
+// Rコースではxを1000-xで鏡像化する。ゲート配置を変更したら、ツールを再実行してこの配列も更新する。
+constexpr Point kOptimizedRoute[] = {
+  {1025.0, 775.0},  // 赤へ接近: 中間点
+  {375.0, 800.0},   // 赤入口
+  {375.0, 1180.0},  // 赤出口
+  {1025.0, 775.0},  // 青へ接近: 中間点
+  {1180.0, 625.0},  // 青入口
+  {800.0, 625.0},   // 青出口
+  {125.0, 450.0},   // 黄入口
+  {125.0, 50.0},    // 黄出口
+};
+constexpr std::size_t kOptimizedRouteCount = sizeof(kOptimizedRoute) / sizeof(kOptimizedRoute[0]);
 
 constexpr int kDrivePower = 40;
 
@@ -109,24 +111,20 @@ void makeRallyPlan(Plan& plan) {
 
   // 3. 周回。経路は kGates から机上で組み立てるだけで、走行中の経路探索はしない。
   const Point start = gridToMm(kStartGridX, kStartGridY, robot().leftCourse);
-  const std::vector<Point> route = buildRoute(kGates, kLaps, start, robot().leftCourse, kRunOutMm);
 
   Point prev = start;
-  for (std::size_t i = 0; i < route.size(); ++i) {
-    const int lapNum = static_cast<int>(i / 6) + 1;
-    const int gateNum = static_cast<int>((i / 2) % 3) + 1;
-    const char* colorName = kColorNames[(i / 2) % 3];
-    const char* side = (i % 2 == 0) ? "入口" : "出口";
-
-    const double h = headingTo(prev, route[i]);
-    const double d = distanceTo(prev, route[i]);
-    prev = route[i];
+  for (std::size_t i = 0; i < kOptimizedRouteCount; ++i) {
+    const Point routePoint = robot().leftCourse
+                                 ? kOptimizedRoute[i]
+                                 : Point{1000.0 - kOptimizedRoute[i].x, kOptimizedRoute[i].y};
+    const double h = headingTo(prev, routePoint);
+    const double d = distanceTo(prev, routePoint);
+    prev = routePoint;
 
     char turnName[48];
-    std::snprintf(turnName, sizeof(turnName), "R%d_%d_%s_%s_向き", lapNum, gateNum, colorName, side);
+    std::snprintf(turnName, sizeof(turnName), "R1_最適経路_%zu_向き", i + 1);
     char straightName[48];
-    std::snprintf(straightName, sizeof(straightName), "R%d_%d_%s_%s_直進", lapNum, gateNum, colorName,
-                  side);
+    std::snprintf(straightName, sizeof(straightName), "R1_最適経路_%zu_直進", i + 1);
 
     // 期限を過ぎたらこの2区間ごと飛ばす。残りの周回が飛んで4の離脱へ落ちる。
     plan.step(turnName)

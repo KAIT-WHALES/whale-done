@@ -1,0 +1,421 @@
+#!/usr/bin/env python3
+"""ET Rally route optimizer.
+
+With no arguments, the three ordered gates are entered at the terminal. A JSON
+file can also be supplied for repeatable runs. Other gates are treated as
+forbidden rectangles and a visibility graph finds the shortest collision-free
+approach to each gate before crossing the selected gate.
+"""
+
+from __future__ import annotations
+
+import argparse
+import heapq
+import json
+import math
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+EPS = 1e-7
+INF = float("inf")
+
+
+@dataclass(frozen=True)
+class Point:
+    x: float
+    y: float
+
+
+@dataclass(frozen=True)
+class Gate:
+    name: str
+    first: Point
+    second: Point
+
+    @property
+    def center(self) -> Point:
+        return Point((self.first.x + self.second.x) / 2, (self.first.y + self.second.y) / 2)
+
+    @property
+    def axis(self) -> Point:
+        # A horizontal gate is crossed in the y direction, and vice versa.
+        if abs(self.first.y - self.second.y) <= EPS:
+            return Point(0, 1)
+        if abs(self.first.x - self.second.x) <= EPS:
+            return Point(1, 0)
+        raise ValueError(f"{self.name}: gate legs must be horizontal or vertical")
+
+    @property
+    def length(self) -> float:
+        return distance(self.first, self.second)
+
+
+@dataclass(frozen=True)
+class Rect:
+    xmin: float
+    ymin: float
+    xmax: float
+    ymax: float
+
+    def corners(self) -> tuple[Point, ...]:
+        return (
+            Point(self.xmin, self.ymin),
+            Point(self.xmin, self.ymax),
+            Point(self.xmax, self.ymin),
+            Point(self.xmax, self.ymax),
+        )
+
+
+@dataclass
+class Leg:
+    gate_index: int
+    lap: int
+    side: int
+    entry: Point
+    exit: Point
+    approach: list[Point]
+    approach_distance: float
+
+
+def distance(a: Point, b: Point) -> float:
+    return math.hypot(b.x - a.x, b.y - a.y)
+
+
+def heading(a: Point, b: Point) -> float:
+    # Matches RallyRoute.hpp: +y is 0 degrees, +x is +90 degrees.
+    return math.degrees(math.atan2(b.x - a.x, b.y - a.y))
+
+
+def signed_turn(previous: float, current: float) -> float:
+    turn = (current - previous + 180.0) % 360.0 - 180.0
+    return 180.0 if abs(turn + 180.0) <= EPS else turn
+
+
+def grid_point(gx: float, gy: float, left_course: bool) -> Point:
+    x = gx if left_course else 6.0 - gx
+    return Point((x - 1.0) * 250.0, (gy - 1.0) * 250.0)
+
+
+def read_config(path: Path) -> tuple[dict, list[Gate]]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    left_course = str(data.get("course", "L")).upper() == "L"
+    gates = []
+    raw_gates = data.get("gates")
+    if not isinstance(raw_gates, list) or not raw_gates:
+        raise ValueError("gates must be a non-empty array")
+    for index, raw in enumerate(raw_gates, 1):
+        legs = raw.get("legs")
+        if not isinstance(legs, list) or len(legs) != 2:
+            raise ValueError(f"gate {index}: legs must contain two GX-Y positions")
+        points = [grid_point(float(p[0]), float(p[1]), left_course) for p in legs]
+        gates.append(Gate(str(raw.get("name", f"gate-{index}")), points[0], points[1]))
+    if len(gates) != 3:
+        raise ValueError("ET Rally requires exactly three gates")
+    return data, gates
+
+
+def parse_grid_position(text: str, maximum: float = 5.0) -> tuple[float, float]:
+    match = re.fullmatch(r"\s*G?\s*(\d+(?:\.\d+)?)\s*[-, ]\s*(\d+(?:\.\d+)?)\s*", text, re.IGNORECASE)
+    if match is None:
+        raise ValueError("座標は G2-5 / 2 5 / 2,5 の形式で入力してください")
+    x, y = float(match.group(1)), float(match.group(2))
+    if not 1.0 <= x <= maximum or not 1.0 <= y <= maximum:
+        raise ValueError(f"格子座標は1〜{maximum:g}の範囲で入力してください")
+    return x, y
+
+
+def prompt_value(label: str, default: float, integer: bool = False) -> float:
+    while True:
+        text = input(f"{label} [{default:g}]: ").strip()
+        if not text:
+            return int(default) if integer else default
+        try:
+            value = float(text)
+            return int(value) if integer else value
+        except ValueError:
+            print("数値を入力してください")
+
+
+def prompt_grid(label: str, default: str, maximum: float = 5.0) -> tuple[float, float]:
+    while True:
+        text = input(f"{label} [{default}]: ").strip()
+        try:
+            return parse_grid_position(text or default, maximum)
+        except ValueError as error:
+            print(error)
+
+
+def interactive_config() -> tuple[dict, list[Gate]]:
+    print("ETラリー経路計算。座標はGX-Y、またはX Yで入力してください。")
+    course = input("コース L/R [L]: ").strip().upper() or "L"
+    if course not in ("L", "R"):
+        raise ValueError("コースはLまたはRで入力してください")
+    laps = int(prompt_value("周回数", 1, integer=True))
+    run_out = prompt_value("ゲート中心から入口/出口までの距離(mm)", 200)
+    clearance = prompt_value("他ゲートを避ける安全余裕(mm)", 25)
+    start_x, start_y = prompt_grid("開始位置", "5.72 3.6", maximum=6.0)
+    start_heading = prompt_value("開始時の方位(+Y=0度)", 0)
+
+    names = ("赤", "青", "黄")
+    gates = []
+    left_course = course == "L"
+    for name in names:
+        first = prompt_grid(f"{name}ゲート 1点目", "2 5")
+        second = prompt_grid(f"{name}ゲート 2点目", "3 5")
+        gates.append(Gate(name, grid_point(*first, left_course), grid_point(*second, left_course)))
+    data = {
+        "course": course,
+        "laps": laps,
+        "run_out_mm": run_out,
+        "gate_clearance_mm": clearance,
+        "field_margin_mm": 180,
+        "start": {"grid": [start_x, start_y], "heading_deg": start_heading},
+    }
+    return data, gates
+
+
+def gate_rect(gate: Gate, clearance: float) -> Rect:
+    return Rect(
+        min(gate.first.x, gate.second.x) - clearance,
+        min(gate.first.y, gate.second.y) - clearance,
+        max(gate.first.x, gate.second.x) + clearance,
+        max(gate.first.y, gate.second.y) + clearance,
+    )
+
+
+def point_inside(rect: Rect, p: Point) -> bool:
+    return rect.xmin + EPS < p.x < rect.xmax - EPS and rect.ymin + EPS < p.y < rect.ymax - EPS
+
+
+def point_in_bounds(rect: Rect, p: Point) -> bool:
+    return rect.xmin - EPS <= p.x <= rect.xmax + EPS and rect.ymin - EPS <= p.y <= rect.ymax + EPS
+
+
+def segment_clear(a: Point, b: Point, obstacles: list[Rect]) -> bool:
+    """Return true when the open segment does not enter any obstacle interior."""
+    for rect in obstacles:
+        if point_inside(rect, a) or point_inside(rect, b):
+            return False
+        dx = b.x - a.x
+        dy = b.y - a.y
+        t0, t1 = 0.0, 1.0
+        for origin, delta, low, high in (
+            (a.x, dx, rect.xmin, rect.xmax),
+            (a.y, dy, rect.ymin, rect.ymax),
+        ):
+            if abs(delta) <= EPS:
+                if low + EPS < origin < high - EPS:
+                    return False
+                continue
+            enter = (low - origin) / delta
+            leave = (high - origin) / delta
+            if enter > leave:
+                enter, leave = leave, enter
+            t0 = max(t0, enter)
+            t1 = min(t1, leave)
+            if t0 > t1 + EPS:
+                break
+        else:
+            # Touching a corner or an edge is allowed; entering the interior is not.
+            if t1 - t0 > EPS:
+                midpoint = Point(a.x + dx * (t0 + t1) / 2, a.y + dy * (t0 + t1) / 2)
+                if point_inside(rect, midpoint):
+                    return False
+    return True
+
+
+def shortest_path(start: Point, goal: Point, obstacles: list[Rect], bounds: Rect) -> tuple[float, list[Point]]:
+    if not point_in_bounds(bounds, start) or not point_in_bounds(bounds, goal):
+        raise ValueError("start or goal is outside the field bounds")
+    if any(point_inside(rect, start) for rect in obstacles):
+        raise ValueError("start is inside a forbidden gate; move the start point outside the gate clearance")
+    if any(point_inside(rect, goal) for rect in obstacles):
+        raise ValueError("goal is inside a forbidden gate; increase run_out_mm or reduce gate clearance")
+    nodes = [start, goal]
+    for rect in obstacles:
+        nodes.extend(rect.corners())
+    # The field boundary is also a usable detour route.
+    nodes.extend(bounds.corners())
+
+    graph: list[list[tuple[int, float]]] = [[] for _ in nodes]
+    for i in range(len(nodes)):
+        for j in range(i + 1, len(nodes)):
+            if not segment_clear(nodes[i], nodes[j], obstacles):
+                continue
+            cost = distance(nodes[i], nodes[j])
+            graph[i].append((j, cost))
+            graph[j].append((i, cost))
+
+    costs = [INF] * len(nodes)
+    previous = [-1] * len(nodes)
+    costs[0] = 0.0
+    queue = [(0.0, 0)]
+    while queue:
+        cost, current = heapq.heappop(queue)
+        if cost > costs[current] + EPS:
+            continue
+        if current == 1:
+            break
+        for neighbor, edge_cost in graph[current]:
+            candidate = cost + edge_cost
+            if candidate + EPS < costs[neighbor]:
+                costs[neighbor] = candidate
+                previous[neighbor] = current
+                heapq.heappush(queue, (candidate, neighbor))
+    if not math.isfinite(costs[1]):
+        raise ValueError("no collision-free path exists")
+    path_indices = []
+    current = 1
+    while current >= 0:
+        path_indices.append(current)
+        current = previous[current]
+    path_indices.reverse()
+    return costs[1], [nodes[i] for i in path_indices]
+
+
+def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
+    laps = int(data.get("laps", 1))
+    run_out = float(data.get("run_out_mm", 200.0))
+    clearance = float(data.get("gate_clearance_mm", 25.0))
+    margin = float(data.get("field_margin_mm", 180.0))
+    if laps < 1 or run_out <= 0 or clearance < 0 or margin < 0:
+        raise ValueError("laps must be positive; distances must not be negative")
+
+    bounds = Rect(-margin, -margin, 1000.0 + margin, 1000.0 + margin)
+    obstacles = [gate_rect(gate, clearance) for gate in gates]
+    start_raw = data.get("start", {"grid": [5, 3.6], "heading_deg": 0})
+    if "point_mm" in start_raw:
+        start = Point(float(start_raw["point_mm"][0]), float(start_raw["point_mm"][1]))
+    else:
+        start = grid_point(float(start_raw["grid"][0]), float(start_raw["grid"][1]),
+                           str(data.get("course", "L")).upper() == "L")
+    initial_heading = float(start_raw.get("heading_deg", 0.0))
+
+    # State is (current point, current heading, total distance, legs).
+    states = [(start, initial_heading, 0.0, [])]
+    for lap in range(1, laps + 1):
+        for gate_index, gate in enumerate(gates):
+            axis = gate.axis
+            center = gate.center
+            candidates = []
+            for side in (1, -1):
+                entry = Point(center.x + axis.x * run_out * side, center.y + axis.y * run_out * side)
+                exit = Point(center.x - axis.x * run_out * side, center.y - axis.y * run_out * side)
+                entry = Point(min(bounds.xmax, max(bounds.xmin, entry.x)), min(bounds.ymax, max(bounds.ymin, entry.y)))
+                exit = Point(min(bounds.xmax, max(bounds.xmin, exit.x)), min(bounds.ymax, max(bounds.ymin, exit.y)))
+                candidates.append((side, entry, exit))
+
+            next_states = []
+            for current, current_heading, total, legs in states:
+                for side, entry, exit in candidates:
+                    approach_distance, approach = shortest_path(current, entry, obstacles, bounds)
+                    pass_distance = distance(entry, exit)
+                    if not segment_clear(entry, exit, obstacles[:gate_index] + obstacles[gate_index + 1:]):
+                        continue
+                    next_states.append((
+                        exit,
+                        heading(entry, exit),
+                        total + approach_distance + pass_distance,
+                        legs + [Leg(gate_index, lap, side, entry, exit, approach, approach_distance)],
+                    ))
+            if not next_states:
+                raise ValueError(f"{gate.name}: no valid side/route combination")
+            # Keep only the best state for each exit point. There are only two sides,
+            # but this also makes repeated-lap inputs deterministic.
+            best_by_point = {}
+            for state in next_states:
+                key = (round(state[0].x, 6), round(state[0].y, 6))
+                if key not in best_by_point or state[2] < best_by_point[key][2]:
+                    best_by_point[key] = state
+            states = list(best_by_point.values())
+
+    best = min(states, key=lambda state: state[2])
+    rows = make_rows(start, initial_heading, best[3])
+    summary = {
+        "laps": laps,
+        "distance_mm": best[2],
+        "turn_abs_deg": sum(abs(row["turn_deg"]) for row in rows),
+        "turn_net_deg": sum(row["turn_deg"] for row in rows),
+        "segments": len(rows),
+    }
+    return rows, summary
+
+
+def make_rows(start: Point, initial_heading: float, legs: list[Leg]) -> list[dict]:
+    rows = []
+    previous = start
+    previous_heading = initial_heading
+    total_distance = 0.0
+    total_turn = 0.0
+    number = 0
+    for leg in legs:
+        points = leg.approach + [leg.exit]
+        # The final approach point is the entry; the exit is intentionally crossed.
+        for target in points:
+            if distance(previous, target) <= EPS:
+                continue
+            current_heading = heading(previous, target)
+            segment_distance = distance(previous, target)
+            turn = signed_turn(previous_heading, current_heading)
+            number += 1
+            total_distance += segment_distance
+            total_turn += turn
+            rows.append({
+                "segment": number,
+                "lap": leg.lap,
+                "gate": leg.gate_index + 1,
+                "phase": "approach" if target != leg.exit else "pass",
+                "from_mm": [round(previous.x, 3), round(previous.y, 3)],
+                "to_mm": [round(target.x, 3), round(target.y, 3)],
+                "distance_mm": round(segment_distance, 3),
+                "heading_deg": round(current_heading, 3),
+                "turn_deg": round(turn, 3),
+                "cumulative_distance_mm": round(total_distance, 3),
+                "cumulative_turn_abs_deg": round(sum(abs(r["turn_deg"]) for r in rows) + abs(turn), 3),
+            })
+            previous = target
+            previous_heading = current_heading
+    return rows
+
+
+def print_text(rows: list[dict], summary: dict) -> None:
+    print("segment lap gate phase from_mm -> to_mm distance_mm heading_deg turn_deg cumulative_mm")
+    for row in rows:
+        print(f"{row['segment']:7d} {row['lap']:3d} {row['gate']:4d} {row['phase']:8s} "
+              f"({row['from_mm'][0]:g},{row['from_mm'][1]:g}) -> "
+              f"({row['to_mm'][0]:g},{row['to_mm'][1]:g}) "
+              f"{row['distance_mm']:11.1f} {row['heading_deg']:11.1f} {row['turn_deg']:9.1f} "
+              f"{row['cumulative_distance_mm']:13.1f}")
+    print()
+    print(f"total distance: {summary['distance_mm']:.1f} mm")
+    print(f"absolute turning: {summary['turn_abs_deg']:.1f} deg")
+    print(f"net turning: {summary['turn_net_deg']:.1f} deg")
+    print(f"segments: {summary['segments']}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("config", nargs="?", type=Path, help="JSON設定ファイル。省略すると対話入力")
+    parser.add_argument("--interactive", action="store_true", help="ターミナルから座標を入力")
+    parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
+    args = parser.parse_args()
+    try:
+        if args.interactive or args.config is None:
+            data, gates = interactive_config()
+        else:
+            data, gates = read_config(args.config)
+        rows, summary = run_optimizer(data, gates)
+    except (EOFError, OSError, ValueError, json.JSONDecodeError) as error:
+        print(f"rallyroute: {error}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps({"summary": summary, "segments": rows}, ensure_ascii=False, indent=2))
+    else:
+        print_text(rows, summary)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
