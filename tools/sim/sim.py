@@ -62,7 +62,8 @@ DEFAULT_BOTTLES = [
 ]
 
 # app.cpp の最初の台本から、ふさわしい開始位置を選ぶ
-FIRST_PLAN_START = {"Lap": "start", "BottleCarry": "lap", "Rally": "rally", "Sumo": "sumo"}
+FIRST_PLAN_START = {"Lap": "start", "BottleCarry": "lap", "Rally": "rally", "Sumo": "sumo",
+                    "SumoProbe": "sumo"}
 
 
 class SimError(RuntimeError):

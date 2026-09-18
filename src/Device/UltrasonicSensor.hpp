@@ -35,6 +35,14 @@ public:
     int32_t getDistance();
 
     /**
+     * pbio TRAW の生値[µs]（往復のエコー時間）。
+     * pbio エラーのときは -1。**エコーが無いときは 32767 がそのまま返る**ので、
+     * 測ったままを見たいとき（計測プログラム）だけ使う。
+     * ふだんの判定は `getRawDistance()` を使うこと。
+     */
+    int32_t getRawMicroseconds();
+
+    /**
      * pbio TRAW から求めた距離[mm]。
      * エコーなし・測定範囲外・pbio エラーのときは `kInvalidDistance`(-1) を返す。
      *

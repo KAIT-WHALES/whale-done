@@ -44,6 +44,8 @@ void main_task(intptr_t unused) {
   kait::makeBottleCarryPlan(plan); // ボトルの色のDZの本数目で止まる。
   kait::makeRallyPlan(plan);  // 団子の青で終わる
   kait::makeSumoPlan(plan);   // 団子の青から始まり、左ラインで下流を向いて終わる
+  // kait::makeSumoProbePlan(plan);  // ↑の代わりに。相撲と同じ動きでTRAWを測ってCSVを吐くだけ
+                                     //（doc/sumo.md「TRAWを測る台本」。下のGoalもコメントにする）
   kait::makeGoalPlan(plan);   // 相撲の終わりからガレージへ。止まると競技が終わるので必ず最後
 
   // フォースセンサが押されるまで待つ
