@@ -85,6 +85,11 @@ void makeBottleCarryPlan(Plan& plan) {
   // Lコース=-1 / Rコース=+1。ドロップゾーンへ曲がる向きに掛ける。
   const double side = robot().courseSign();
 
+  // なぞるエッジ。走り出しはLコースが左エッジ、Rコースが右エッジ。
+  const Edge startEdge = (side == -1.0) ? Edge::Left : Edge::Right;
+  // 1本目の青線を越えたら、そこから先は反対側のエッジをなぞる。
+  const Edge flippedEdge = (startEdge == Edge::Left) ? Edge::Right : Edge::Left;
+
   // ゾーンへ旋回する直前の向き。姿勢復帰(6)で戻す先として使う。
   auto preTurnDeg = std::make_shared<double>(0.0);
 
@@ -111,23 +116,24 @@ void makeBottleCarryPlan(Plan& plan) {
       .armTo(kArmLoweredDeg, kArmPower)
       .untilSec(kArmLowerTimeoutSec);
 
-  // 4-a. 1本目の青線まで運搬する。
+  // 4-a. 1本目の青線まで運搬する（走り出しのエッジ）。
   plan.step("4-a_1本目までの青線まで運搬")
-        .lineTrace(kCarryPower, side == -1.0 ? Edge::Left : Edge::Right)  // Lコースは左エッジ、Rコースは右エッジをなぞる
+        .lineTrace(kCarryPower, startEdge)
         .untilColor(Color::Blue);
 
+  // 1本目の青線を越えたところで、なぞるエッジを反対側へ入れ替える。
   plan.step("テスト距離指定直進")
-        .lineTrace(kCarryPower, side == -1.0 ? Edge::Left : Edge::Right)  // Lコースは左エッジ、Rコースは右エッジをなぞる
+        .lineTrace(kCarryPower, flippedEdge)
         .untilMm(150.0);
 
   // 4-b. きついカーブまで運搬する。powerを下げるだけでは曲がりきれないため、PIDも強める。
   plan.step("4-b_きついカーブまで運搬")
-      .lineTrace(kCarryPower, side == -1.0 ? Edge::Left : Edge::Right, kCurveKp, kCurveKi, kCurveKd)
+      .lineTrace(kCarryPower, flippedEdge, kCurveKp, kCurveKi, kCurveKd)
       .untilMm(899.0);
 
   // 4-c. ボトルカラーに対応した青線の本数目まで運搬する。
   plan.step("4-c_ボトルカラーに対応した青線の本数目まで運搬")
-      .lineTrace(35.0, side == -1.0 ? Edge::Left : Edge::Right)  // Lコースは左エッジ、Rコースは右エッジをなぞる
+      .lineTrace(35.0, flippedEdge)
       .untilColorCount(Color::Blue, [] { return targetBlueLineCount(bottleColor); });
 
   // 5. ドロップゾーンの方へ旋回する（L/Rコースで向きが反転する）。
