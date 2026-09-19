@@ -1,6 +1,5 @@
 """greenfilter.py のテスト。実機もログも要らない。"""
 
-import math
 import re
 import sys
 import tempfile
@@ -15,35 +14,19 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class TestConstantsMatchFirmware(unittest.TestCase):
-    """コースの寸法は SumoField.hpp / Sumo.cpp が正。写し間違いを見張る。"""
+    """取付寸法と方位の上限は Sumo.cpp が正。写し間違いを見張る。"""
 
-    def value(self, path, name):
-        text = (ROOT / path).read_text(encoding="utf-8")
+    def value(self, name):
+        text = (ROOT / "src/Plans/Sumo.cpp").read_text(encoding="utf-8")
         m = re.search(r"constexpr double %s = ([0-9.]+)" % name, text)
-        self.assertIsNotNone(m, f"{name} が {path} に無い")
+        self.assertIsNotNone(m, f"{name} が Sumo.cpp に無い")
         return float(m.group(1))
 
-    def test_field_sizes(self):
-        for name in ("kGreenAheadMm", "kGreenSideMm", "kLineEndAheadMm"):
-            self.assertEqual(getattr(gf, name), self.value("src/Plans/SumoField.hpp", name), name)
+    def test_sonar_mounting(self):
+        self.assertEqual(gf.kSonarAheadMm, self.value("kSonarAheadMm"))
 
-    def test_mounting_sizes(self):
-        for name in ("kColorSensorAheadMm", "kSonarAheadMm"):
-            self.assertEqual(getattr(gf, name), self.value("src/Plans/Sumo.cpp", name), name)
-
-
-class TestGreenEdge(unittest.TestCase):
-    def test_straight_ahead(self):
-        # 正面は「緑エリアまでの前方向の距離」から、ソナーの取付ぶんを引いたもの
-        want = (gf.kGreenAheadMm - gf.kScanCenterAheadMm) - gf.kSonarAheadMm
-        self.assertAlmostEqual(gf.green_edge_mm(0.0), want, places=6)
-
-    def test_grows_with_bearing(self):
-        # 横を向くほど境目は遠のく（横の境目に当たるまでは）
-        self.assertLess(gf.green_edge_mm(0.0), gf.green_edge_mm(30.0))
-
-    def test_behind_has_no_edge(self):
-        self.assertEqual(gf.green_edge_mm(180.0), -1.0)
+    def test_scan_min_bearing(self):
+        self.assertEqual(gf.kScanMinBearingDeg, self.value("kScanMinBearingDeg"))
 
 
 class TestSurfaceFormula(unittest.TestCase):
@@ -54,8 +37,11 @@ class TestSurfaceFormula(unittest.TestCase):
     def test_grows_after_tc(self):
         self.assertGreater(gf.surface_mm(40.0, 400.0, 19.0), gf.surface_mm(19.0, 400.0, 19.0))
 
+    def test_sonar_offset_is_subtracted(self):
+        self.assertAlmostEqual(gf.surface_mm(0.0, 400.0, 0.0), 400.0 - gf.kSonarAheadMm)
+
     def test_fit_recovers_a_known_plane(self):
-        near = {d: gf.surface_mm(d, 417.0, 19.0) for d in range(-4, 43)}
+        near = {d: gf.surface_mm(d, 417.0, 19.0) for d in range(0, 43)}
         p, tc, mean_err, worst = gf.fit_surface(near)
         self.assertAlmostEqual(p, 417.0, delta=1.0)
         self.assertAlmostEqual(tc, 19.0, delta=1.0)
@@ -63,37 +49,57 @@ class TestSurfaceFormula(unittest.TestCase):
         self.assertLess(abs(worst), 1.0)
 
 
+class TestCutoff(unittest.TestCase):
+    P, TC = 417.0, 19.0
+
+    def test_margin_is_in_front_of_the_surface(self):
+        cut = gf.cutoff_mm(0.0, self.P, self.TC)
+        self.assertAlmostEqual(cut, gf.surface_mm(0.0, self.P, self.TC) - gf.kCutMarginMm)
+
+    def test_no_cutoff_past_the_scan_limit(self):
+        # そこから先に障害物は無いので何も落とさない
+        self.assertEqual(gf.cutoff_mm(gf.kScanMinBearingDeg, self.P, self.TC), -1.0)
+        self.assertFalse(gf.drops(gf.kScanMinBearingDeg, 10.0, self.P, self.TC))
+
+    def test_drops_the_surface_itself(self):
+        for deg in (0, 12, 24, 36, 42):
+            self.assertTrue(gf.drops(deg, gf.surface_mm(deg, self.P, self.TC), self.P, self.TC), deg)
+
+    def test_keeps_what_is_nearer(self):
+        for deg in (0, 12, 24, 36, 42):
+            near = gf.surface_mm(deg, self.P, self.TC) - gf.kCutMarginMm - 1.0
+            self.assertFalse(gf.drops(deg, near, self.P, self.TC), deg)
+
+    def test_cutoff_grows_with_bearing(self):
+        # 面が遠のくぶん、手前を探せる範囲が広がる
+        self.assertGreater(gf.cutoff_mm(42.0, self.P, self.TC), gf.cutoff_mm(0.0, self.P, self.TC))
+
+
 class TestReadLog(unittest.TestCase):
-    def read(self, text, suffix=".txt"):
-        with tempfile.NamedTemporaryFile("w", suffix=suffix, encoding="utf-8", delete=False) as f:
+    def read(self, text):
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", encoding="utf-8", delete=False) as f:
             f.write(text)
             path = Path(f.name)
         try:
-            return gf.read_log(path, smooth_deg=0)
+            return gf.read_log(path)
         finally:
             path.unlink()
 
     def test_probe_csv(self):
-        near = self.read("deg,us,mm,pass\n0,994,335,1\n10,987,333,1\n")
-        self.assertEqual(near, {0: 335.0, 10: 333.0})
+        self.assertEqual(self.read("deg,us,mm,pass\n0,994,335,1\n10,987,333,1\n"),
+                         [(0, 335.0), (10, 333.0)])
 
     def test_noecho_is_dropped(self):
-        self.assertEqual(self.read("0,32767,-1,2\n10,987,333,1\n"), {10: 333.0})
+        self.assertEqual(self.read("0,32767,-1,2\n10,987,333,1\n"), [(10, 333.0)])
 
     def test_attractor_is_dropped(self):
         # 1563µs / 527mm は真距離を変えても出る偽距離
-        self.assertEqual(self.read("0,1563,527,1\n10,987,333,1\n"), {10: 333.0})
+        self.assertEqual(self.read("0,1563,527,1\n10,987,333,1\n"), [(10, 333.0)])
 
-    def test_telemetry_csv(self):
-        near = self.read("t,distraw,refl,head,encA,encB,encC\n36219,174,83,0,105,14,118\n"
-                         "36299,180,83,-24,105,14,118\n", suffix=".csv")
-        # 探索の向きが負のログは正側へ揃える
-        self.assertEqual(near, {0: 174.0, 24: 180.0})
-
-    def test_telemetry_attractor_is_dropped(self):
-        near = self.read("t,distraw,refl,head,encA,encB,encC\n1,174,83,0,1,1,1\n"
-                         "2,268,83,-30,1,1,1\n", suffix=".csv")
-        self.assertEqual(near, {0: 174.0})
+    def test_nearest_by_deg_smooths(self):
+        near = gf.nearest_by_deg([(0, 340.0), (2, 325.0), (10, 333.0)], smooth_deg=3)
+        self.assertEqual(near[0], 325.0)   # ±3度の窓に 2度の 325 が入る
+        self.assertEqual(near[10], 333.0)  # 窓の外なので影響しない
 
 
 if __name__ == "__main__":
