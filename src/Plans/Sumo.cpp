@@ -4,6 +4,7 @@
 // 書き方の一覧は src/Plan.hpp の先頭にある。
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 
 #include "Plans.hpp"
 
@@ -22,6 +23,10 @@ constexpr double kMoveMm = 190.0;
 // 下げすぎると片輪だけ動く／まったく回らない。30はその少し上。
 constexpr int kScanPower = 30;
 constexpr double kMaxScanDeg = 180.0;   // 片道の上限。黒線が来なければここで折り返す／終える
+// 何往復ぶん見渡すか。往路と復路が同じ目盛りに重なるので、増やすほど1角度あたりの
+// サンプルが増えて、薄くしか見えなかった角度が埋まる。そのぶん探索の時間は伸びる
+// （片道でおよそ5秒。1往復で10秒、2往復で20秒）。
+constexpr int kScanRoundTrips = 2;
 // 探索中の距離はTRAW（getRawDistance）で読む。DISTLは弱いエコーを-1に落とすので、
 // 曲面で黒ラベルのボトルが見えないことがある。
 // TRAW換算のmmは実測とのずれが大きいので、絶対値のしきい値で「近い／遠い」を判定しない。
@@ -337,12 +342,21 @@ void makeSumoPlan(Plan& plan) {
   plan.step("2_姿勢補正")
       .turnTo([] { return sumoZeroDeg; });
 
-  // 3. 止まらずに旋回し続けながらTRAWで1往復ぶん見渡す（sumo-probe-detect と同じ形）。
-  //    見つけた瞬間に止まるのではなく、往復ぶんを全部記録してから方位を決める。
+  // 3. 止まらずに旋回し続けながらTRAWで見渡す（sumo-probe-detect と同じ形）。
+  //    見つけた瞬間に止まるのではなく、kScanRoundTrips 往復ぶんを全部記録してから方位を決める。
   //    ボトルはビーム幅のぶん「角度方向に幅のある凹み」として現れるので、
   //    最初に当たった角度（＝凹みの手前の端）ではなく、凹みの中心へ向かう。
-  plan.step("3_探索_往路")
-      .onStart([scanPower] {
+  //    往路と復路は同じ目盛りへ重ねて記録するので、往路で薄かった角度も復路が埋める。
+  //    目盛りを作るのは最初の往路だけ。2往復目以降は同じ目盛りに足していく。
+  for (int lap = 1; lap <= kScanRoundTrips; ++lap) {
+    char outName[48];
+    std::snprintf(outName, sizeof(outName), "3_探索_%d往復目_往路", lap);
+    char backName[48];
+    std::snprintf(backName, sizeof(backName), "3_探索_%d往復目_復路", lap);
+
+    Step& outward = plan.step(outName);
+    if (lap == 1) {
+      outward.onStart([scanPower] {
         for (int bin = 0; bin < kScanBins; ++bin) {
           scanBinMm[bin] = -1.0;
           scanBinOutMm[bin] = -1.0;
@@ -354,18 +368,20 @@ void makeSumoPlan(Plan& plan) {
         scanOriginDeg = robot().rotatedDeg;
         outsideCount = 0;
         scanDirSign = (scanPower < 0) ? 1.0 : -1.0;  // .spin は +で右まわり＝rotatedDegは減る
-      })
-      .spin(scanPower)
-      .watch(recordScan)
-      .until(touchedLine, "黒線まで振り切った（折り返す）")
-      .untilDeg(kMaxScanDeg);
+      });
+    }
+    outward.spin(scanPower)
+        .watch(recordScan)
+        .until(touchedLine, "黒線まで振り切った（折り返す）")
+        .untilDeg(kMaxScanDeg);
 
-  // 3. 復路。同じ目盛りへ重ねて記録するので、往路で薄かった角度も埋まる。
-  plan.step("3_探索_復路")
-      .spin(-scanPower)
-      .watch(recordScan)
-      .until(touchedLine, "黒線まで戻った（探索おわり）")
-      .untilDeg(kMaxScanDeg);
+    plan.step(backName)
+        .spin(-scanPower)
+        .watch(recordScan)
+        .until(touchedLine,
+               lap == kScanRoundTrips ? "黒線まで戻った（探索おわり）" : "黒線まで戻った（次の往復へ）")
+        .untilDeg(kMaxScanDeg);
+  }
 
   // 3. 往復ぶんの記録から凹みの中心を決めて、何が見えて何を捨てたかをログに出す。
   //    向き直る前に出すのは、採用した凹み（dent=1）まで含めて1か所で読めるようにするため。
