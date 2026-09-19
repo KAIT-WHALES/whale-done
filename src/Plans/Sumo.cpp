@@ -52,11 +52,13 @@ constexpr double kDetectMaxMm = 1000.0;  // これより遠いエコーは土俵
 // 55〜70度で灰色の円の外側を削り、そこに立つボトルを捨ててしまう）。
 // 分からない角度では絞らず、これまでどおり kDetectMaxMm に任せる。
 //
-// 0〜50度では、しきい値が灰色の円の外端より13mm以上外にある（＝ボトルが置かれうる
-// 場所は全部残る）ことをコース画像（tools/sim/course/）の上で確かめてある。
-// ついでに、43〜49度に出ていたTRAW=1563µs（527mm）も落ちる。これは距離ではなく
-// 測距失敗時の固定値で（doc/team/引き継ぎ_距離の信頼性判定.md §2.3）、
-// 残すと幅7度の偽の凹みになる。
+// **このしきい値は、土俵（灰色の円）の外側を削ることを承知で使っている。**
+// 基準にした壁は外枠と平行ではなく、0〜10度では外枠と一致している（325mm 対 320〜326mm）
+// のに、そこから内側へ切り込んで40度では86mm内側に立っていた。そのため25度から先は
+// 外枠より内側を切り、28〜46度で円の外側を最大53mmぶん捨てる。
+// 外枠に合わせて緩める（318 / cos(角度 +4)）と円は削らなくなるが、そのぶん
+// コースの中の遠いものを拾いやすくなるので、**きつい側に倒して**この値のままにしてある。
+// 代わりに、下の「測距失敗の固定値」を例外として通す。
 //
 // 探索の角度目盛り（scanBearing）で持つので、L/Rコースどちらでも同じ値が使える
 // （フィールドが線対称で、探索のまわる向きも左右で入れ替わるため）。
@@ -67,6 +69,20 @@ constexpr double kOutsideNormalDeg = 12.5;  // その垂線の向き[度]（探�
 constexpr double kOutsideMarginMm = 15.0;   // 外枠のこれだけ手前から「外」とみなす
 constexpr double kOutsideFromDeg = -10.0;   // 絞る角度の下限（出だしの行き過ぎぶん）
 constexpr double kOutsideToDeg = 46.0;      // 絞る角度の上限（外枠が角を曲がる手前）
+
+// 3. 測距失敗の固定値だけは、緑エリアとして捨てずにボトル候補として残す
+// ソナーは測距に失敗すると、真の距離と無関係に決まった生値を返す
+// （doc/team/引き継ぎ_距離の信頼性判定.md §2.3。1563/1564µs と 846/847µs の2つ）。
+// 距離としては当てにならないが、**エコーが返ってきたこと自体は「そこに何かある」合図**
+// なので、これを緑エリアとして捨ててしまうと、土俵の上のボトルを見落とす。
+// 実機のログでは、24〜40度のエコーが全部この1563µs（527mm）で、全部捨てられていた。
+// そこでこの値だけはしきい値を素通りさせ、凹みの材料として残す。
+// 距離が当てにならないので、これだけで決まった凹みは方位しか信用できない
+// （4の接近はDISTLの実測で止まるので、そちらは影響を受けない）。
+// ログでは stuck 列で「その角度の記録が固定値から来たか」が分かる。
+constexpr bool kKeepStuckEcho = true;   // 固定値のエコーをボトル候補として残す
+constexpr int kStuckRawUs = 1563;       // その固定値[µs]（1564も同じ扱いになる）
+constexpr double kStuckTolMm = 1.5;     // 換算mmでこの差までを固定値とみなす
 
 // 3. 探索の記録をログに出す（何が見えて、どれを誤検知として捨てたか）
 // 往復が終わったあと、角度ごとに「何回見たか／エコーが返ったか／どの門で捨てたか」を
@@ -138,6 +154,7 @@ uint16_t scanBinSeen[kScanBins];  // その角度を見た回数（エコーの�
 uint16_t scanBinEcho[kScanBins];  // うちエコーが返った回数
 uint16_t scanBinFar[kScanBins];   // うち kDetectMaxMm より遠くて捨てた回数
 uint16_t scanBinOut[kScanBins];   // うち緑エリアとして捨てた回数
+uint16_t scanBinStuck[kScanBins]; // うち測距失敗の固定値だった回数（例外として残した分）
 double scanBinOutMm[kScanBins];   // 緑エリアとして捨てたうちの最短[mm]（-1 は無し）
 
 // 探索を始めてから振った角度[度]。往路も復路も同じ目盛りで見る（0＝基準の向き、180＝真後ろ）。
@@ -158,6 +175,16 @@ double outsideBorderMm(double bearingDeg) {
   constexpr double kPi = 3.14159265358979323846;
   return kOutsideBaseMm / std::cos((bearingDeg - kOutsideNormalDeg) * kPi / 180.0) -
          kOutsideMarginMm;
+}
+
+// 測距に失敗したときソナーが返す固定値か。距離は当てにならないが、
+// エコーが返ったこと自体は「そこに何かある」合図なので捨てない。
+bool isStuckEcho(double mm) {
+  if (!kKeepStuckEcho) {
+    return false;
+  }
+  const double stuckMm = kStuckRawUs * UltrasonicSensor::kSoundMmPerUs;
+  return std::abs(mm - stuckMm) <= kStuckTolMm;
 }
 
 // このエコーは緑エリア（コースの外）のものか。
@@ -188,7 +215,11 @@ void recordScan() {
     }
     return;  // 土俵の外
   }
-  if (isOutsideCourse(bearingDeg, mm)) {
+  const bool stuck = isStuckEcho(mm);
+  if (stuck && inRange) {
+    ++scanBinStuck[bin];
+  }
+  if (!stuck && isOutsideCourse(bearingDeg, mm)) {
     ++outsideCount;  // 緑エリアの装飾品や壁。ボトルと間違えないよう記録に入れない
     if (inRange) {
       ++scanBinOut[bin];
@@ -264,17 +295,19 @@ void decideBottleBearing() {
 // 探索の記録をそのままログへ。角度ごとに「見た回数／エコーが返った回数／
 // どの門で捨てたか」を並べる。dent=1 は方位を決めるのに採用した角度。
 // keepMm/outMm/thrMm の -1 は「該当なし」（thrMm はその角度では絞っていない）。
+// stuck は測距失敗の固定値だった回数。keepMm がその値なら、方位だけが手がかりの検知。
 // エコーが1度も返らなかった角度は行を出さない（振った範囲は末尾の deg= を見る）。
 void dumpScanLog() {
   if (!kDumpScanLog) {
     return;
   }
-  int echo = 0, far = 0, out = 0, bins = 0, firstDeg = -1, lastDeg = -1;
-  robot().print("#scan deg,seen,echo,far,out,keepMm,outMm,thrMm,dent\n");
+  int echo = 0, far = 0, out = 0, stuck = 0, bins = 0, firstDeg = -1, lastDeg = -1;
+  robot().print("#scan deg,seen,echo,far,out,stuck,keepMm,outMm,thrMm,dent\n");
   for (int bin = 0; bin < kScanBins; ++bin) {
     echo += scanBinEcho[bin];
     far += scanBinFar[bin];
     out += scanBinOut[bin];
+    stuck += scanBinStuck[bin];
     if (scanBinSeen[bin] > 0) {
       ++bins;
       if (firstDeg < 0) {
@@ -286,13 +319,13 @@ void dumpScanLog() {
       continue;  // その角度では何も見えなかった（行を出さない。範囲は末尾の deg= で分かる）
     }
     const bool dent = bottleFound && bin >= dentFromDeg && bin <= dentToDeg;
-    robot().print("%d,%d,%d,%d,%d,%d,%d,%d,%d\n", bin, scanBinSeen[bin], scanBinEcho[bin],
-                  scanBinFar[bin], scanBinOut[bin], static_cast<int>(scanBinMm[bin]),
-                  static_cast<int>(scanBinOutMm[bin]),
+    robot().print("%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", bin, scanBinSeen[bin], scanBinEcho[bin],
+                  scanBinFar[bin], scanBinOut[bin], scanBinStuck[bin],
+                  static_cast<int>(scanBinMm[bin]), static_cast<int>(scanBinOutMm[bin]),
                   static_cast<int>(outsideBorderMm(bin)), dent ? 1 : 0);
   }
-  robot().print("#scan done bins=%d deg=%d..%d echo=%d far=%d out=%d keep=%d found=%d\n",
-                bins, firstDeg, lastDeg, echo, far, out, echo - far - out,
+  robot().print("#scan done bins=%d deg=%d..%d echo=%d far=%d out=%d stuck=%d keep=%d found=%d\n",
+                bins, firstDeg, lastDeg, echo, far, out, stuck, echo - far - out,
                 bottleFound ? 1 : 0);
   if (bottleFound) {
     robot().print("#scan dent deg=%d..%d center=%d width=%d mm=%d\n", dentFromDeg, dentToDeg,
@@ -315,13 +348,9 @@ bool touchedLine() {
 void makeSumoPlan(Plan& plan) {
   // Lコース=-1 / Rコース=+1。フィールドがLコースと線対称なので、
   // 向きにこの符号を掛けるだけで両コースに対応できる。
-  // headingDeg は左を向くと増えるので、「押し出す側（Lコースなら左）へ90度」は
-  // -side * 90 になる（L: +90＝左、R: -90＝右）。
   const double side = robot().courseSign();
 
-  // 探索はLコースなら左まわり、Rコースなら右まわり。
-  // 走行体は右ラインの上で灰色の円の方を向いているので、円はLコースなら左手にある。
-  // .spin は +で右まわりなので、Lコースは負のパワーを渡す。
+  // 探索はLコースなら左まわり、Rコースなら右まわり（.spin は +で右まわり）
   const int scanPower = robot().leftCourse ? kScanPower : -kScanPower;
 
   // ボトルが見つからなかったら、以降の区間は飛ばして終わる。
@@ -368,6 +397,7 @@ void makeSumoPlan(Plan& plan) {
           scanBinEcho[bin] = 0;
           scanBinFar[bin] = 0;
           scanBinOut[bin] = 0;
+          scanBinStuck[bin] = 0;
         }
         scanOriginDeg = robot().rotatedDeg;
         outsideCount = 0;
@@ -413,7 +443,7 @@ void makeSumoPlan(Plan& plan) {
   // 5. 押し出す方向（コースの左側＝基準から90度）へ向き直る
   plan.step("5_押出姿勢")
       .skipIf(notFound)
-      .turnTo([side] { return sumoZeroDeg - side * 90.0; });
+      .turnTo([side] { return sumoZeroDeg + side * 90.0; });
 
   // 6. 黒ラインに届くまで押し出す
   plan.step("6_押出")
@@ -430,7 +460,7 @@ void makeSumoPlan(Plan& plan) {
   auto found = [] { return bottleFound; };
   plan.step("7_未発見_左ラインへ向く")
       .skipIf(found)
-      .turnTo([side] { return sumoZeroDeg - side * 90.0; });  // 5と同じ向き
+      .turnTo([side] { return sumoZeroDeg - side * -90.0; });
 
   plan.step("7_未発見_左ラインへ渡る")
       .skipIf(found)
