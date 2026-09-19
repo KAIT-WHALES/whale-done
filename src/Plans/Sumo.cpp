@@ -315,14 +315,10 @@ bool touchedLine() {
 void makeSumoPlan(Plan& plan) {
   // Lコース=-1 / Rコース=+1。フィールドがLコースと線対称なので、
   // 向きにこの符号を掛けるだけで両コースに対応できる。
-  // headingDeg は左を向くと増えるので、「押し出す側（Lコースなら左）へ90度」は
-  // -side * 90 になる（L: +90＝左、R: -90＝右）。
   const double side = robot().courseSign();
 
-  // 探索はLコースなら左まわり、Rコースなら右まわり。
-  // 走行体は右ラインの上で灰色の円の方を向いているので、円はLコースなら左手にある。
-  // .spin は +で右まわりなので、Lコースは負のパワーを渡す。
-  const int scanPower = robot().leftCourse ? -kScanPower : kScanPower;
+  // 探索はLコースなら左まわり、Rコースなら右まわり（.spin は +で右まわり）
+  const int scanPower = robot().leftCourse ? kScanPower : -kScanPower;
 
   // ボトルが見つからなかったら、以降の区間は飛ばして終わる。
   // （見つからないまま押し出しに行くと、ボトルのない方向へ突っ込むため）
@@ -413,7 +409,7 @@ void makeSumoPlan(Plan& plan) {
   // 5. 押し出す方向（コースの左側＝基準から90度）へ向き直る
   plan.step("5_押出姿勢")
       .skipIf(notFound)
-      .turnTo([side] { return sumoZeroDeg - side * 90.0; });
+      .turnTo([side] { return sumoZeroDeg + side * 90.0; });
 
   // 6. 黒ラインに届くまで押し出す
   plan.step("6_押出")
@@ -430,7 +426,7 @@ void makeSumoPlan(Plan& plan) {
   auto found = [] { return bottleFound; };
   plan.step("7_未発見_左ラインへ向く")
       .skipIf(found)
-      .turnTo([side] { return sumoZeroDeg - side * 90.0; });  // 5と同じ向き
+      .turnTo([side] { return sumoZeroDeg - side * -90.0; });
 
   plan.step("7_未発見_左ラインへ渡る")
       .skipIf(found)
