@@ -47,9 +47,10 @@ struct Robot {
   FILE* log {nullptr};  // Bluetoothシリアル。ログは print() から出す
 
   // ── キャリブレーションで決まる値（src/Calibration.cpp が入れる） ──
+  // 固定値を選んだ項目はCalibration.cppのkFixed...を使う。
   int blackBrightness {0};
   int whiteBrightness {60};
-  int targetBrightness {30};  // 黒と白の中間。ライントレースがなぞる明るさ
+  int targetBrightness {30};  // 黒と白の中間。ライントレースと黒線検知の境目
   bool leftCourse {true};
   BlueWindow blueWindow {};  // 実機で測った青の判定窓（測るまでは無効）
 
@@ -66,12 +67,15 @@ struct Robot {
   double stepSec {0.0};
 
   // ── 台本から使う判定 ────────────────────────────────────
-  bool onBlackLine();  // 黒線の上にいるか（測った黒 blackBrightness から少しの余裕まで）
+  bool onBlackLine();  // 黒線の上にいるか（黒と白の中間 targetBrightness より暗い）
   // Lコース=-1 / Rコース=+1。フィールドはLとRで線対称なので、向きにこの符号を掛けるだけで
   // 両コースに対応できる。
   double courseSign() const { return leftCourse ? -1.0 : 1.0; }
 
   void update();     // 周期タスクから毎回呼ぶ。上の計測値を今の値にする
+  // 最初のPlan更新前にアームを低出力で下限へ送り、0度にする。
+  // 成功するまで一度だけ実行される。
+  bool prepareForRun();
   void startStep();  // 区間の始まりで呼ぶ。step... を0に戻す
   void stop();       // 区間の終わりに呼ぶ。走行モータを止め、アームはいまの角度で保持する
   void print(const char* format, ...);  // Bluetoothシリアルへログを出す
@@ -84,6 +88,13 @@ struct Robot {
   double stepStartMm_ {0.0};
   double stepStartDeg_ {0.0};
   double stepStartSec_ {0.0};
+
+  enum class PreparationState {
+    NotStarted,
+    Ready,
+    Failed
+  };
+  PreparationState preparationState_ {PreparationState::NotStarted};
 };
 
 // 走行体は1台だけ。app.cpp が起動時に setRobot() で登録する。

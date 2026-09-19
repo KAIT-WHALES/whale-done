@@ -87,6 +87,14 @@ void Plan::clear() {
 }
 
 void Plan::tick() {
+  // app.cppを変更せず、最初のPlan更新時に走行前準備を行う。
+  if (!robot().prepareForRun()) {
+    robot().stop();
+    index_ = steps_.size();
+    started_ = false;
+    return;
+  }
+
   // まだ始めていない区間があれば、飛ばすものを飛ばして開始する
   while (!started_ && !finished()) {
     Step& current = steps_[index_];
