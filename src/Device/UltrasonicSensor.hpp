@@ -22,8 +22,15 @@ namespace kait {
  */
 class UltrasonicSensor {
 public:
-    /** TRAW[µs] → 距離[mm]。音速 343m/s、往復なので ÷2、µs→s で ÷1000 → まとめて ÷2000 */
-    static constexpr double kSoundMmPerUs = 0.3375;
+    /**
+     * TRAW[µs] → 距離[mm]。音速 343m/s、往復なので ÷2、µs→s で ÷1000 → まとめて ÷2000。
+     *
+     * 以前ここが 0.3375（÷2 を落とした値）になっていて、返る距離が実際の約2倍だった。
+     * 真値202.5mmと分かっている場所の実測で、生値 846µs を145mm・1563µs を268mm と
+     * 読むのが正しい（doc/team/引き継ぎ_距離の信頼性判定.md §2.2）。この値なら一致する。
+     * tools/sim/ の偽物も同じ 343/2000 を使っている。
+     */
+    static constexpr double kSoundMmPerUs = 343.0 / 2000.0;
     /** これを超える TRAW は測定範囲外とみなす。32767 はエコーなしを表す */
     static constexpr int32_t kRawMaxUs = 30000;
     /** 値が取れなかったときに返す距離 */
