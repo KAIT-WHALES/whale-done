@@ -20,9 +20,9 @@ constexpr double kFinalStraightDistanceMm = 1000.0;
 
 // 区間ごとのモータ出力（0〜100）。
 // 元の出力50を基準に、直線は速く、緩いカーブは中間、厳しいカーブは遅くする。
-constexpr int kStraightPower = 55;
-constexpr int kGentleCurvePower = 45;
-constexpr int kSharpCurvePower = 35;
+constexpr int kStraightPower = 65;
+constexpr int kGentleCurvePower = 55;
+constexpr int kSharpCurvePower = 45;
 
 // 区間ごとのライントレースPID。
 // Kp: 現在のズレ、Ki: ズレの累積、Kd: ズレの変化への補正。
