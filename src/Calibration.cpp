@@ -4,7 +4,7 @@
 //   2. 左/右ボタンでコースを選び、センターボタンで確定する
 //   3. 黒の上で左ボタン→右ボタンで黒の明るさを測る（白も同じ）
 //   4. 黒と白の中間を targetBrightness にする
-//   5. 青ライン直上と、白との境目の2点でHSVを測り、青の判定窓にする
+//   5. 青ライン直上でHSVを測り、コードに書いた境目の値と合わせて青の判定窓にする
 #include "Calibration.hpp"
 
 #include "Robot.hpp"
@@ -20,10 +20,16 @@ namespace kait {
 namespace {
 
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
-// 青の判定窓（5.測定）。2点の実測値の範囲に、これだけ余裕を足す。
+// 青と白の境目の見え方（5.測定）。以前は起動のたびに実測していたが、
+// センサを境目に半分ずつかける置き方が毎回ばらついて再現しないため、
+// 一度実機で確かめた値をここに固定で書く。ずれていたらこの3つを直す。
+constexpr int kBlueEdgeHue = 212;
+constexpr int kBlueEdgeSat = 57;
+constexpr int kBlueEdgeVal = 76;
+// 青の判定窓（5.測定）。青ライン直上の実測値と上の境目の値の範囲に、これだけ余裕を足す。
 constexpr int kBlueHueMargin = 3;
-constexpr int kBlueSatMargin = 5;
-constexpr int kBlueValMargin = 5;
+constexpr int kBlueSatMargin = 7;
+constexpr int kBlueValMargin = 7;
 // ═════════════════════════════════════════════════════════════════
 
 void connectBluetooth() {
@@ -122,20 +128,20 @@ ColorSensor::HSV measureHsv(char mark, const char* name) {
 }
 
 // 青の判定窓を作る。青ライン直上でじっと止めたときの見え方と、ライントレース中に
-// 白との境目を横切るときの見え方はけっこう違うらしく、直上だけを測って窓にすると
-// 境目の色を誤検知（または未検知）しやすい。そこで両方を実測し、その範囲を窓にする。
+// 白との境目を横切るときの見え方はけっこう違うらしく、直上だけを窓にすると境目の色を
+// 誤検知（または未検知）しやすい。境目は毎回測っても置き方でばらつくので測らず、
+// 直上の実測値と、コードに書いた境目の値（kBlueEdge*）の範囲を窓にする。
 BlueWindow measureBlueWindow() {
-  const ColorSensor::HSV onLine = measureHsv('1', "青ラインの真上");
-  const ColorSensor::HSV onEdge = measureHsv('2', "青と白の境目（半分ずつかかる位置）");
+  const ColorSensor::HSV onLine = measureHsv('C', "青ラインの真上");
 
   BlueWindow window;
   window.valid = true;
-  window.hueMin = std::min<int>(onLine.h, onEdge.h) - kBlueHueMargin;
-  window.hueMax = std::max<int>(onLine.h, onEdge.h) + kBlueHueMargin;
-  window.satMin = std::max(0, std::min<int>(onLine.s, onEdge.s) - kBlueSatMargin);
-  window.satMax = std::max<int>(onLine.s, onEdge.s) + kBlueSatMargin;
-  window.valMin = std::max(0, std::min<int>(onLine.v, onEdge.v) - kBlueValMargin);
-  window.valMax = std::max<int>(onLine.v, onEdge.v) + kBlueValMargin;
+  window.hueMin = std::min<int>(onLine.h, kBlueEdgeHue) - kBlueHueMargin;
+  window.hueMax = std::max<int>(onLine.h, kBlueEdgeHue) + kBlueHueMargin;
+  window.satMin = std::max(0, std::min<int>(onLine.s, kBlueEdgeSat) - kBlueSatMargin);
+  window.satMax = std::max<int>(onLine.s, kBlueEdgeSat) + kBlueSatMargin;
+  window.valMin = std::max(0, std::min<int>(onLine.v, kBlueEdgeVal) - kBlueValMargin);
+  window.valMax = std::max<int>(onLine.v, kBlueEdgeVal) + kBlueValMargin;
   robot().print("青の判定窓: 色相[%d,%d] 彩度[%d,%d] 明度[%d,%d]\n", window.hueMin, window.hueMax,
                 window.satMin, window.satMax, window.valMin, window.valMax);
   return window;
