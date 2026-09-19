@@ -27,6 +27,8 @@ namespace kait {
 //   .straight(power)              まっすぐ進む
 //   .lineTrace(power)             黒線をなぞって進む（既定：右エッジ）
 //   .lineTrace(power, Edge::Left) 黒線の反対側（左エッジ）をなぞって進む
+//   .lineTrace(power, edge, kp, ki, kd)  PID（src/Moves.cppの既定値）をこの区間だけ変える
+//                                        （きついカーブでpowerを下げるだけでは曲がりきれないときに使う）
 //   .spin(power)          その場で回る（+で右まわり / -で左まわり）
 //   .turnTo(deg)          決めた向きに向き直る（0度＝前方）
 //   .turnTo([]{ ... })    向きが走る直前まで決まらないとき（探索の結果など）
@@ -39,10 +41,19 @@ namespace kait {
 //   .untilDeg(deg)        その角度だけ回った
 //   .untilSec(sec)        その秒数が過ぎた
 //   .untilBlackLine()     黒線を見つけた（キャリブレーション済みの反射光で見る）
+//   .untilBlackLine(mm)   同上。ただし走り出してその距離までは見ない（線の上から出るとき）
 //   .untilColor(色)       指定した色を見つけた（カラーセンサのHSVで見る）
 //                         色は Color::Black / White / Red / Yellow / Green / Blue
+//   .untilColor({色, 色}, 変数)  並べたどれかの色を見つけた。見つけた色を変数に書く
+//   .untilColorCount(色, 本数)   指定した色の線をその本数だけ横切った
+//   .untilColorCount(色, []{ ... })  本数が走る直前まで決まらないとき
+//   .untilNear()          距離センサに何か見えた（存在判定。距離のmm値は見ない。角度が定まらない探索向き）
+//   .untilNear(変数)      同上。見えたら変数を true にする（見えなければ false）
+//   .untilClose(mm)       距離センサの実測距離がその距離以下になった（正面から近づく接近向き）
 //   .until([]{ ... })     自作の終了条件（trueを返したら次の区間へ）
 //   ※ .turnTo() と .armTo() は「目標に着いたら止まる」が自動でつく。
+//     .turnTo() には「5秒たっても着かなければあきらめる」保険も自動でつく。
+//   ※ 区間が終わるとアームはその角度で保持される（次の区間で走っても下がらない）。
 //
 // ---- そのほか -----------------------------------------------------------
 //   .onStart([]{ ... })   区間の開始時に1回だけ実行する
@@ -53,15 +64,20 @@ namespace kait {
 //   自作の走り方・終了条件の中では robot() で走行体に触る。
 //     robot().stepMm / stepDeg / stepSec   この区間が始まってからの進み具合
 //     robot().headingDeg                   いまの向き（前が0度、左まわりで増える）
-//     robot().sonar.getDistance()          距離センサ [mm]
+//     robot().sonar.getRawDistance()       距離センサ [mm]（取れないと-1。getDistance と混ぜない）
 //     robot().color.getReflection()        カラーセンサの反射光
+//     robot().onBlackLine()                いま黒線の上にいるか
+//     robot().courseSign()                 Lコース=-1 / Rコース=+1（向きに掛けて両コースに対応する）
 //     robot().motor.setPower(right, left)  モータへ出力する
 //   一覧は src/Robot.hpp にある。
 //
 // ---- 区間の中で「次にやること」が変わるとき ------------------------------
-//   1つの区間の中で状態が移り変わる動き（探索の 旋回⇄停止 の往復など）は、
-//   台本には書かず、ふつうのクラスを1つ書いて .move() で差し込む。
-//   手本は src/Plans/Sumo.cpp の BottleScan。
+//   まず、1区間に .until...() を並べるだけで済まないか疑う（止まらず続けながら
+//   監視するだけなら足りる。手本は src/Plans/Sumo.cpp の 3_探索_往路）。
+//   質の違う動きを交互に繰り返す必要があるときだけ、区間を分けて並べ、
+//   見つかったら .skipIf() で残りを飛ばす（台本の中でクラスは作らない。
+//   区間をまたぐ値は台本ファイルの変数に置く）。
+//   それでも書けないときは src/Moves.cpp に Step のメソッドを1つ足す。
 // ============================================================================
 
 using Move = std::function<void()>;   // 毎周期呼ばれる。モータへ出力する
@@ -78,9 +94,10 @@ class Step {
   // ── どう走るか（中身は src/Moves.cpp） ──
   Step& straight(int power);
   Step& lineTrace(int power, Edge edge = Edge::Right);
+  Step& lineTrace(int power, Edge edge, double kp, double ki, double kd);  // PIDをその区間だけ変える
   Step& spin(int power);
-  Step& turnTo(double deg, int power = 25, double toleranceDeg = 9.0);
-  Step& turnTo(std::function<double()> deg, int power = 25, double toleranceDeg = 9.0);
+  Step& turnTo(double deg, int power = 35, double toleranceDeg = 9.0);
+  Step& turnTo(std::function<double()> deg, int power = 35, double toleranceDeg = 9.0);
   Step& armTo(double deg, int power = 25, double toleranceDeg = 5.0);
   Step& stay();
   Step& move(Move how);
@@ -89,8 +106,14 @@ class Step {
   Step& untilMm(double mm);
   Step& untilDeg(double deg);
   Step& untilSec(double sec);
-  Step& untilBlackLine();
+  Step& untilBlackLine(double afterMm = 0.0);
   Step& untilColor(Color color);
+  Step& untilColor(std::vector<Color> colors, Color& found);
+  Step& untilColorCount(Color color, int count);
+  Step& untilColorCount(Color color, std::function<int()> count);
+  Step& untilNear();
+  Step& untilNear(bool& found);
+  Step& untilClose(double mm);
   Step& until(Until condition, const char* reason = "自作の条件");
 
   // ── そのほか ──

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 
+#include "Color.hpp"
 #include "Device/Button.hpp"
 #include "Device/Clock.hpp"
 #include "Device/ColorSensor.hpp"
@@ -18,6 +19,16 @@
 // C++標準ライブラリのテンプレートが壊れるため、ここで解除する。
 #ifdef alignof
 #undef alignof
+#endif
+
+// TOPPERS の t_stddef.h は true/false を int の 1/0 としてマクロ定義する（C++ ではキーワードなので
+// #ifndef true をすり抜ける）。残すと「return false; と return a < b;」が混ざったラムダの
+// 戻り値の型が int と bool で食い違い、台本の自作条件がビルドできなくなるので解除する。
+#ifdef true
+#undef true
+#endif
+#ifdef false
+#undef false
 #endif
 
 namespace kait {
@@ -38,8 +49,9 @@ struct Robot {
   // ── キャリブレーションで決まる値（src/Calibration.cpp が入れる） ──
   int blackBrightness {0};
   int whiteBrightness {60};
-  int targetBrightness {30};  // 黒と白の中間。ライントレースと黒線検知の境目
+  int targetBrightness {30};  // 黒と白の中間。ライントレースがなぞる明るさ
   bool leftCourse {true};
+  BlueWindow blueWindow {};  // 実機で測った青の判定窓（測るまでは無効）
 
   // ── 毎周期更新される計測値（台本からは読むだけ） ──────────
   double deltaSec {0.008};   // 周期タスクの間隔 [秒]
@@ -53,9 +65,15 @@ struct Robot {
   double stepDeg {0.0};
   double stepSec {0.0};
 
+  // ── 台本から使う判定 ────────────────────────────────────
+  bool onBlackLine();  // 黒線の上にいるか（測った黒 blackBrightness から少しの余裕まで）
+  // Lコース=-1 / Rコース=+1。フィールドはLとRで線対称なので、向きにこの符号を掛けるだけで
+  // 両コースに対応できる。
+  double courseSign() const { return leftCourse ? -1.0 : 1.0; }
+
   void update();     // 周期タスクから毎回呼ぶ。上の計測値を今の値にする
   void startStep();  // 区間の始まりで呼ぶ。step... を0に戻す
-  void stop();       // モータを止める
+  void stop();       // 区間の終わりに呼ぶ。走行モータを止め、アームはいまの角度で保持する
   void print(const char* format, ...);  // Bluetoothシリアルへログを出す
 
  private:

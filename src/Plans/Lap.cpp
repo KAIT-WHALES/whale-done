@@ -1,22 +1,32 @@
-#include <algorithm>
-#include <cmath>
-
+// 周回の台本。黒線をなぞって走り、最初の青マーカーで止まる。
+//
+// 書き方の一覧は src/Plan.hpp の先頭にある。
 #include "Plans.hpp"
 
 namespace kait {
 
+namespace {
+
+// ══ 実機で合わせる値 ═══════════════════════════════════════════════
+constexpr int kTracePower = 50;
+constexpr double kLapMaxSec = 60.0;  // 青マーカーが見つからなくても、ここで止まる保険
+// ═════════════════════════════════════════════════════════════════
+
+}  // namespace
+
 void makeLapPlan(Plan& plan) {
-    const double side = robot().leftCourse ? 1.0 : -1.0;
-    plan.step("1_ライントレース")
-        .lineTrace(40)
-        .untilColor(Color::Blue)  // 本命：青マーカーを見つけたら止まる
-        .untilSec(60)            // 保険：見つからなくても60秒で止まる
-        .watch([]{
-            // 黒線を誤検知して止まる場合があるため、常にHSV値をログに出す。
-            kait::ColorSensor::HSV hsv;
-            robot().color.getHSV(hsv);
-            robot().print("h: %d, s: %d, v: %d\n", hsv.h, hsv.s, hsv.v);
-        });
+  const double side = robot().courseSign();  // Lコース=-1 / Rコース=+1。線対称なので符号を掛けるだけで両コースに対応できる。
+
+  plan.step("1_ライントレース")
+      .lineTrace(kTracePower, side == -1.0 ? Edge::Left : Edge::Right)  // Lコースは左エッジ、Rコースは右エッジをなぞる
+      .untilColor(Color::Blue)  // 本命：青マーカーを見つけたら止まる
+      .untilSec(kLapMaxSec)     // 保険：見つからなくても止まる
+      .watch([] {
+        // 黒線を誤検知して止まる場合があるため、常にHSV値をログに出す。
+        ColorSensor::HSV hsv;
+        robot().color.getHSV(hsv);
+        robot().print("h: %d, s: %d, v: %d\n", hsv.h, hsv.s, hsv.v);
+      });
 }
 
-}
+}  // namespace kait

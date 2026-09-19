@@ -48,6 +48,7 @@ void makeSumoPlan(Plan& plan) {
 | `.straight(power)` | まっすぐ進む |
 | `.lineTrace(power)` | 黒線をなぞって進む（既定：右エッジ） |
 | `.lineTrace(power, Edge::Left)` | 黒線の反対側（左エッジ）をなぞって進む |
+| `.lineTrace(power, edge, kp, ki, kd)` | PID（既定値は`src/Moves.cpp`）をこの区間だけ変える。きついカーブでpowerを下げるだけでは曲がりきれないときに使う |
 | `.spin(power)` | その場で回る（+で右まわり / −で左まわり） |
 | `.turnTo(deg)` | 決めた向きに向き直る（0度＝前方＝灰色の円の方向） |
 | `.turnTo([]{ ... })` | 向きが走る直前まで決まらないとき（探索の結果など） |
@@ -55,7 +56,8 @@ void makeSumoPlan(Plan& plan) {
 | `.stay()` | 止まったまま |
 | `.move([]{ ... })` | 自作の走り方（毎周期呼ばれる） |
 
-`.turnTo()` はパワーと許容誤差も渡せます：`.turnTo(90, 25, 9.0)`（既定は 25 / 9度）。
+`.turnTo()` はパワーと許容誤差も渡せます：`.turnTo(90, 35, 9.0)`（既定は 35 / 9度）。
+パワーは35より小さくしても35で回ります（その場旋回は小さい出力だと動かないため。`src/Moves.cpp` の `kMinTurnPower`）。
 `.armTo()` も同じ形です：`.armTo(90, 25, 5.0)`（既定は 25 / 5度）。
 
 ## 4. いつ止まるか（何個でも。書いた順が優先度）
@@ -66,24 +68,42 @@ void makeSumoPlan(Plan& plan) {
 | `.untilDeg(deg)` | その角度だけ回った |
 | `.untilSec(sec)` | その秒数が過ぎた |
 | `.untilBlackLine()` | 黒線を見つけた |
+| `.untilBlackLine(50)` | 同上。ただし走り出して50mmまでは見ない（線の上から出るとき・後退で離れるとき） |
 | `.untilColor(Color::Blue)` | 指定した色を見つけた（`Black`/`White`/`Red`/`Yellow`/`Green`/`Blue`） |
+| `.untilColor({Color::Red, Color::Blue}, 変数)` | 並べたどれかの色を見つけた。見つけた色を変数に書く（見つからなければ `None`） |
+| `.untilColorCount(Color::Blue, 3)` | 指定した色の線をその本数だけ横切った（線の上を走り続けても1本と数える） |
+| `.untilColorCount(Color::Blue, []{ ... })` | 本数が走る直前まで決まらないとき（手前の区間で読んだ色で決まる、など） |
+| `.untilNear()` | 距離センサに何か見えた（存在判定。距離のmm値は見ない。角度が定まらない探索向き） |
+| `.untilNear(変数)` | 同上。見えたら変数を `true` にする（見えなければ `false`） |
+| `.untilClose(50)` | 距離センサの実測距離がその距離[mm]以下になった（正面から近づく接近向き） |
 | `.until([]{ ... })` | 自作の終了条件（true を返したら次へ） |
 
 `.turnTo()` と `.armTo()` には「目標に着いたら止まる」が自動でつきます。
-`.armTo()` は目標に着いた区間の終わりでアームへの出力をやめるので、重力で下がってくる
-アームなら次の区間でも同じ角度の `.armTo()` を続けるか、`onStart`/`watch` で電源を入れ続ける
-工夫が要ります（`src/Moves.cpp` の `armTo()` にメモがあります）。
+`.turnTo()` には「5秒たっても着かなければあきらめる」保険も自動でつきます
+（車輪が引っかかって区間が終わらず、以降の区間まで巻き添えになるのを防ぐ。`src/Moves.cpp` の `kTurnMaxSec`）。
+区間が終わるとアームはその角度で保持されるので、`.armTo()` のあとの区間で走っても
+アームは下がりません（保持のためにモータへ出力を書く必要はありません）。
 
 ### 黒線の検知は2通りある
 
-- `.untilBlackLine()` … 反射光を、走る前に測った明るさ（`targetBrightness`）と比べます。
+- `.untilBlackLine()` … 反射光を、走る前に測った黒の明るさ（`blackBrightness`）＋余裕と比べます。
   **ライントレース中の黒線検知はこちら**。照明の変化に強く、コースごとに測り直しています。
 - `.untilColor(Color::Black)` … カラーセンサのHSV値をしきい値で判定します。
   マーカーの色（青・赤・黄・緑）を見分けたいときはこちらしかありません。
 
 色のしきい値は [`src/Color.hpp`](../../src/Color.hpp) の先頭にまとまっています。
 思ったところで止まらないときは、まずここを実機に合わせて調整してください。
-色を何周期続けて見たら成立とするか（既定2回）は `src/Moves.cpp` の `kColorHits` です。
+色を何周期続けて見たら成立とするか（既定3回）は `src/Moves.cpp` の `kColorHits` です。
+マーカーに差し掛かっている最中の一瞬の途切れで数え直さない猶予（既定10周期）は
+同じファイルの `kColorGapHits` です。
+
+**青だけは起動時に実機で測り直す。** 青ライン直上でじっと止めたときと、
+ライントレース中に白との境目を横切るときとでは見え方がけっこう違うため、
+色相帯だけの固定しきい値だと境目の色を誤検知（または未検知）しやすい。
+`calibrate()`（`src/Calibration.cpp`）が起動のたびに両方を実測し、
+`robot().blueWindow` に判定窓（h/s/vそれぞれの範囲）として持つ。
+`.untilColor(Color::Blue)` などはこの窓があればそちらを優先する
+（`src/Color.hpp` の `classifyColor()`）。
 
 ## 5. そのほか
 
@@ -100,8 +120,10 @@ void makeSumoPlan(Plan& plan) {
 ```cpp
 robot().stepMm / stepDeg / stepSec   // この区間が始まってからの進み具合
 robot().headingDeg                   // いまの向き（前が0度、左まわりで増える）
-robot().sonar.getDistance()          // 距離センサ [mm]（測れないときは0以下）
+robot().sonar.getRawDistance()       // 距離センサ [mm]（測れないときは-1。getDistance と混ぜない）
 robot().color.getReflection()        // カラーセンサの反射光
+robot().onBlackLine()                // いま黒線の上にいるか
+robot().courseSign()                 // Lコース=-1 / Rコース=+1（向きに掛けて両コースに対応する）
 robot().motor.setPower(right, left)  // モータへ出力する
 ```
 
@@ -114,9 +136,8 @@ robot().motor.setPower(right, left)  // モータへ出力する
 ```cpp
 plan.step("接近")
     .straight(35)
-    .until([] { const int32_t mm = robot().sonar.getDistance();
-                return mm > 0 && mm <= 80; }, "ボトルに接近")   // 本命
-    .untilMm(400);                                              // 保険
+    .untilClose(80)  // 本命：距離センサで80mmまで近づいた（実測距離。正面を向いている前提）
+    .untilMm(400);   // 保険：それでも400mm進んだら止める
 ```
 
 **止まってセンサを見るだけ**
@@ -128,25 +149,58 @@ plan.step("観察").stay().watch([] { record(); }).untilSec(0.3);
 **条件によって区間を飛ばす**
 
 ```cpp
-plan.step("向き直り").skipIf([] { return !scan.found(); }).turnTo([] { return scan.bottleDeg(); });
+plan.step("向き直り").skipIf([] { return !bottleFound; }).turnTo([] { return bottleDeg; });
 ```
 
 ## 8. 区間の中で「次にやること」が変わるとき
 
-1つの区間の中で状態が移り変わる動き（回る⇄止まるの往復など）は、台本の1行では書けません。
-そういうときだけ**ふつうのクラスを1つ書いて** `.move()` で差し込みます。
-
-手本は [`src/Plans/Sumo.cpp`](../../src/Plans/Sumo.cpp) の `BottleScan` です。
-`begin()` と `tick()` を持つだけの、ふつうの `if` 文で書いたクラスです。
+**まず、本当に区間を分ける必要があるか疑ってください。** 止まらず続けている動きの途中で
+センサを監視するだけなら、1区間に `.until...()` を並べるだけで済みます。
+手本は [`src/Plans/Sumo.cpp`](../../src/Plans/Sumo.cpp) の `3_探索_往路`（旋回しながら
+TRAWでボトルを探す）。当初は「30度回る→止まって見る」を繰り返すつもりでしたが、実機で
+試すと**止まらず回り続けながら監視するだけで十分**だったので、片道は1区間で済んでいます。
+`.watch()` に記録を書き、終わり方（黒線 / 回りきり）だけ `.until...()` で並べます。
 
 ```cpp
-plan.step("3_探索")
-    .onStart([] { scan.begin(); })
-    .move([] { scan.tick(); })
-    .until([] { return scan.finished(); }, "探索おわり");
+plan.step("3_探索_往路")
+    .spin(scanPower)
+    .watch(recordScan)  // 毎周期、角度と距離を記録するだけ
+    .until(touchedLine, "黒線まで振り切った（折り返す）")
+    .untilDeg(180);
 ```
 
-「まっすぐ進む」「向きを変える」程度でクラスを作らないでください。台本の1行で書けます。
+いまの相撲の探索は、この片道を**往復**して記録を集め、集め終わってから向かう方位を
+決めます。往路・復路・方位決めは「質の違う動き」なので、次のとおり区間を分けて
+並べています（決めた結果は台本ファイルの変数に置き、以降の区間が `.skipIf()` で見ます）。
+
+```cpp
+plan.step("3_探索_往路").spin(scanPower).watch(recordScan)
+    .until(touchedLine, "黒線まで振り切った（折り返す）").untilDeg(180);
+plan.step("3_探索_復路").spin(-scanPower).watch(recordScan)
+    .until(touchedLine, "黒線まで戻った（探索おわり）").untilDeg(180);
+plan.step("3_探索_方位へ向く")
+    .onStart(decideBottleBearing)  // 往復ぶんの記録から凹みの中心を決める
+    .turnTo([] { return sumoZeroDeg + scanDirSign * bottleBearingDeg; });
+```
+
+このように「回る⇄止まる」「走る⇄調べる」など**質の違う動きを続ける／交互に繰り返す**
+必要があるときだけ、区間を分けて並べます。くり返すなら `for` 文で区間を足し、
+見つかったら `.skipIf()` で残りを飛ばします。区間をまたいで使う値（見つけたか・
+見つけた向き）は、台本ファイルの変数に置きます。**この形でも台本の中でクラスは作りません。**
+
+```cpp
+bool bottleFound = false;  // 台本ファイルの先頭（無名名前空間）に置く
+
+for (int k = 1; k <= 6; ++k) {
+  plan.step("旋回").skipIf([] { return bottleFound; }).spin(-25).untilDeg(30);
+  plan.step("監視").skipIf([] { return bottleFound; })
+      .stay().untilNear(bottleFound).untilSec(0.3);
+}
+```
+
+それでも書けないとき（センサの読み方やモータの出し方の工夫が要るとき）は、
+§10 のとおり `src/Moves.cpp` にメソッドを1つ足します。
+クラスが要りそうだと思ったら、作る前に相談してください。
 
 ## 9. 気をつけること
 
@@ -180,4 +234,53 @@ Bluetoothのログにこう出るので、条件を足してください。
 make test    # 台本の実行順序をPCで確認する（実機不要・数秒）
 make build   # asp.bin を作る
 make upload  # 実機へ書く
+```
+
+## 12. 値をブラウザで調整する
+
+```bash
+make params  # http://localhost:8765/ が開く（終了は Ctrl+C）
+```
+
+各ファイルの「実機で合わせる値」ブロックが、台本ごとに一覧で出ます。値を直して
+「保存」（Ctrl+S）すると、そのファイルの `constexpr` の値だけが書き換わります。
+あとはいつもどおり `make build` → `make upload` です。
+
+- 上の説明コメントはそのまま画面に出ます。`ponytail:` で始まる行は「暫定値」として目立たせます。
+- 「コミットから変えた値だけ」にすると、試走会で動かした値だけを並べて見られます。
+  「コミット時 40 ↺」を押すとその値に戻せます。
+- python3 が無い環境（Windows の MSYS2 など）では、Docker の中で起動します。
+
+### その値が「どこの話か」を地図で見る（走行シミュレーション）
+
+値の下に「3_探索 .untilNear」のように、**その値を使う区間と書き方**が出ます（ソースから自動で調べています）。
+「◎ 地図で見る」を押すと、右に走行シミュレーションが開き、その区間をコースの上で動かして見せます。
+
+- 実機のコード（`app.cpp` と `src/` の全部）を、SPIKE API だけ偽物に差し替えてPCで走らせています。
+  台本の書き方も判定も実機と同じコードなので、「どの区間が、どの線で、なぜ終わったか」がそのまま分かります。
+- 選んだ値は地図に描きます。`untilMm` なら「その距離進んだ所」、`untilClose` なら距離センサのしきい値の円、
+  角度なら区間の始まりの向きからの扇形、`turnTo` なら目標の向きの矢印。色の検知は「青を検知（1本目）」の
+  ように、数えた線の上に印が出ます。
+- 下のグラフは反射光（黒線のしきい値つき）、色相（`src/Color.hpp` の色の範囲つき）、距離センサです。
+- 保存前の値でも走らせられます。値を変えたら「▶ 走らせる」でもう一度。
+- 相撲の値を選ぶと相撲から、のように、その値を使う台本から走らせます（`app.cpp` は変えません）。
+
+```bash
+make sim                              # 画面を開かずに、区間ごとの結果だけ出す
+make sim SIM_ARGS="--plans Sumo,Goal"  # 走らせる台本を選ぶ
+```
+
+**動きは近似です。** 走行体の寸法・パワーと速さの関係などは「シミュレータ」欄の値（`tools/sim/World.cpp`）で
+決まります。`ponytail:` の付いた値は目測なので、実機を測って合わせるほど実機に近い動きになります。
+センサの見え方もコース画像の色から作ったもので、実機のセンサの値ではありません。
+
+**画面に出したい値は、ブロックの中に1行1つで書きます。** ブロックの外の値や、
+`kA * 2` のような式の値は編集できません（式は表示だけされます）。
+
+```cpp
+// ══ 実機で合わせる値 ═══════════════════════════════════════════════
+// 説明（上に書いたコメントは画面にも出る）
+constexpr int kPushPower = 40;         // 行末のコメントも出る
+constexpr double kPushMaxMm = 300.0;   // 型は int / double / bool
+// ═════════════════════════════════════════════════════════════════
 ```

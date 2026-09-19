@@ -13,6 +13,9 @@
 
 ## コミットメッセージ
 
+AI エージェントと、慣れた開発者はこの節に従う。
+初学者は当面 `doc/git.md` の簡易ルール（コミットはやったことだけ、ブランチは `名前/やること`）でよい。
+
 [Conventional Commits](https://www.conventionalcommits.org/ja/v1.0.0/) に従い、要約は日本語で書く。
 `<type>` は英語、その後ろの説明は日本語。scope は任意。
 
@@ -54,6 +57,16 @@ docs: セットアップ手順を doc/setup.md に分離する
 | `src/Calibration.cpp` | 走る前の明るさ測定とコース選択 |
 | `src/Device/` | SPIKEAPIのラッパ。壊れたとき以外は触らない |
 | `test/test_plan.cpp` | 区間の実行順序のテスト（`make test`、実機不要） |
+| `tools/params/` | パラメータ調整GUI（`make params`）。PCで動くだけでファームには入らない |
+| `tools/sim/` | 走行シミュレータ（`make sim`・GUIの地図）。`app.cpp` と `src/` をそのままPCでビルドし、SPIKE API（`fake/`）だけ差し替える |
+
+`src/Device/` のラッパが使う SPIKE API を増やしたら、`tools/sim/fake/` の偽物にも足すこと
+（`make test` がシミュレータのビルドを確かめる）。コース画像 `tools/sim/course/` は、公式のコースPDF
+（50%縮尺）を `pdftoppm -r 25.4`（1画素=2mm）で書き出したもの。
+
+実機で合わせる値は、各ファイルの `// ══ 実機で合わせる値 ══` ブロックの中に
+`constexpr int|double|bool kName = 値;` の1行で書くこと。`make params` の画面に出るのは
+この形の値だけである（書き方は `doc/design/plan-guide.md` §12）。
 
 ### 用語
 
@@ -69,9 +82,17 @@ docs: セットアップ手順を doc/setup.md に分離する
 
 1. 台本の1行で書く
 2. `.move([]{...})` / `.until([]{...})` にラムダで書く
-3. `src/Plans/` にふつうのクラスを1つ書いて `.move()` で差し込む
-   （1つの区間の中で「次にやること」が変わるときだけ。手本は `Sumo.cpp` の `BottleScan`）
-4. それでも足りないときだけ `src/Moves.cpp` に走り方を1つ足す
+3. 1つの区間の中で状態が移り変わるなら、まず1区間に `.until...()` を並べるだけで
+   済まないか疑う（止まらず続けながら監視するだけなら足りる。手本は `Sumo.cpp` の `3_探索`）。
+   それでも質の違う動きを交互に繰り返す必要があるときだけ、区間を分けて並べ
+   `.skipIf()` で飛ばす（区間をまたぐ値は台本ファイルの変数に置く）
+4. それでも足りないときだけ `src/Moves.cpp` に Step のメソッドを1つ足す
+   （`untilColorCount` / `untilNear` のように、センサやモータの事情はメソッドの中に閉じ込める）
+
+**台本（`src/Plans/`）の中でクラスを作らない。** 状態を持つクラスで `.move()` を
+差し込みたくなったら、先に3と4で書けないかを考え、それでも必要なら作る前にユーザーに相談する。
+台本を書く人がハードウェアの制約（モータの保持、センサのモード切替など）を
+気にしなければいけない書き方になったら、4で `src/Moves.cpp` 側に吸収する合図である。
 
 「インターフェース1つに実装1つ」「使う場所が1箇所の設定構造体」を作りそうになったら、
 3で止まるべき合図である。
@@ -81,6 +102,10 @@ docs: セットアップ手順を doc/setup.md に分離する
 `origin` だけを使う。本体もドキュメントも同じリポジトリ
 （[KAIT-WHALES/whale-done](https://github.com/KAIT-WHALES/whale-done)）にある。
 `git pull` / `git push` / PR はすべて `origin`。
+
+`main` にはルールセットを設定してあり直接 push できない。変更は派生ブランチ →
+PR 経由で入れる。ユーザーがブランチ作成・staging・commit・push・PR 作成で詰まったら
+`doc/git.md` の手順を示すこと。
 
 ## 競技・ドメイン資料
 

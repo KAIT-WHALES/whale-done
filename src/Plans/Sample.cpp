@@ -34,13 +34,16 @@ void makeSamplePlan(Plan& plan) {
       .lineTrace(40)
       .untilSec(5.0);
 
-  // 自作の終了条件は until([]{ ... }) に書く。
-  // 止まったまま距離センサを見て、何かが近づいたら終わる。
+  // 止まったまま距離センサを見て、何か来たら終わる（距離のmm値は見ない存在判定）。
   plan.step("5_近づくまで待つ")
       .stay()
-      .until([] { const int32_t mm = robot().sonar.getDistance();
-                  return mm > 0 && mm < 100; }, "何かが近づいた")
+      .untilNear()
       .untilSec(10.0);
+
+  // 一覧にない終了条件は until([]{ ... }) に自分で書く（true を返したら次へ）。
+  plan.step("6_少し戻る")
+      .straight(-30)
+      .until([] { return robot().stepMm >= 50.0; }, "50mm戻った");
 }
 
 void makeArmTestPlan(Plan& plan) {

@@ -23,13 +23,11 @@ namespace kait {
 class UltrasonicSensor {
 public:
     /** TRAW[µs] → 距離[mm]。音速 343m/s、往復なので ÷2、µs→s で ÷1000 → まとめて ÷2000 */
-    static constexpr double kSoundMmPerUs = 343.0 / 2000.0;
+    static constexpr double kSoundMmPerUs = 0.3375;
     /** これを超える TRAW は測定範囲外とみなす。32767 はエコーなしを表す */
     static constexpr int32_t kRawMaxUs = 30000;
     /** 値が取れなかったときに返す距離 */
     static constexpr double kInvalidDistance = -1.0;
-    /** ボトル有無を判定する既定のしきい値[mm] */
-    static constexpr double kDefaultPresenceMm = 450.0;
 
     UltrasonicSensor();
 
@@ -39,17 +37,15 @@ public:
     /**
      * pbio TRAW から求めた距離[mm]。
      * エコーなし・測定範囲外・pbio エラーのときは `kInvalidDistance`(-1) を返す。
+     *
+     * ⚠️ この値をmmのしきい値で絞って「近さ」を判定しないこと。TRAWの往復時間から
+     * 求めた距離は実測とずれが大きく、しきい値判定に使うと本来検知すべき範囲でも
+     * 外れてしまう（探索中にボトルを見失う）。近さの判定はDISTL（`getDistance`）を使う。
      */
     double getRawDistance();
 
-    /**
-     * `getRawDistance()` がしきい値以内なら true（＝目の前に物がある）。
-     * 値が取れなかったときは false。
-     */
+    /** `getRawDistance()` でエコーが取れたら true（＝視界のどこかに物がある）。距離は問わない。 */
     bool getRawPresence();
-
-    void setPresenceThresholdMm(double mm) { presenceThresholdMm_ = mm; }
-    double getPresenceThresholdMm() const { return presenceThresholdMm_; }
 
 private:
     /** 初回の TRAW 読み取り時にモードを切り替える（切替に 50ms かかるので一度だけ） */
@@ -57,7 +53,6 @@ private:
 
     spikeapi::UltrasonicSensor ultraSonicSensor_;
     pup_device_t* device_;
-    double presenceThresholdMm_;
     bool rawPrimed_;
 };
 
