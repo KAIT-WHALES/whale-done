@@ -219,8 +219,11 @@ test:
 			{ cat build/test_params.log; exit 1; }; \
 		python3 tools/sim/test_sim.py 2>build/test_sim.log && echo "test_sim: OK" || \
 			{ cat build/test_sim.log; exit 1; }; \
+		python3 tools/greenfilter/test_greenfilter.py 2>build/test_greenfilter.log && \
+			echo "test_greenfilter: OK" || \
+			{ cat build/test_greenfilter.log; exit 1; }; \
 	else \
-		echo "test_params / test_sim: python3 が無いので飛ばした"; \
+		echo "test_params / test_sim / test_greenfilter: python3 が無いので飛ばした"; \
 	fi
 
 # 台本をPCで走らせる（実機のコードを偽のSPIKE APIでビルドし、コース画像の上で動かす。tools/sim/）
