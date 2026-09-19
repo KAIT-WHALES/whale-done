@@ -66,7 +66,7 @@ constexpr double kOutsideBaseMm = 326.0;    // 外枠までの垂線の距離[mm
 constexpr double kOutsideNormalDeg = 12.5;  // その垂線の向き[度]（探索の角度目盛り）
 constexpr double kOutsideMarginMm = 15.0;   // 外枠のこれだけ手前から「外」とみなす
 constexpr double kOutsideFromDeg = -10.0;   // 絞る角度の下限（出だしの行き過ぎぶん）
-constexpr double kOutsideToDeg = 50.0;      // 絞る角度の上限（外枠が角を曲がる手前）
+constexpr double kOutsideToDeg = 46.0;      // 絞る角度の上限（外枠が角を曲がる手前）
 
 // 3. 探索の記録をログに出す（何が見えて、どれを誤検知として捨てたか）
 // 往復が終わったあと、角度ごとに「何回見たか／エコーが返ったか／どの門で捨てたか」を
@@ -85,8 +85,8 @@ constexpr double kLineValidFromDeg = 120.0;
 // ソナーのビームには幅があるので、ボトルは角度方向に幅のある「凹み」として現れる。
 // 最小値の角度をそのまま採ると、平らな凹みの底では最初に当たったサンプル（＝手前の端）が
 // 選ばれて中心から大きくずれる（あちらの実測で40度に置いたボトルが23度と出ていた）。
-constexpr double kDentTolMm = 5.0;  // 最短距離からこの差までを「凹みの底」とみなす
-constexpr int kDentGapDeg = 8;      // これ未満の切れ目は同じ凹みとして繋ぐ
+constexpr double kDentTolMm = 30.0;  // 最短距離からこの差までを「凹みの底」とみなす
+constexpr int kDentGapDeg = 10;      // これ未満の切れ目は同じ凹みとして繋ぐ
 
 // 3. 向き直る角度の補正[度]。プラスで左へ、マイナスで右へ寄せる（headingDeg と同じ向き）。
 // ソナーの取付角と走行体の正面のずれを吸収する。実機で左へ5度行き過ぎたので -5。
@@ -101,7 +101,7 @@ constexpr double kApproachStopMm = 60.0;  // 距離センサでここまで近�
 constexpr double kApproachMaxMm = 400.0;  // 距離センサが不安定なときの保険
 
 // 6. 押し出し
-constexpr int kPushPower = 40;
+constexpr int kPushPower = 50;
 
 // 7〜9. ライン復帰（ゴールへ向かうため、左ラインの右エッジに乗る）
 constexpr int kCrossFieldPower = 40;
@@ -322,7 +322,7 @@ void makeSumoPlan(Plan& plan) {
   // 探索はLコースなら左まわり、Rコースなら右まわり。
   // 走行体は右ラインの上で灰色の円の方を向いているので、円はLコースなら左手にある。
   // .spin は +で右まわりなので、Lコースは負のパワーを渡す。
-  const int scanPower = robot().leftCourse ? -kScanPower : kScanPower;
+  const int scanPower = robot().leftCourse ? kScanPower : -kScanPower;
 
   // ボトルが見つからなかったら、以降の区間は飛ばして終わる。
   // （見つからないまま押し出しに行くと、ボトルのない方向へ突っ込むため）
