@@ -68,7 +68,7 @@ constexpr double kOutsideBaseMm = 166.0;    // 外枠までの垂線の距離[mm
 constexpr double kOutsideNormalDeg = 12.5;  // その垂線の向き[度]（探索の角度目盛り）
 constexpr double kOutsideMarginMm = 7.5;    // 外枠のこれだけ手前から「外」とみなす
 constexpr double kOutsideFromDeg = -10.0;   // 絞る角度の下限（出だしの行き過ぎぶん）
-constexpr double kOutsideToDeg = 50.0;      // 絞る角度の上限（外枠が角を曲がる手前）
+constexpr double kOutsideToDeg = 46.0;      // 絞る角度の上限（外枠が角を曲がる手前）
 
 // 3. 測距失敗の固定値だけは、緑エリアとして捨てずにボトル候補として残す
 // ソナーは測距に失敗すると、真の距離と無関係に決まった生値を返す
@@ -101,8 +101,10 @@ constexpr double kLineValidFromDeg = 120.0;
 // ソナーのビームには幅があるので、ボトルは角度方向に幅のある「凹み」として現れる。
 // 最小値の角度をそのまま採ると、平らな凹みの底では最初に当たったサンプル（＝手前の端）が
 // 選ばれて中心から大きくずれる（あちらの実測で40度に置いたボトルが23度と出ていた）。
-constexpr double kDentTolMm = 2.5;  // 最短距離からこの差までを「凹みの底」とみなす
-constexpr int kDentGapDeg = 8;      // これ未満の切れ目は同じ凹みとして繋ぐ
+// kDentTolMm は実機で 30 に広げてあった値を、TRAWの換算を直した（距離が半分になった）ぶん
+// 付け替えたもの。物理的な広さは同じ。
+constexpr double kDentTolMm = 15.0;  // 最短距離からこの差までを「凹みの底」とみなす
+constexpr int kDentGapDeg = 10;      // これ未満の切れ目は同じ凹みとして繋ぐ
 
 // 3. 向き直る角度の補正[度]。プラスで左へ、マイナスで右へ寄せる（headingDeg と同じ向き）。
 // ソナーの取付角と走行体の正面のずれを吸収する。実機で左へ5度行き過ぎたので -5。
@@ -117,7 +119,7 @@ constexpr double kApproachStopMm = 60.0;  // 距離センサでここまで近�
 constexpr double kApproachMaxMm = 400.0;  // 距離センサが不安定なときの保険
 
 // 6. 押し出し
-constexpr int kPushPower = 40;
+constexpr int kPushPower = 50;
 
 // 7〜9. ライン復帰（ゴールへ向かうため、左ラインの右エッジに乗る）
 constexpr int kCrossFieldPower = 40;
