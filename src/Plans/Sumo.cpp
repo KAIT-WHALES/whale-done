@@ -41,15 +41,26 @@ constexpr double kLineValidFromDeg = 120.0;
 // 落とすのは**緑エリアに落ちるエコーだけ**（src/Plans/SumoField.hpp）。土俵の中だけに
 // 絞ると、寸法や距離のわずかなずれで本物のボトルまで落ちてしまうため。
 //
-// ここより手前の方位は何も見ない。実機のログ（spike-telemetry 2026-09-18T11-41-07）で、
-//  * 方位0〜45度は285サンプル中280件でエコーが返る。値は174〜191mmで、
-//    「回転中心から264mm前にある、正面を向いた平らな面」1枚で説明がつく
-//    （d(θ)=264/cos(max(0,θ−9度))−90 との平均誤差1.1mm、n=267）。ボトルのような凹みではない
-//  * 方位46度以降は261サンプル**全部**エコー無し
-// つまりこの範囲に返るものは土俵のボトルではないので、角度で丸ごと落とす。
-// 土俵はこれより奥にも広がっているが、手前側は見えなくなる（どれだけ捨てているかは
-// make test の test_sumo_field が「土俵の手前側 ◯度は見ない」として表示する）。
-constexpr double kScanMinBearingDeg = 46.0;
+// ここより手前の方位に、緑エリアの障害物が見える。実機のログで、
+//  * 方位0〜45度はほぼ全サンプルでエコーが返り、平らな面1枚で説明がつく。
+//    ボトルのような凹みではない
+//  * 方位46度以降はエコー無し
+// 以前はこの範囲を角度で丸ごと落としていたが、それだと障害物より手前に置かれた
+// ボトルまで捨ててしまう（面は方位30度あたりから奥へ逃げていくので、そのぶん損が出る）。
+// いまは下の面の式で「面より奥だけ」を落とす。
+constexpr double kObstacleMaxBearingDeg = 46.0;
+// 緑エリアの障害物の手前の面。回転中心からの垂線[mm]と、その垂線の向き[度]。
+// 実機のログを tools/greenfilter/greenfilter.py に食わせると、この2つが出る。
+//   2026-09-19 緑エリアに壁を置いて計測: d(θ)=417/cos(max(0,θ−19度))−90
+//   平均誤差2.2mm、n=47。0〜46度のエコー228件を228件とも落とす
+// ⚠️ 面はソナーの**読みそのまま**の空間で持つ（kRawToFieldMm を掛けない）。
+//    当てはめの元になったログが読みの空間だから。
+constexpr double kObstacleFaceMm = 417.0;
+constexpr double kObstacleTiltDeg = 19.0;
+// 敷居を面より手前に倒す量。当てはめた式は実測の面より数mm遠くへ出ることがあり
+// （上のログで最大+5.0mm）、そのぶんと置き方のばらつきを吸う。
+// 大きくするほど障害物は確実に落ちるが、その手前のボトルを探せる範囲が狭くなる。
+constexpr double kObstacleMarginMm = 15.0;
 // ここから先は緑エリアの境目を見ない（そちら側の境目は658mm以上先で、下の上限より遠い）。
 constexpr double kScanFreeBearingDeg = 70.0;
 // どの方位でも、これより遠いエコーは見ない。土俵の向こう端でもソナーの読みは360mm前後なので、
@@ -163,8 +174,17 @@ bool binIsCandidate(int bin, bool filter) {
   if (!filter) {
     return true;
   }
-  return sumofield::maybeBottle(kScanCenterAheadMm, kSonarAheadMm, static_cast<double>(bin),
-                                scanBinMm[bin] * kRawToFieldMm, kScanMinBearingDeg,
+  const double bearingDeg = static_cast<double>(bin);
+  // 緑エリアの障害物。当てはめた面より奥は、障害物そのものか、その陰。
+  // ソナーの読みそのままで見る（面をその空間で持っているため）。
+  if (sumofield::isGreenObstacle(kSonarAheadMm, bearingDeg, scanBinMm[bin],
+                                 kObstacleMaxBearingDeg, kObstacleFaceMm, kObstacleTiltDeg,
+                                 kObstacleMarginMm)) {
+    return false;
+  }
+  // 緑エリアの境目。こちらはコースの実寸で見る。方位の丸ごと落としはもう使わない（0.0）。
+  return sumofield::maybeBottle(kScanCenterAheadMm, kSonarAheadMm, bearingDeg,
+                                scanBinMm[bin] * kRawToFieldMm, 0.0,
                                 kScanFreeBearingDeg, kGreenMarginMm, kScanFarLimitMm);
 }
 
@@ -221,8 +241,11 @@ void decideBottleBearing() {
   bottleDistanceMm = -1.0;
 
   const sumofield::RingView view = sumofield::ringFrom(kScanCenterAheadMm);
-  robot().print("  探索: 見るのは方位%d度から。土俵は 方位%d度±%d度 距離%dmm（コース実寸より）\n",
-                static_cast<int>(kScanMinBearingDeg), static_cast<int>(view.centerDeg),
+  robot().print("  探索: 方位%d度までは障害物の面（%d/cos(θ-%d度)-%d, 余裕%dmm）より手前だけ見る。"
+                "土俵は 方位%d度±%d度 距離%dmm（コース実寸より）\n",
+                static_cast<int>(kObstacleMaxBearingDeg), static_cast<int>(kObstacleFaceMm),
+                static_cast<int>(kObstacleTiltDeg), static_cast<int>(kSonarAheadMm),
+                static_cast<int>(kObstacleMarginMm), static_cast<int>(view.centerDeg),
                 static_cast<int>(view.halfDeg), static_cast<int>(view.distanceMm));
 
   int widthDeg = 0;

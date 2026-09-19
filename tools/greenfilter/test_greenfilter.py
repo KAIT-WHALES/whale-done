@@ -25,8 +25,12 @@ class TestConstantsMatchFirmware(unittest.TestCase):
     def test_sonar_mounting(self):
         self.assertEqual(gf.kSonarAheadMm, self.value("kSonarAheadMm"))
 
-    def test_scan_min_bearing(self):
-        self.assertEqual(gf.kScanMinBearingDeg, self.value("kScanMinBearingDeg"))
+    def test_obstacle_max_bearing(self):
+        self.assertEqual(gf.kObstacleMaxBearingDeg, self.value("kObstacleMaxBearingDeg"))
+
+    def test_cut_margin(self):
+        # ツールが出す敷居と、ファームが使う敷居が同じであること
+        self.assertEqual(gf.kCutMarginMm, self.value("kObstacleMarginMm"))
 
 
 class TestSurfaceFormula(unittest.TestCase):
@@ -58,8 +62,8 @@ class TestCutoff(unittest.TestCase):
 
     def test_no_cutoff_past_the_scan_limit(self):
         # そこから先に障害物は無いので何も落とさない
-        self.assertEqual(gf.cutoff_mm(gf.kScanMinBearingDeg, self.P, self.TC), -1.0)
-        self.assertFalse(gf.drops(gf.kScanMinBearingDeg, 10.0, self.P, self.TC))
+        self.assertEqual(gf.cutoff_mm(gf.kObstacleMaxBearingDeg, self.P, self.TC), -1.0)
+        self.assertFalse(gf.drops(gf.kObstacleMaxBearingDeg, 10.0, self.P, self.TC))
 
     def test_drops_the_surface_itself(self):
         for deg in (0, 12, 24, 36, 42):

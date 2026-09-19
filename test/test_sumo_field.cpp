@@ -5,7 +5,7 @@
 // 確かめるのは3つ。
 //   1. 土俵のどこに置かれた力士ボトルでも通ること（TRAWが多少ずれても取りこぼさない）
 //   2. 緑エリア（競技規約5.2.1の装飾品が置かれる場所）のエコーが落ちること
-//   3. 正面寄り（方位46度より手前。実機のログで「平らな面」しか返らない範囲）が落ちること
+//   3. 緑エリアの障害物（実機のログに当てはめた「平らな面」）より奥が落ちること
 //   4. 距離の上限（600mm）より遠いものは、どの方位でも落ちること
 // 寸法（src/Plans/SumoField.hpp）は実機に合わせて動かすので、方位や距離の値は
 // 決め打ちしない。成り立っていてほしい性質だけを見て、実際の値は最後に表示する。
@@ -23,7 +23,14 @@ namespace field = kait::sumofield;
 // src/Plans/Sumo.cpp と同じ立て付け（黒線の終端 − kColorSensorAheadMm / kSonarAheadMm）
 constexpr double kCenterAheadMm = field::kLineEndAheadMm - 70.0;
 constexpr double kSonarAheadMm = 90.0;
-constexpr double kMinBearingDeg = 46.0;
+// Sumo.cpp が maybeBottle に渡している値。方位の丸ごと落としはもう使わない。
+// 正面寄りは、下の「緑エリアの障害物」の面で落とす。
+constexpr double kMinBearingDeg = 0.0;
+// Sumo.cpp と同じ、当てはめた障害物の面（ソナーの読みの空間）
+constexpr double kObstacleMaxBearingDeg = 46.0;
+constexpr double kObstacleFaceMm = 417.0;
+constexpr double kObstacleTiltDeg = 19.0;
+constexpr double kObstacleMarginMm = 15.0;
 constexpr double kFreeBearingDeg = 70.0;
 constexpr double kGreenMarginMm = 25.0;
 constexpr double kFarLimitMm = 600.0;
@@ -31,6 +38,12 @@ constexpr double kFarLimitMm = 600.0;
 bool pass(double bearingDeg, double distanceMm) {
   return field::maybeBottle(kCenterAheadMm, kSonarAheadMm, bearingDeg, distanceMm,
                             kMinBearingDeg, kFreeBearingDeg, kGreenMarginMm, kFarLimitMm);
+}
+
+bool isObstacle(double bearingDeg, double rawDistanceMm) {
+  return field::isGreenObstacle(kSonarAheadMm, bearingDeg, rawDistanceMm,
+                                kObstacleMaxBearingDeg, kObstacleFaceMm, kObstacleTiltDeg,
+                                kObstacleMarginMm);
 }
 
 // 探索地点から見た (side, ahead) の点を、方位[度]とソナーの読み[mm]に直す
@@ -50,16 +63,12 @@ int main() {
   assert(std::abs(atProbeP.distanceMm - 308.5) < 1.0);
   assert(std::abs(atProbeP.centerDeg - 53.4) < 0.2);
 
-  // 土俵の手前側は、実機のログに合わせて丸ごと捨てている（Sumo.cpp の kScanMinBearingDeg）。
-  // 全部が捨て側に入っていないこと、奥側が探索の範囲（0〜180度）から出ていないことだけ見る。
-  const double blindDeg = kMinBearingDeg - (view.centerDeg - view.halfDeg);
-  assert(view.centerDeg + view.halfDeg > kMinBearingDeg);
+  // 土俵が探索の範囲（0〜180度）から出ていないこと。
   assert(view.centerDeg + view.halfDeg <= 180.0);
 
   // ── 1. 土俵の中のボトルは、どこに置かれても通る ──
   const double reach = field::kRingRadiusMm - field::kBottleRadiusMm;  // ボトル中心が入りうる円
   int checked = 0;
-  int blindBottles = 0;  // 手前側の方位なので落とすボトル
   double worstBottleMm = 1e9;  // 通す上限までいちばん余裕が無かったボトル
   for (int deg = 0; deg < 360; deg += 5) {
     for (double r = 0.0; r <= reach + 1e-9; r += reach / 8.0) {
@@ -70,14 +79,8 @@ int main() {
       double centerMm = 0.0;
       toBearing(side, ahead, bearingDeg, centerMm);
       const double surfaceMm = centerMm - field::kBottleRadiusMm;  // ソナーは手前の面を見る
-      if (bearingDeg < kMinBearingDeg) {
-        ++blindBottles;  // 手前側なので落ちる。落ちることも確かめておく
-        assert(!pass(bearingDeg, surfaceMm));
-        ++checked;
-        continue;
-      }
       assert(pass(bearingDeg, surfaceMm));
-      // 手前側は見ないので、TRAWが近く出たぶんは0mmまで詰まってよい
+      // TRAWが近く出たぶんは0mmまで詰まってよい
       // （doc/team/引き継ぎ_距離の信頼性判定.md §2.2 の実測は -57.5 / +65.5mm）。
       assert(pass(bearingDeg, (surfaceMm - 57.5 > 0.0) ? (surfaceMm - 57.5) : 0.0));
       // TRAWが遠めに読んだとき、どこまでなら落とさずに済むか（距離を見る方位だけ）
@@ -126,19 +129,36 @@ int main() {
     assert(!pass(static_cast<double>(deg), 2000.0));
   }
 
-  // ── 3. 正面寄りは距離によらず落ちる ──
-  for (int deg = 0; deg < static_cast<int>(kMinBearingDeg); ++deg) {
-    assert(!pass(static_cast<double>(deg), 100.0));
-    assert(!pass(static_cast<double>(deg), 300.0));
+  // ── 3. 緑エリアの障害物の面より奥は落ちる ──
+  // 面そのもの、面より奥、そして安全代のぶん手前までが落ちること。
+  for (int deg = 0; deg < static_cast<int>(kObstacleMaxBearingDeg); ++deg) {
+    const double bearing = static_cast<double>(deg);
+    const double face = field::obstacleFaceMm(kSonarAheadMm, bearing, kObstacleFaceMm,
+                                              kObstacleTiltDeg);
+    assert(isObstacle(bearing, face));
+    assert(isObstacle(bearing, face + 100.0));
+    assert(isObstacle(bearing, face - kObstacleMarginMm));
+    // 敷居より手前は残る。ここが以前は方位ごと落ちていた
+    assert(!isObstacle(bearing, face - kObstacleMarginMm - 1.0));
+  }
+  // 面は方位とともに奥へ逃げるので、探せる範囲が広がっていく
+  const double nearFace = field::obstacleFaceMm(kSonarAheadMm, 0.0, kObstacleFaceMm,
+                                                kObstacleTiltDeg);
+  const double farFace = field::obstacleFaceMm(kSonarAheadMm, kObstacleMaxBearingDeg - 1.0,
+                                               kObstacleFaceMm, kObstacleTiltDeg);
+  assert(farFace > nearFace);
+  // 障害物の見える方位より先では、どんなに遠くても落とさない
+  for (int deg = static_cast<int>(kObstacleMaxBearingDeg); deg <= 180; ++deg) {
+    assert(!isObstacle(static_cast<double>(deg), 10000.0));
   }
   // エコー無し(-1)は通さない
   assert(!pass(view.centerDeg, -1.0));
 
   std::printf(
       "test_sumo_field: OK（土俵 方位%.1f度±%.1f度 距離%.1fmm／ボトル %d 通り／"
-      "うち手前側で落とす %d 通り（土俵の手前側 %.0f度は見ない）／"
+      "障害物の面 方位0度で%.0fmm→%.0f度で%.0fmm（そのぶん手前を探せる）／"
       "TRAWが遠めに出ても落とさない幅 %.0fmm／70度以降の緑 最短 %.0fmm）\n",
-      view.centerDeg, view.halfDeg, view.distanceMm, checked, blindBottles, blindDeg,
-      worstBottleMm, nearestFarGreenMm);
+      view.centerDeg, view.halfDeg, view.distanceMm, checked, nearFace,
+      kObstacleMaxBearingDeg - 1.0, farFace, worstBottleMm, nearestFarGreenMm);
   return 0;
 }

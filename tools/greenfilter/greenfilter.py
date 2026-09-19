@@ -35,7 +35,7 @@ from typing import Dict, List, Optional, Tuple
 
 # ── src/Plans/Sumo.cpp と同じ値 ────────────────────────────────────────
 kSonarAheadMm = 90.0        # 回転中心からソナーまで（前が正）
-kScanMinBearingDeg = 46.0   # ここから先は障害物が無いので、敷居をかけない
+kObstacleMaxBearingDeg = 46.0  # ここから先は障害物が無いので、敷居をかけない
 # ── 敷居の安全代 ───────────────────────────────────────────────────────
 # 当てはめた式は実測の面より数mm遠くへ出ることがある（report が実測値を出す）。
 # そのぶんと、置き方のばらつきを見込んで手前に倒す。
@@ -57,9 +57,9 @@ def surface_mm(bearing_deg: float, p_mm: float, tc_deg: float) -> float:
 def cutoff_mm(bearing_deg: float, p_mm: float, tc_deg: float) -> float:
     """その方位で「これ以上は緑エリアの障害物」とみなす距離。
 
-    敷居をかけない方位（kScanMinBearingDeg 以上）は -1 を返す。
+    敷居をかけない方位（kObstacleMaxBearingDeg 以上）は -1 を返す。
     """
-    if bearing_deg >= kScanMinBearingDeg:
+    if bearing_deg >= kObstacleMaxBearingDeg:
         return -1.0
     return surface_mm(bearing_deg, p_mm, tc_deg) - kCutMarginMm
 
@@ -119,17 +119,17 @@ def nearest_by_deg(samples: List[Tuple[int, float]], smooth_deg: int = 3) -> Dic
 
 
 def report(path: Path) -> None:
-    samples = [(d, mm) for d, mm in read_log(path) if 0 <= d < kScanMinBearingDeg]
+    samples = [(d, mm) for d, mm in read_log(path) if 0 <= d < kObstacleMaxBearingDeg]
     print(f"===== {path.name}")
     near = nearest_by_deg(samples)
     if len(near) < 4:
-        print(f"  方位0〜{kScanMinBearingDeg:.0f}度のエコーが少なすぎて面を当てはめられない")
+        print(f"  方位0〜{kObstacleMaxBearingDeg:.0f}度のエコーが少なすぎて面を当てはめられない")
         return
 
     degs = sorted(near)
     p, tc, mean_err, worst = fit_surface(near)
     dropped = sum(1 for d, mm in samples if drops(d, mm, p, tc))
-    print(f"  方位0〜{kScanMinBearingDeg:.0f}度のエコー {len(samples)}件"
+    print(f"  方位0〜{kObstacleMaxBearingDeg:.0f}度のエコー {len(samples)}件"
           f"（方位 {degs[0]}〜{degs[-1]}度  読み {min(near.values()):.0f}〜{max(near.values()):.0f}mm）")
     print(f"  面の式  d(θ) = {p:.0f}/cos(max(0, θ-{tc:.0f}度)) - {kSonarAheadMm:.0f}")
     verdict = ("足りている" if worst < kCutMarginMm else "⚠ 足りない。kCutMarginMm を増やすこと")

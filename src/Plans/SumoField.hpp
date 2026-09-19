@@ -114,5 +114,38 @@ inline bool maybeBottle(double centerAheadMm, double sonarAheadMm, double bearin
   return distanceMm < green - greenMarginMm;
 }
 
+// ══ 緑エリアの障害物の面 ══════════════════════════════════════════════
+// 上の maybeBottle と違い、ここは **コースの寸法を使わない**。障害物は不透明なので、
+// その手前の面より奥には「障害物そのもの」か「その陰」しかない。面の位置は実機の
+// ログが直に教えてくれるので、境目の寸法を持ち出す必要がない。
+//
+// ⚠️ ここに渡す距離は **ソナーの読みそのまま**（kRawToFieldMm を掛けない）。
+//    面の値を実機のログから当てはめていて、そのログが読みの空間だから。
+//    上の maybeBottle はコースの実寸で受け取る。混ぜないこと。
+//
+// 面は平ら1枚として、回転中心からの垂線 faceMm と、その垂線の向き tiltDeg で表す。
+// ソナーのビームには幅があるので、垂線の足がビームに入っているあいだは最近点が
+// 動かず、読みが平らになる。fmax(0, …) がその平らな部分をつくる。
+//
+// 当てはめは tools/greenfilter/greenfilter.py が出す。
+
+// その方位で、障害物の手前の面をソナーが何mmと読むか。
+inline double obstacleFaceMm(double sonarAheadMm, double bearingDeg, double faceMm,
+                             double tiltDeg) {
+  const double offRad = std::fmax(0.0, bearingDeg - tiltDeg) * M_PI / 180.0;
+  return faceMm / std::cos(offRad) - sonarAheadMm;
+}
+
+// このエコーは緑エリアの障害物か。面の marginMm 手前より奥なら、そうとみなす。
+// maxBearingDeg 以降には障害物が無いので、そこから先は何も落とさない。
+inline bool isGreenObstacle(double sonarAheadMm, double bearingDeg, double rawDistanceMm,
+                            double maxBearingDeg, double faceMm, double tiltDeg,
+                            double marginMm) {
+  if (bearingDeg >= maxBearingDeg) {
+    return false;
+  }
+  return rawDistanceMm >= obstacleFaceMm(sonarAheadMm, bearingDeg, faceMm, tiltDeg) - marginMm;
+}
+
 }  // namespace sumofield
 }  // namespace kait
