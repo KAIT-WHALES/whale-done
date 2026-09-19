@@ -26,6 +26,41 @@ constexpr double kMaxScanDeg = 180.0;   // 片道の上限。黒線が来なけ�
 // TRAW換算のmmは実測とのずれが大きいので、絶対値のしきい値で「近い／遠い」を判定しない。
 // ここで使うのは、同じ往復のサンプルどうしの比較（いちばん近い帯はどこか）だけ。
 constexpr double kDetectMaxMm = 1000.0;  // これより遠いエコーは土俵の外（壁など）とみなして捨てる
+
+// 3. 緑エリア（コースの外）のエコーを捨てる
+// 緑エリアには装飾品が不定に置かれる（doc/detail/02_競技規約.md 5.2.1）。装飾品を凹みとして
+// 拾うと、ボトルのない方向へ向き直って突っ込む。そこで探索の記録に入れる前に、
+// コースの外枠より遠いエコーを捨てる（kDetectMaxMm を角度ごとに効かせる版）。
+//
+// 走行体から見たコースの外枠は1本の直線なので、垂線の距離と向きの2つで書ける。
+//   外枠までの距離[mm] = kOutsideBaseMm / cos(探索の角度 - kOutsideNormalDeg)
+//
+// 値は「緑エリアの境目に壁を立てて1往復スイープしたTRAWログ」から当てはめた。
+// 角度[度]とそこで見えた最短距離[mm]の実測は次のとおりで、上の式との差は約4mm:
+//   0:325  5:325  10:325  15:328  20:330  25:335  30:339  35:348  40:358
+//
+// **この式を効かせるのは50度までに限る。** 壁のエコーが返るのは0〜42度までで
+// （それより横を向くと壁に斜めに当たり、エコーが返ってこない）、50度までは同じ直線の
+// 延長として使う。51度から先で打ち切るのは、そこで外枠が角を曲がって急に遠くなり、
+// 直線のまま延ばすと実際よりずっと内側を切ってしまうからである（コース画像で確かめると
+// 55〜70度で灰色の円の外側を削り、そこに立つボトルを捨ててしまう）。
+// 分からない角度では絞らず、これまでどおり kDetectMaxMm に任せる。
+//
+// 0〜50度では、しきい値が灰色の円の外端より13mm以上外にある（＝ボトルが置かれうる
+// 場所は全部残る）ことをコース画像（tools/sim/course/）の上で確かめてある。
+// ついでに、43〜49度に出ていたTRAW=1563µs（527mm）も落ちる。これは距離ではなく
+// 測距失敗時の固定値で（doc/team/引き継ぎ_距離の信頼性判定.md §2.3）、
+// 残すと幅7度の偽の凹みになる。
+//
+// 探索の角度目盛り（scanBearing）で持つので、L/Rコースどちらでも同じ値が使える
+// （フィールドが線対称で、探索のまわる向きも左右で入れ替わるため）。
+// 効く角度を広げたいときは、壁をもっと横まで立てて取り直し、下の From/To を広げること。
+constexpr bool kDropOutsideCourse = true;   // 緑エリアのエコーを捨てる
+constexpr double kOutsideBaseMm = 326.0;    // 外枠までの垂線の距離[mm]
+constexpr double kOutsideNormalDeg = 12.5;  // その垂線の向き[度]（探索の角度目盛り）
+constexpr double kOutsideMarginMm = 15.0;   // 外枠のこれだけ手前から「外」とみなす
+constexpr double kOutsideFromDeg = -10.0;   // 絞る角度の下限（出だしの行き過ぎぶん）
+constexpr double kOutsideToDeg = 50.0;      // 絞る角度の上限（外枠が角を曲がる手前）
 // 黒線を「片道ぶん回りきった合図」として認めはじめる角度。
 // 探索を始める時点で走行体は黒線の上にいて、その場旋回でカラーセンサが描くのは
 // 回転中心のまわりの小さな円なので、少し回ったくらいではまだ線の上＝黒のまま。
@@ -81,10 +116,28 @@ double scanOriginDeg = 0.0;     // 往路を始めたときの robot().rotatedDe
 double scanDirSign = 1.0;       // 探索でまわる向き（rotatedDeg が増える向きなら +1）
 double bottleBearingDeg = 0.0;  // 見つけたボトルの方位（基準からの角度。探索方向が正）
 double bottleDistanceMm = -1.0; // その凹みの最短距離[mm]（ログ用）
+int outsideCount = 0;           // 緑エリアとして捨てたエコーの数（ログ用）
 
 // 探索を始めてから振った角度[度]。往路も復路も同じ目盛りで見る（0＝基準の向き、180＝真後ろ）。
 double scanBearing() {
   return scanDirSign * (robot().rotatedDeg - scanOriginDeg);
+}
+
+// このエコーは緑エリア（コースの外）のものか。
+// コースの外枠は直線なので、正面から角度が開くほど遠くに見える（1/cos）。
+// 壁を実測できた角度の外では外枠の位置が分からないので、絞らない（＝捨てない）。
+bool isOutsideCourse(double bearingDeg, double mm) {
+  if (!kDropOutsideCourse) {
+    return false;
+  }
+  if (bearingDeg < kOutsideFromDeg || bearingDeg > kOutsideToDeg) {
+    return false;  // 外枠の位置を当てにできない角度
+  }
+  constexpr double kPi = 3.14159265358979323846;
+  const double borderMm =
+      kOutsideBaseMm / std::cos((bearingDeg - kOutsideNormalDeg) * kPi / 180.0) -
+      kOutsideMarginMm;
+  return mm >= borderMm;
 }
 
 // 毎周期の記録。いま向いている角度のビンに、見えた距離のうち最短のものを残す。
@@ -93,7 +146,12 @@ void recordScan() {
   if (mm < 0.0 || mm > kDetectMaxMm) {
     return;  // エコーなし、または土俵の外
   }
-  const int bin = static_cast<int>(std::lround(scanBearing()));
+  const double bearingDeg = scanBearing();
+  if (isOutsideCourse(bearingDeg, mm)) {
+    ++outsideCount;
+    return;  // 緑エリアの装飾品や壁。ボトルと間違えないよう記録に入れない
+  }
+  const int bin = static_cast<int>(std::lround(bearingDeg));
   if (bin < 0 || bin >= kScanBins) {
     return;  // 行き過ぎ・戻り過ぎ
   }
@@ -116,7 +174,8 @@ void decideBottleBearing() {
     }
   }
   if (nearest < 0.0) {
-    robot().print("  探索: 何も見えなかった（未発見）\n");
+    robot().print("  探索: 何も見えなかった（未発見。緑エリアとして捨てた %d 件）\n",
+                  outsideCount);
     return;
   }
 
@@ -147,9 +206,9 @@ void decideBottleBearing() {
   bottleFound = true;
   bottleBearingDeg = (bestStart + bestEnd) / 2.0;
   bottleDistanceMm = nearest;
-  robot().print("  探索: 凹みの中心 %d度 幅 %d度 最短 %dmm\n",
+  robot().print("  探索: 凹みの中心 %d度 幅 %d度 最短 %dmm（緑エリアとして捨てた %d 件）\n",
                 static_cast<int>(bottleBearingDeg), bestEnd - bestStart,
-                static_cast<int>(bottleDistanceMm));
+                static_cast<int>(bottleDistanceMm), outsideCount);
 }
 
 // 片道の折り返し・終了に使う黒線検知。
@@ -203,6 +262,7 @@ void makeSumoPlan(Plan& plan) {
           scanBinMm[bin] = -1.0;
         }
         scanOriginDeg = robot().rotatedDeg;
+        outsideCount = 0;
         scanDirSign = (scanPower < 0) ? 1.0 : -1.0;  // .spin は +で右まわり＝rotatedDegは減る
       })
       .spin(scanPower)
