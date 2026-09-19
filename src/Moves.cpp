@@ -214,8 +214,9 @@ Step& Step::lineTrace(int power, Edge edge, double kp, double ki, double kd) {
   // PID制御。積分値と前回のズレは、この区間のあいだ持ち越す
   double integral = 0.0;
   double previousError = 0.0;
-  // 反対側のエッジをなぞるには、曲がる向きを丸ごと逆にすればよい
-  const double sign = (edge == Edge::Right) ? 1.0 : -1.0;
+  // 反対側のエッジをなぞるには、曲がる向きを丸ごと逆にすればよい。
+  // 実機のモータ方向に合わせ、Edge::Leftを+1、Edge::Rightを-1として扱う。
+  const double sign = (edge == Edge::Left) ? 1.0 : -1.0;
   return move([power, integral, previousError, sign, kp, ki, kd]() mutable {
     const double error = robot().color.getReflection() - robot().targetBrightness;
     integral += error * robot().deltaSec;
@@ -283,14 +284,21 @@ Step& Step::armTo(double deg, int power, double toleranceDeg) {
   // turnTo() と同じ形のP制御。目標角度は区間の開始時に1回だけ決める。
   auto target = std::make_shared<double>(0.0);
   auto previousDeg = std::make_shared<double>(0.0);
+  auto lastLogSec = std::make_shared<double>(-1.0);
 
-  onStart([target, deg, previousDeg] {
+  onStart([target, deg, previousDeg, lastLogSec, power, toleranceDeg] {
     *target = deg;
     *previousDeg = robot().motor.getArmEncoder();
-    robot().print("  アーム: 目標 %d度\n", static_cast<int>(*target));
+    *lastLogSec = -1.0;
+    robot().print(
+        "  アーム開始: 現在=%d度 目標=%d度 許容=%d度 出力=%d\n",
+        static_cast<int>(*previousDeg),
+        static_cast<int>(*target),
+        static_cast<int>(toleranceDeg),
+        power);
   });
 
-  move([target, power, previousDeg] {
+  move([target, power, previousDeg, lastLogSec, toleranceDeg] {
     const double current = robot().motor.getArmEncoder();
     const double diff = *target - current;
     const double rate = (current - *previousDeg) / robot().deltaSec;
@@ -300,6 +308,20 @@ Step& Step::armTo(double deg, int power, double toleranceDeg) {
     const int minPower = (diff > 0.0) ? kArmMinPowerUp : kArmMinPowerDown;
     const double command = pdCommand(diff, rate, power, kArmFullPowerDeg, kArmBrake, minPower);
     robot().motor.setArmPower(static_cast<int>(command));
+
+    // 8msごとの全ログは多すぎるため、約100msごとに追従状況を記録する。
+    if (*lastLogSec < 0.0 || robot().stepSec - *lastLogSec >= 0.1) {
+      robot().print(
+          "  アーム追従: 経過=%.2fs 現在=%d度 目標=%d度 差=%d度 速度=%.1f度/s 出力=%d 許容=%d度\n",
+          robot().stepSec,
+          static_cast<int>(current),
+          static_cast<int>(*target),
+          static_cast<int>(diff),
+          rate,
+          static_cast<int>(command),
+          static_cast<int>(toleranceDeg));
+      *lastLogSec = robot().stepSec;
+    }
   });
 
   // 区間が終わると robot().stop() がアームをその角度で保持するので、
