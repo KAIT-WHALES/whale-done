@@ -100,8 +100,11 @@ void makeSumoPlan(Plan& plan) {
 **青だけは起動時に実機で測り直す。** 青ライン直上でじっと止めたときと、
 ライントレース中に白との境目を横切るときとでは見え方がけっこう違うため、
 色相帯だけの固定しきい値だと境目の色を誤検知（または未検知）しやすい。
-`calibrate()`（`src/Calibration.cpp`）が起動のたびに両方を実測し、
+`calibrate()`（`src/Calibration.cpp`）が起動のたびに青ライン直上を実測し、
+境目の見え方は同ファイルの `kBlueEdgeHue` / `kBlueEdgeSat` / `kBlueEdgeVal`
+（コードに固定で書いた値）を使って、両方を含む範囲を
 `robot().blueWindow` に判定窓（h/s/vそれぞれの範囲）として持つ。
+境目で止まらない・止まりすぎるときは、この3つを実機に合わせて直す。
 `.untilColor(Color::Blue)` などはこの窓があればそちらを優先する
 （`src/Color.hpp` の `classifyColor()`）。
 
