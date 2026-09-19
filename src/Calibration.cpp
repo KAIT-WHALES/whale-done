@@ -23,13 +23,13 @@ namespace {
 // 青と白の境目の見え方（5.測定）。以前は起動のたびに実測していたが、
 // センサを境目に半分ずつかける置き方が毎回ばらついて再現しないため、
 // 一度実機で確かめた値をここに固定で書く。ずれていたらこの3つを直す。
-constexpr int kBlueEdgeHue = 205;
-constexpr int kBlueEdgeSat = 45;
-constexpr int kBlueEdgeVal = 60;
+constexpr int kBlueEdgeHue = 212;
+constexpr int kBlueEdgeSat = 57;
+constexpr int kBlueEdgeVal = 76;
 // 青の判定窓（5.測定）。青ライン直上の実測値と上の境目の値の範囲に、これだけ余裕を足す。
 constexpr int kBlueHueMargin = 3;
-constexpr int kBlueSatMargin = 5;
-constexpr int kBlueValMargin = 5;
+constexpr int kBlueSatMargin = 7;
+constexpr int kBlueValMargin = 7;
 // ═════════════════════════════════════════════════════════════════
 
 void connectBluetooth() {
