@@ -1,5 +1,6 @@
 // 走り方（.straight / .lineTrace / .spin / .turnTo / .armTo / .stay）と、
-// センサを見る終了条件（.untilBlackLine / .untilColor / .untilColorCount / .untilNear）の中身。
+// センサを見る終了条件（.untilBlackLine / .untilColor / .untilColorCount / .untilNear /
+// .untilArmStall）の中身。
 //
 // モータへの出力はすべてこのファイルにある。動きを調整したいときはここを見る。
 #include <algorithm>
@@ -45,6 +46,13 @@ constexpr double kArmBrake = 0.14;
 // 上げる向きは重力に逆らうぶん、下げる向きより多く要る。
 constexpr int kArmMinPowerUp = 25;    // 実機で調整。それでも上がりきらないなら power 自体も上げる
 constexpr int kArmMinPowerDown = 15;  // 実機で調整
+
+// アームの押し当て検知（untilArmStall）。機械的な下限へ押し当てるときのように、
+// 目標角度まで届かないまま止まる使い方で、届くのを待たずに次の区間へ進むために使う。
+// 出力は出ているのにエンコーダがほとんど動かない状態が続いたら「押し当たった」とみなす。
+constexpr double kArmStallDegPerSec = 20.0;  // これ以下の速さなら止まっているとみなす
+constexpr int kArmStallHits = 15;            // 続けてこの周期ぶん（8ms×15＝約0.12秒）で成立
+constexpr double kArmStallIgnoreSec = 0.2;   // 動き出す前に成立しないよう、開始直後は見ない
 
 // 色の検知（untilColor / untilColorCount）。何周期続けて同じ色を見たら成立とするか。
 // 3で24ms・走行7.5mm程度（実機ではノイズで1〜2周期途切れることがあり、実測で3に決めた）。
@@ -309,6 +317,34 @@ Step& Step::armTo(double deg, int power, double toleranceDeg) {
         return std::abs(*target - robot().motor.getArmEncoder()) <= toleranceDeg;
       },
       "アームが目標角度に到達");
+}
+
+// 押し当てで止まったことを、エンコーダの動きの小ささで見る。1周期の読み違いや
+// 動き出しの前で成立しないよう、開始直後は見ず、遅い状態が続いたときだけ成立させる。
+Step& Step::untilArmStall() {
+  auto previousDeg = std::make_shared<double>(0.0);
+  auto hits = std::make_shared<int>(0);
+  onStart([previousDeg, hits] {
+    *previousDeg = robot().motor.getArmEncoder();
+    *hits = 0;
+  });
+
+  return until(
+      [previousDeg, hits]() {
+        const double current = robot().motor.getArmEncoder();
+        const double rate = std::abs(current - *previousDeg) / robot().deltaSec;
+        *previousDeg = current;
+        if (robot().stepSec < kArmStallIgnoreSec) {
+          return false;
+        }
+        *hits = (rate <= kArmStallDegPerSec) ? *hits + 1 : 0;
+        if (*hits < kArmStallHits) {
+          return false;
+        }
+        robot().print("  アーム: 押し当てて停止（%d度）\n", static_cast<int>(current));
+        return true;
+      },
+      "アームが押し当てで停止");
 }
 
 Step& Step::untilBlackLine(double afterMm) {

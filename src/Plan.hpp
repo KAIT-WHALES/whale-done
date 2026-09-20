@@ -50,6 +50,7 @@ namespace kait {
 //   .untilNear()          距離センサに何か見えた（存在判定。距離のmm値は見ない。角度が定まらない探索向き）
 //   .untilNear(変数)      同上。見えたら変数を true にする（見えなければ false）
 //   .untilClose(mm)       距離センサの実測距離がその距離以下になった（正面から近づく接近向き）
+//   .untilArmStall()      アームが押し当たって止まった（目標角度に届かない押し当て向き）
 //   .until([]{ ... })     自作の終了条件（trueを返したら次の区間へ）
 //   ※ .turnTo() と .armTo() は「目標に着いたら止まる」が自動でつく。
 //     .turnTo() には「5秒たっても着かなければあきらめる」保険も自動でつく。
@@ -114,6 +115,7 @@ class Step {
   Step& untilNear();
   Step& untilNear(bool& found);
   Step& untilClose(double mm);
+  Step& untilArmStall();
   Step& until(Until condition, const char* reason = "自作の条件");
 
   // ── そのほか ──

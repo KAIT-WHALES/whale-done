@@ -27,6 +27,8 @@ constexpr double kPickupMaxMm = 400.0;
 
 // 3. アーム下げ（機械的な0より深く狙って下限へ押し当て、確実にコース面へ戻す。実測値）
 // ボトルを掴んだ後は、原点位置（完全に下がった位置）へ戻す。
+// 下限へ押し当てる形なので、ボトルの重さなどで目標角度まで届かないことがある。
+// 押し当たって止まったら（.untilArmStall）そこで次へ進み、時間切れはその保険。
 constexpr double kArmLoweredDeg = 0.0;
 constexpr double kArmLowerTimeoutSec = 4.0;
 
@@ -73,7 +75,13 @@ constexpr double kClearBlueLineMm = 150.0;
 // 保険：この距離まで動いても次の青線が見つからなければ打ち切る（青線の間隔より十分長く）。
 constexpr double kReturnMaxMm = 500.0;
 
-// 8. 停止
+// 10. 終了姿勢。左右を逆転させたその場旋回で180度回す（ジャイロの目標角へ向き直る
+// turnTo だと、真後ろは左右どちらへ回っても同じ距離で回る向きが決まらないため）。
+constexpr int kFinishSpinPower = 40;
+constexpr double kFinishSpinDeg = 180.0;
+constexpr double kFinishSpinMaxSec = 5.0;  // 回りきらなかったときの保険（turnTo の時間切れと同じ役目）
+
+// 11. 停止
 constexpr double kStopSec = 0.5;
 // ═════════════════════════════════════════════════════════════════
 
@@ -138,8 +146,11 @@ void makeBottleCarryPlan(Plan& plan) {
       .untilMm(60.0);
 
   // 3. アームを下げてボトルを掴む。センサがコース面に戻る。
+  //    下限（原点）へ押し当てる形なので、目標角度まで届かないことがある。
+  //    押し当たって止まったら（.untilArmStall）、時間切れを待たずに次へ進む。
   plan.step("3_アーム下げ")
       .armTo(kArmLoweredDeg, kArmPower)
+      .untilArmStall()
       .untilSec(kArmLowerTimeoutSec);
 
   // 4-a. 1本目の青線まで運搬する（走り出しのエッジ）。
@@ -250,10 +261,14 @@ void makeBottleCarryPlan(Plan& plan) {
       .untilColorCount(Color::Blue, 1)
       .untilMm(kReturnMaxMm);  // 保険：見つからなくても止まる
 
-  // 10. 来た向きと逆（ガレージ側＝スタートと反対側）へ180度その場旋回して向く。
-  //     ここは色によらず、青エリアの前の青線の上で行う。
+  // 10. 来た向きと逆（ガレージ側＝スタートと反対側）へ180度その場旋回（左右のモータを
+  //     逆転させて回る）して向く。ここは色によらず、青エリアの前の青線の上で行う。
+  //     ドロップゾーンとは反対まわりに回す（.spin は +で右まわり。ゾーンへの旋回(5)が
+  //     side * -90度なので、その逆まわりが -side になる）。
   plan.step("10_終了姿勢")
-      .turnTo([preTurnDeg] { return normalizeDeg(*preTurnDeg + 180.0); }, kFinishTurnPower);
+      .spin(static_cast<int>(-side * kFinishSpinPower))
+      .untilDeg(kFinishSpinDeg)
+      .untilSec(kFinishSpinMaxSec);
 
   // 11. 結果を確認できるよう、その場で完全停止する。
   plan.step("11_停止")
