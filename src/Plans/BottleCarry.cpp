@@ -202,6 +202,10 @@ void makeBottleCarryPlan(Plan& plan) {
       .straight(kZoneEntryPower)
       .untilMm(kZoneEntryMm);
 
+
+  plan.step("7_1リリース後退")
+      .straight(-kReleasePower)
+      .untilMm(100.0);
   // 7. ボトルはその場に置いたまま、後退するだけで離れる。
   //    絶対制約：判定はリザルトポイント提示時なので、置いた後に触れて
   //    倒すと不成立になる。アームは動かさない。
@@ -232,7 +236,7 @@ void makeBottleCarryPlan(Plan& plan) {
   // 9-a. 黄・青：スタート側を向いたまま、青エリアの前の青線を抜けて終わる。
   plan.step("9-a_青エリアの前の青線を抜ける")
       .skipIf([] { return blueLineDelta() < 0; })
-      .lineTrace(kReturnPower, flippedEdge)
+      .lineTrace(kReturnPower, startEdge)
       .untilPastColor(Color::Blue, [] { return blueLineDelta() + 1; })
       .untilMm(kReturnMaxMm);  // 保険：抜けられなくても止まる
 
@@ -248,14 +252,14 @@ void makeBottleCarryPlan(Plan& plan) {
   // 9-c. 赤：下りながら、行き過ぎたぶんの青線を抜ける。
   plan.step("9-c_青エリアの前の青線まで下る")
       .skipIf([] { return blueLineDelta() >= 0; })
-      .lineTrace(kReturnPower, startEdge)
+      .lineTrace(kReturnPower, flippedEdge)
       .untilPastColor(Color::Blue, [] { return -blueLineDelta(); })
       .untilMm(kReturnMaxMm);  // 保険：抜けられなくても止まる
 
   // 9-d. 赤：次のその場旋回でセンサが青線を飛び越さないよう、少しだけ離れる。
   plan.step("9-d_青線から離れる")
       .skipIf([] { return blueLineDelta() >= 0; })
-      .lineTrace(kReturnPower, startEdge)
+      .lineTrace(kReturnPower, flippedEdge)
       .untilMm(kClearBlueLineMm);
 
   // 9-e. 赤：スタート側（運搬してきた向き）へ向き直す。9-bで回したのと逆まわりに戻す。
