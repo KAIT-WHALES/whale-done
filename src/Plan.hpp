@@ -29,6 +29,8 @@ namespace kait {
 //   .straightByGyro(power)        走り出しの向きをジャイロで保ちながら進む
 //   .straightByGyro(power, deg)   決めた向き（turnToと同じ絶対角）を保ちながら進む
 //   .straightByGyro(power, []{ ... })  向きが走る直前まで決まらないとき
+//   .straightByBoth(power)        合わせわざ。エンコーダとジャイロの両方で向きを見ながら進む
+//   .straightByBoth(power, deg)   同上。保つ向きを渡す（[]{ ... } でも渡せる）
 //   .lineTrace(power)             黒線をなぞって進む（既定：右エッジ）
 //   .lineTrace(power, Edge::Left) 黒線の反対側（左エッジ）をなぞって進む
 //   .lineTrace(power, edge, kp, ki, kd)  PID（src/Moves.cppの既定値）をこの区間だけ変える
@@ -101,6 +103,9 @@ class Step {
   Step& straightByGyro(int power);     // 走り出しの向きを保って進む
   Step& straightByGyro(int power, double deg);                 // 決めた向きを保って進む
   Step& straightByGyro(int power, std::function<double()> deg);  // 向きが走る直前まで決まらないとき
+  Step& straightByBoth(int power);     // 両方で向きを見て進む（合わせわざ）
+  Step& straightByBoth(int power, double deg);
+  Step& straightByBoth(int power, std::function<double()> deg);
   Step& lineTrace(int power, Edge edge = Edge::Right);
   Step& lineTrace(int power, Edge edge, double kp, double ki, double kd);  // PIDをその区間だけ変える
   Step& spin(int power);

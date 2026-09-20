@@ -1,7 +1,8 @@
 // 台本の書き方の見本。新しい難所を作るときはこのファイルをコピーする。
 //
 // 覚えることは2つだけ。
-//   1. どう走るか   … straight / straightByEncoder / straightByGyro / lineTrace / spin / turnTo / stay
+//   1. どう走るか   … straight / straightByEncoder / straightByGyro / straightByBoth
+//                     / lineTrace / spin / turnTo / stay
 //   2. いつ止まるか … until で始まるもの（何個でも書ける。書いた順が優先度）
 //
 // 書き方の一覧は src/Plan.hpp の先頭にある。
@@ -26,6 +27,12 @@ void makeSamplePlan(Plan& plan) {
   // .straightByGyro(40, 0) のように向きを渡すと、その向き（turnToと同じ絶対角）を保つ。
   plan.step("1c_向きを保って前進")
       .straightByGyro(40)
+      .untilMm(300.0);
+
+  // 合わせわざ。エンコーダの滑らかさとジャイロのほんとうの向きを両方つかう。
+  // まっすぐ走ってほしい区間は、迷ったらこれでよい。
+  plan.step("1d_合わせわざで前進")
+      .straightByBoth(40)
       .untilMm(300.0);
 
   // その場で右に90度回る。回りすぎないよう、3秒たったらあきらめる保険もつける。
