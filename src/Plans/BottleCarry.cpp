@@ -16,8 +16,8 @@ namespace {
 
 // 1. アーム上げ
 constexpr double kArmRaisedDeg = 90.0;  // 実測値
-constexpr int kArmPower = 55;
-constexpr double kArmRaiseTimeoutSec = 3.0;
+constexpr int kArmPower = 80;
+constexpr double kArmRaiseTimeoutSec = 8.0;
 
 // 2. ボトル色識別（アームを上げたまま直進する。ライントレースは不可）
 constexpr int kPickupPower = 40;
@@ -37,7 +37,7 @@ constexpr int kFallbackLineCount = 1;  // 判別失敗時（デリバリー1点�
 
 // 4-b. きついカーブ。powerを下げるだけでは曲がりきれなかったため、
 // このカーブだけP（とD）を通常のライントレース（src/Moves.cppのkLineKp等）より強めてある。
-constexpr double kCurveKp = 0.75;
+constexpr double kCurveKp = 0.85;
 constexpr double kCurveKi = 0.0;
 constexpr double kCurveKd = 0.03;
 
@@ -46,6 +46,7 @@ constexpr double kZoneTurnDeg = -90.0;
 constexpr int kZoneTurnPower = 40;
 constexpr int kZoneEntryPower = 40;
 constexpr double kZoneEntryMm = 150.0;
+constexpr int EdgeTurnPower = 40;
 
 // 5. リリース後退
 constexpr int kReleasePower = 40;
@@ -86,7 +87,7 @@ void makeBottleCarryPlan(Plan& plan) {
   const double side = robot().courseSign();
 
   // なぞるエッジ。走り出しはLコースが左エッジ、Rコースが右エッジ。
-  const Edge startEdge = (side == -1.0) ? Edge::Left : Edge::Right;
+  const Edge startEdge = (side == 1.0) ? Edge::Left : Edge::Right;
   // 1本目の青線を越えたら、そこから先は反対側のエッジをなぞる。
   const Edge flippedEdge = (startEdge == Edge::Left) ? Edge::Right : Edge::Left;
 
@@ -118,17 +119,24 @@ void makeBottleCarryPlan(Plan& plan) {
 
   // 4-a. 1本目の青線まで運搬する（走り出しのエッジ）。
   plan.step("4-a_1本目までの青線まで運搬")
-        .lineTrace(kCarryPower, startEdge)
+         .lineTrace(45, startEdge, kCurveKp, kCurveKi, kCurveKd)
         .untilColor(Color::Blue);
+
+  plan.step("青抜けて安定するまでまつ")
+        .lineTrace(kCarryPower, startEdge)
+        .untilMm(50.0);
+
+  plan.step("4-a1_えっじきりかえ")
+        .turnTo(5.0, EdgeTurnPower);
 
   // 1本目の青線を越えたところで、なぞるエッジを反対側へ入れ替える。
   plan.step("テスト距離指定直進")
         .lineTrace(kCarryPower, flippedEdge)
-        .untilMm(150.0);
+        .untilMm(130.0);
 
   // 4-b. きついカーブまで運搬する。powerを下げるだけでは曲がりきれないため、PIDも強める。
   plan.step("4-b_きついカーブまで運搬")
-      .lineTrace(kCarryPower, flippedEdge, kCurveKp, kCurveKi, kCurveKd)
+      .lineTrace(30, flippedEdge, 0.75, kCurveKi, kCurveKd)
       .untilMm(899.0);
 
   // 4-c. ボトルカラーに対応した青線の本数目まで運搬する。
