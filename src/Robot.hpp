@@ -82,6 +82,7 @@ struct Robot {
 
  private:
   // update() が差分を取るために覚えておく値
+  double prevHeadingDeg_ {0.0};  // ジャイロの生の値（headingDeg は補正後なので別に持つ）
   int32_t prevLeftCount_ {0};
   int32_t prevRightCount_ {0};
   bool initialized_ {false};
