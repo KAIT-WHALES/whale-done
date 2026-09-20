@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>キャリブレーション型紙（A4・等倍） · whale-done</title>
+<style>
+  /* A4を等倍で印刷するための設定。用紙サイズと余白をここで決める（ブラウザの
+     「用紙に合わせる」を切って100%で印刷すること。1目盛=1mmで刷られる）。 */
+  @page { size: A4 portrait; margin: 0; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #e8e9ec;
+    color: #000;
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .hint {
+    max-width: 210mm;
+    margin: 0 auto;
+    padding: 14px 6mm;
+    font-size: 14px;
+    line-height: 1.7;
+    background: #fff;
+    border-bottom: 2px solid #c33;
+  }
+  .hint h1 { font-size: 16px; margin: 0 0 6px; }
+  .hint code { background: #eef; padding: 0 3px; border-radius: 3px; }
+  .hint ol { margin: 6px 0 0; padding-left: 1.3em; }
+  .sheet {
+    width: 210mm;
+    height: 297mm;
+    margin: 10px auto;
+    background: #fff;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
+  }
+  .sheet svg { display: block; width: 210mm; height: 297mm; }
+  /* 図形の共通の見え方（印刷しても薄くならない太さにする） */
+  svg text { font-family: inherit; fill: #000; }
+  .tick { stroke: #000; stroke-width: .25; }
+  .tick5 { stroke: #000; stroke-width: .3; }
+  .tick10 { stroke: #000; stroke-width: .5; }
+  .guide { stroke: #aaa; stroke-width: .3; fill: none; }
+  .guide-dash { stroke: #aaa; stroke-width: .3; fill: none; stroke-dasharray: 2 2; }
+  .heavy { stroke: #000; stroke-width: .8; fill: none; }
+  .wheel { stroke: #000; stroke-width: 1.4; }
+  .cut { stroke: #000; stroke-width: .4; fill: none; stroke-dasharray: 3 2; }
+  .tape { fill: #ddd; stroke: #999; stroke-width: .3; }
+  @media print {
+    body { background: #fff; }
+    .hint { display: none; }
+    .sheet { margin: 0; box-shadow: none; page-break-after: always; break-after: page; }
+    .sheet:last-of-type { page-break-after: auto; break-after: auto; }
+  }
+</style>
+</head>
+<body>
+
+<div class="hint">
+  <h1>キャリブレーション型紙（A4・等倍）</h1>
+  <p><strong>必ず等倍（100%）で印刷してください。</strong>ブラウザの印刷画面で「用紙に合わせる / 拡大縮小: 100%」「余白: なし」にします。
+  刷ったら各ページの <code>印刷確認</code> の線をものさしで測り、<strong>100mm</strong> なら等倍です（違ったら縮尺が狂っているので刷り直し）。</p>
+  <ol>
+    <li><b>1ページ目：角度（分度器）</b> どんな角度でも読める。ふつうはこれ</li>
+    <li><b>2ページ目：角度（拡大目盛）</b> 360の倍数だけ回すとき用。0.5度まで読める</li>
+    <li><b>3ページ目：距離（スタート基準線）</b> 走り出す位置を決める</li>
+    <li><b>4ページ目：距離（到達点スケール）</b> 目標との差をmmで直接読む</li>
+  </ol>
+  <p>紙の上で旋回させると紙がずれるので、<strong>4隅をテープで床に留めてから</strong>走らせること。
+  読んだ値は <code>make calib</code> の画面に入れます（手順は <code>doc/calibration.md</code>）。</p>
+</div>
+
+<!-- ───────────────────────── 1. 角度（分度器） ───────────────────────── -->
+<div class="sheet"><svg id="p1" viewBox="0 0 210 297"></svg></div>
+
+<!-- ───────────────────────── 2. 角度（拡大目盛） ──────────────────────── -->
+<div class="sheet"><svg id="p2" viewBox="0 0 210 297"></svg></div>
+
+<!-- ──────────────────────── 3. 距離（スタート基準線） ─────────────────── -->
+<div class="sheet"><svg id="p3" viewBox="0 0 210 297"></svg></div>
+
+<!-- ──────────────────────── 4. 距離（到達点スケール） ─────────────────── -->
+<div class="sheet"><svg id="p4" viewBox="0 0 210 297"></svg></div>
+
+<script>
+// 図はすべて 1単位 = 1mm で描く（viewBox が 210×297 = A4の実寸）。
+const NS = "http://www.w3.org/2000/svg";
+const TREAD_MM = 120;  // 左右の車輪の間隔。走行体を実測したらここを直す（tools/sim/World.cpp と同じ値）
+const ARC_R = 150;     // ②の円弧の半径。指針をここまで届かせる
+
+function add(parent, tag, attrs, text) {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
+  if (text !== undefined) el.textContent = text;
+  parent.appendChild(el);
+  return el;
+}
+
+function line(parent, x1, y1, x2, y2, cls) {
+  return add(parent, "line", { x1, y1, x2, y2, class: cls || "tick" });
+}
+
+function label(parent, x, y, text, size, anchor, weight) {
+  return add(parent, "text", {
+    x, y, "font-size": size || 3.5, "text-anchor": anchor || "middle",
+    "font-weight": weight || "normal",
+  }, text);
+}
+
+// 0度を上にして、左まわり（走行体の headingDeg が増える向き）に角度を進めた点。
+// SVGはyが下向きなので、左まわりは x を引く向きになる。
+function polar(cx, cy, r, deg) {
+  const rad = deg * Math.PI / 180;
+  return [cx - Math.sin(rad) * r, cy - Math.cos(rad) * r];
+}
+
+// 用紙の見出しと、等倍で刷れたか確かめる100mmの線
+function frame(svg, title, lines, rulerY) {
+  label(svg, 10, 11, title, 5, "start", "bold");
+  (lines || []).forEach((t, i) => label(svg, 10, 17.5 + i * 4.6, t, 3.2, "start"));
+
+  const y = rulerY || 288;
+  line(svg, 10, y, 110, y, "tick10");
+  line(svg, 10, y - 2.5, 10, y + 2.5, "tick10");
+  line(svg, 110, y - 2.5, 110, y + 2.5, "tick10");
+  for (let mm = 20; mm < 110; mm += 10) line(svg, mm, y, mm, y - 1.8, "tick5");
+  label(svg, 114, y + 1.2, "印刷確認: この線がちょうど100mmなら等倍（違ったら刷り直す）", 3, "start");
+}
+
+// 走行体を置く目印。中心(cx, cy)と、そこから左右に振った車輪の線
+function robotMarks(svg, cx, cy, options) {
+  const o = options || {};
+  const reach = o.wheelLen || 22;
+  add(svg, "circle", { cx, cy, r: 2, class: "heavy" });
+  line(svg, cx - 5, cy, cx + 5, cy, "tick10");
+  line(svg, cx, cy - 5, cx, cy + 5, "tick10");
+  for (const sign of [-1, 1]) {
+    const x = cx + sign * TREAD_MM / 2;
+    line(svg, x, cy - reach, x, cy + reach, "wheel");
+  }
+  label(svg, cx, cy + reach + 4.5, `車輪の中心（トレッド${TREAD_MM}mm）`, 2.8);
+  label(svg, cx, cy - 6.5, o.centerLabel || "回転中心", 2.8);
+  if (o.guides) for (const r of [20, 40, 60]) add(svg, "circle", { cx, cy, r, class: "guide-dash" });
+}
+
+// 記入欄の横線
+function blank(svg, x, y, width) {
+  line(svg, x, y, x + width, y, "tick5");
+}
+
+// ── 1ページ目: 360度の分度器 ──
+(function protractor() {
+  const svg = document.getElementById("p1");
+  frame(svg, "① 角度キャリブレーション（分度器）", [
+    "車体の回転中心を中心の＋に合わせ、紙の4隅を床にテープで留める。指針（下の切り取り線）を車体に貼り、車体からはみ出させる。",
+    "回す前に指針が指す目盛を読み、回した後にもう一度読む。その差が、指示した角度からのずれ。",
+    "目盛は左まわり（走行体の headingDeg が増える向き）に増える。どんな角度を測るときも使える。",
+  ]);
+
+  const cx = 105, cy = 148, rOut = 94, rIn = 72;
+  add(svg, "circle", { cx, cy, r: rOut, class: "heavy" });
+  add(svg, "circle", { cx, cy, r: rIn, class: "guide" });
+
+  for (let deg = 0; deg < 360; deg++) {
+    const [ox, oy] = polar(cx, cy, rOut, deg);
+    const long = deg % 10 === 0 ? 14 : deg % 5 === 0 ? 9 : 5;
+    const [ix, iy] = polar(cx, cy, rOut - long, deg);
+    line(svg, ox, oy, ix, iy, deg % 10 === 0 ? "tick10" : deg % 5 === 0 ? "tick5" : "tick");
+    if (deg % 10 === 0) {
+      const [lx, ly] = polar(cx, cy, rOut - 19, deg);
+      label(svg, lx, ly + 1.2, String(deg), deg % 90 === 0 ? 4 : 3.2, "middle",
+            deg % 90 === 0 ? "bold" : "normal");
+    }
+  }
+  add(svg, "polygon", {
+    points: `${cx},${cy - rOut - 1} ${cx - 3},${cy - rOut - 6} ${cx + 3},${cy - rOut - 6}`, fill: "#000",
+  });
+  label(svg, cx, cy - rOut - 8, "0° ＝ 車体の前", 3.2);
+  robotMarks(svg, cx, cy, { guides: true });
+
+  // 記録欄（回す前 → 回した後）
+  const ty = 250;
+  label(svg, 10, ty, "記録（度）", 3.4, "start", "bold");
+  for (let col = 0; col < 3; col++) {
+    const x = 34 + col * 58;
+    label(svg, x, ty, `${col + 1}回目`, 3.2, "start");
+    blank(svg, x + 13, ty + 1, 16);
+    label(svg, x + 31, ty, "→", 3.2, "start");
+    blank(svg, x + 36, ty + 1, 16);
+  }
+
+  // 切り取る指針（2本。車体からはみ出す長さに合わせて選ぶ）
+  label(svg, 10, 261, "指針（切り取って車体に貼る。紙に当たらない高さで）", 3.2, "start");
+  [{ y: 264, len: 180 }, { y: 274, len: 120 }].forEach(({ y, len }) => {
+    add(svg, "polygon", {
+      points: `10,${y} ${10 + len},${y + 2.6} ${10 + len},${y + 3.4} 10,${y + 6}`, class: "cut",
+    });
+    add(svg, "rect", { x: 10, y: y + 0.6, width: 26, height: 4.8, class: "tape" });
+    label(svg, 12, y + 4.2, "テープ", 2.6, "start");
+    label(svg, 10 + len + 3, y + 4.2, `${len}mm`, 2.8, "start");
+  });
+}());
+
+// ── 2ページ目: 拡大目盛（360の倍数だけ回すとき） ──
+(function fineArc() {
+  const svg = document.getElementById("p2");
+  frame(svg, "② 角度キャリブレーション（拡大目盛・0.5度まで）", [
+    "720度など、360の倍数だけ回すとき専用。回した後はほぼ元の向きに戻るので、その周りだけを細かく刻んである。",
+    "回転中心を下の＋に合わせて紙をテープで留め、車体の前から40mmほどはみ出す指針をつける（①の指針を使う）。",
+    "回す前と後で目盛を読む。中心の置き方が多少ずれても、前後で同じだけずれるので差には出ない。",
+  ], 285);
+
+  const cx = 105, cy = 245, span = 25;
+  add(svg, "path", { d: arcPath(cx, cy, ARC_R, -span, span), class: "heavy" });
+  for (let half = -span * 2; half <= span * 2; half++) {
+    const deg = half / 2;
+    const isInt = Number.isInteger(deg);
+    const long = deg % 5 === 0 ? 11 : isInt ? 7 : 4;
+    const [ox, oy] = polar(cx, cy, ARC_R, deg);
+    const [ix, iy] = polar(cx, cy, ARC_R - long, deg);
+    line(svg, ox, oy, ix, iy, deg % 5 === 0 ? "tick10" : isInt ? "tick5" : "tick");
+    if (deg % 5 === 0) {
+      const [lx, ly] = polar(cx, cy, ARC_R - 16, deg);
+      label(svg, lx, ly + 1.2, (deg > 0 ? "+" : "") + deg, 3.6, "middle", "bold");
+    }
+  }
+  label(svg, 40, 90, "＋ ＝ 左まわり側", 3.4, "middle", "bold");
+  label(svg, 170, 90, "− ＝ 右まわり側", 3.4, "middle", "bold");
+  line(svg, cx, 113, cx, cy - 22, "guide-dash");
+  label(svg, cx + 3, 133, "0 ＝ 回す前に指針が指していた目盛", 3, "start");
+
+  // 読み方（空いている真ん中に置く）
+  const notes = [
+    "実際に回った角度 ＝ 指示した角度 ± 目盛の差",
+    "　右まわり（spinのパワーが＋）に720度回したとき、",
+    "　　後の目盛が − 側へ動いていれば 720 ＋ 差（回りすぎ）",
+    "　　後の目盛が ＋ 側へ動いていれば 720 − 差（回り足りない）",
+    "　左まわりに回したときは、＋ と − が逆になる。",
+  ];
+  notes.forEach((text, i) => label(svg, 22, 150 + i * 5.2, text, 3.2, "start"));
+
+  const ty = 186;
+  label(svg, 10, ty, "記録（度。回す前 → 回した後）", 3.4, "start", "bold");
+  for (let col = 0; col < 3; col++) {
+    const x = 14 + col * 62;
+    label(svg, x, ty + 10, `${col + 1}回目`, 3.2, "start");
+    blank(svg, x + 13, ty + 11, 18);
+    label(svg, x + 33, ty + 10, "→", 3.2, "start");
+    blank(svg, x + 38, ty + 11, 18);
+  }
+
+  robotMarks(svg, cx, cy, { wheelLen: 20 });
+  label(svg, cx, cy - 12, `指針は回転中心から ${ARC_R}mm まで届かせる`, 3, "middle");
+}());
+
+function arcPath(cx, cy, r, fromDeg, toDeg) {
+  const [x1, y1] = polar(cx, cy, r, fromDeg);
+  const [x2, y2] = polar(cx, cy, r, toDeg);
+  // 角度の差は180度未満なので小円弧（large-arc=0）。左まわりに描くので sweep=0
+  return `M ${x1} ${y1} A ${r} ${r} 0 0 0 ${x2} ${y2}`;
+}
+
+// ── 3ページ目: 距離のスタート基準線 ──
+(function startLine() {
+  const svg = document.getElementById("p3");
+  frame(svg, "③ 距離キャリブレーション（スタート基準線）", [
+    "この紙を床にテープで留め、車体の後端を太い線に合わせて置く（後端で合わせ、後端で読むと、車体の長さがずれに入らない）。",
+    "矢印の向きへ走らせる。目標距離（例 1000mm）は、この太い線から④の 0 線までをメジャーで測る。",
+  ]);
+
+  const y0 = 150, cx = 105;
+  add(svg, "rect", { x: 8, y: y0 - 1, width: 194, height: 2, fill: "#000" });
+  label(svg, 8, y0 - 4, "基準線（0mm）＝ 車体の後端をここに合わせる", 3.5, "start", "bold");
+
+  for (let mm = -95; mm <= 95; mm += 5) {
+    const x = cx + mm;
+    if (x < 9 || x > 201) continue;
+    const long = mm % 50 === 0 ? 9 : mm % 10 === 0 ? 6 : 3;
+    line(svg, x, y0 + 2, x, y0 + 2 + long, mm % 50 === 0 ? "tick10" : mm % 10 === 0 ? "tick5" : "tick");
+    if (mm % 50 === 0 && mm !== 0) label(svg, x, y0 + 16, `${mm > 0 ? "右" : "左"}${Math.abs(mm)}`, 3);
+  }
+  line(svg, cx, y0 - 60, cx, y0 + 30, "guide-dash");
+  label(svg, cx + 2, y0 + 26, "中心線", 3, "start");
+
+  add(svg, "polygon", { points: `${cx},${y0 - 72} ${cx - 5},${y0 - 60} ${cx + 5},${y0 - 60}`, fill: "#000" });
+  label(svg, cx, y0 - 76, "走る向き", 4, "middle", "bold");
+
+  robotMarks(svg, cx, y0 + 70, { wheelLen: 30, centerLabel: "車体の中心（目安）" });
+  label(svg, cx, y0 + 110, "※ 車軸の位置は車体によって違う。合わせるのは後端", 3);
+}());
+
+// ── 4ページ目: 到達点スケール ──
+(function goalScale() {
+  const svg = document.getElementById("p4");
+  frame(svg, "④ 距離キャリブレーション（到達点スケール）", [
+    "③の基準線から目標距離（例 1000mm）のところに、この紙の 0 線が来るように置いてテープで留める。",
+    "止まった車体の後端が指す目盛を読む。走った距離 ＝ 目標距離 ＋ 目盛（手前で止まったら負）。",
+    "横の目盛は左右へのずれ（まっすぐ走れているかの確認用）。",
+  ]);
+
+  const cx = 105, cy = 160, range = 108;
+  line(svg, cx, cy - range - 2, cx, cy + range + 2, "guide");
+  for (let mm = -range; mm <= range; mm++) {
+    const y = cy - mm;  // 上が＋（走ってきた向き）
+    const long = mm % 10 === 0 ? 20 : mm % 5 === 0 ? 12 : 6;
+    line(svg, cx - long / 2, y, cx + long / 2, y, mm % 10 === 0 ? "tick10" : mm % 5 === 0 ? "tick5" : "tick");
+    if (mm % 10 === 0 && mm !== 0) {
+      const text = (mm > 0 ? "+" : "") + mm;
+      label(svg, cx + 13, y + 1.2, text, 3.2, "start");
+      label(svg, cx - 13, y + 1.2, text, 3.2, "end");
+    }
+  }
+  add(svg, "rect", { x: 20, y: cy - 0.7, width: 170, height: 1.4, fill: "#000" });
+  label(svg, 20, cy - 3, "0 ＝ 目標距離の点", 3.5, "start", "bold");
+  add(svg, "polygon", {
+    points: `${cx},${cy - range - 12} ${cx - 5},${cy - range - 3} ${cx + 5},${cy - range - 3}`, fill: "#000",
+  });
+  label(svg, cx, cy - range - 15, "走ってきた向き（＋＝行きすぎ）", 3.5, "middle", "bold");
+  label(svg, cx, cy + range + 12, "− ＝ 目標に足りない", 3.5, "middle", "bold");
+
+  // 横ずれの目盛（真ん中は進行方向の目盛があるので空ける）
+  for (let mm = -90; mm <= 90; mm += 5) {
+    if (Math.abs(mm) < 20) continue;
+    const x = cx + mm;
+    const long = mm % 50 === 0 ? 8 : mm % 10 === 0 ? 5 : 3;
+    line(svg, x, cy + 3, x, cy + 3 + long, mm % 50 === 0 ? "tick10" : mm % 10 === 0 ? "tick5" : "tick");
+    if (mm % 50 === 0) label(svg, x, cy + 16, `${mm > 0 ? "右" : "左"}${Math.abs(mm)}`, 3);
+  }
+}());
+</script>
+</body>
+</html>

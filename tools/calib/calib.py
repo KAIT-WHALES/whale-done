@@ -22,6 +22,9 @@ src の「実機で合わせる値」へ書き戻す。
     kStraightTrimPercent (src/Moves.cpp) … まっすぐ走ったつもりで曲がっていくぶんの左右差
     kSonarBiasMm         (src/Moves.cpp) … untilClose が見る距離センサの読みのずれ
 
+実機で読む値（回った角度・止まった位置）を測るための A4 の型紙は tools/calib/sheet.html。
+この画面の「型紙を印刷」から開ける（http://localhost:8767/sheet）。等倍で印刷して使う。
+
 測定値は tools/calib/measurements.json に残る（会場ごとに測り直すので、前回との比較に使う）。
 使うのは Python の標準ライブラリだけ。書き戻しは tools/params/params.py の仕組みを借りる。
 """
@@ -473,15 +476,20 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def send_html(self, path):
+        html = path.read_text(encoding="utf-8").replace("__TOKEN__", self.token)
+        raw = html.encode("utf-8")
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
     def do_GET(self):
-        if self.path in ("/", "/index.html"):
-            html = (HERE / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", self.token)
-            raw = html.encode("utf-8")
-            self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
+        if self.path in ("/sheet", "/sheet.html"):
+            self.send_html(HERE / "sheet.html")  # A4の型紙（ブラウザから等倍で印刷する）
+        elif self.path in ("/", "/index.html"):
+            self.send_html(HERE / "index.html")
         elif self.path == "/api/state":
             data = load_measurements()
             self.send_json(HTTPStatus.OK, {"data": data, **results(data)})
