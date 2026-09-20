@@ -105,6 +105,7 @@ void makeSumoPlan(Plan& plan) {
 （コードに固定で書いた値）を使って、両方を含む範囲を
 `robot().blueWindow` に判定窓（h/s/vそれぞれの範囲）として持つ。
 境目で止まらない・止まりすぎるときは、この3つを実機に合わせて直す。
+青の項目で「固定値」を選んだときは窓を作らず、色相帯だけで判定する。
 `.untilColor(Color::Blue)` などはこの窓があればそちらを優先する
 （`src/Color.hpp` の `classifyColor()`）。
 
