@@ -46,7 +46,14 @@ constexpr double kZoneTurnDeg = -90.0;
 constexpr int kZoneTurnPower = 40;
 constexpr int kZoneEntryPower = 40;
 constexpr double kZoneEntryMm = 150.0;
-constexpr int EdgeTurnPower = 40;
+
+// 4-a1. エッジ切り替えのときの、その場での小さなずらし。
+// 「いまの向きから何度ずらすか」であって、絶対の向きではない
+// （turnTo は絶対の向きなので、ここで使うとライントレースでずれたぶんまで
+// 戻そうとして大きく回ってしまう）。
+constexpr double kEdgeSwitchDeg = 5.0;  // ずらす角度。実機で合わせる
+constexpr int kEdgeSwitchPower = 30;    // その場旋回は25未満だと動かない（src/Moves.cpp）
+constexpr double kEdgeSwitchTimeoutSec = 1.5;  // 保険。回れていなくても区間を抜ける
 
 // 5. リリース後退
 constexpr int kReleasePower = 40;
@@ -126,8 +133,13 @@ void makeBottleCarryPlan(Plan& plan) {
         .lineTrace(kCarryPower, startEdge)
         .untilMm(50.0);
 
-  plan.step("4-a1_えっじきりかえ")
-        .turnTo(5.0, EdgeTurnPower);
+  // 新しいエッジ側へ、その場で少しだけずらす（回る量そのものを指定する）。
+  // Edge は「センサから見て線がある側」なので、Edge::Left へ移るなら右へ、
+  // Edge::Right へ移るなら左へずらす。実機で逆へ回るなら符号を入れ替える。
+  plan.step("4-a1_エッジ切り替え")
+        .spin(flippedEdge == Edge::Left ? kEdgeSwitchPower : -kEdgeSwitchPower)
+        .untilDeg(kEdgeSwitchDeg)
+        .untilSec(kEdgeSwitchTimeoutSec);
 
   // 1本目の青線を越えたところで、なぞるエッジを反対側へ入れ替える。
   plan.step("テスト距離指定直進")
