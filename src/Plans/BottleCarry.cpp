@@ -58,6 +58,11 @@ constexpr int kFinishTurnPower = 40;
 // 7. 青エリアの前の青線へ戻る。どの色のゾーンへ運んだあとでも、同じ青線を
 // 同じ向き（スタート側）へ抜けたところで終わらせる。
 constexpr int kReturnPower = 35;
+// 黄のとき、いま乗っている青線（運んだ先の青線）を数えないよう、検知を始める前に
+// ライントレースで進む距離。これが無いと、その青線を抜けた時点で成立してしまい、
+// 黄のドロップゾーンの前で止まる。青線1本ぶん（約100mm）より長く、
+// 次の青線に届かない長さにする。実機で合わせる。
+constexpr double kSkipOwnBlueLineMm = 200.0;
 // 赤のとき、その場で180度回る前に青線から離しておく距離。180度回るとカラーセンサが
 // 車軸をまたいで反対側（車軸〜センサの2倍ぶん）へ移るので、離さずに回るとセンサが
 // 青線を飛び越してしまい、回ったあとのライントレースでその青線を見つけられない。
@@ -193,11 +198,22 @@ void makeBottleCarryPlan(Plan& plan) {
   //    なぞるエッジは運搬と同じ carryEdge。下りだけは向きが逆になるぶん、
   //    線の同じ側をなぞるために backEdge に入れ替える。
 
+  // 9-a0. 黄：いま乗っている青線（運んだ先の青線）は数えたくないので、検知を始める前に
+  //       そこを通り過ぎるまでライントレースで進む。青はもう目的の青線の上なので進まない。
+  plan.step("9-a0_いまの青線を通り過ぎる")
+      .skipIf([] { return blueLineDelta() <= 0; })
+      .lineTrace(kReturnPower, carryEdge)
+      .untilMm(kSkipOwnBlueLineMm);
+
   // 9-a. 黄・青：スタート側を向いたまま、青エリアの前の青線を抜けて終わる。
   plan.step("9-a_青エリアの前の青線を抜ける")
       .skipIf([] { return blueLineDelta() < 0; })
       .lineTrace(kReturnPower, carryEdge)
-      .untilPastColor(Color::Blue, [] { return blueLineDelta() + 1; })
+      .untilPastColor(Color::Blue, [] {
+        // 青：いま乗っている青線（＝青エリアの前）をそのまま抜けるので1本。
+        // 黄：9-a0でいま乗っている青線を通り過ぎているので、残りの差のぶん。
+        return blueLineDelta() == 0 ? 1 : blueLineDelta();
+      })
       .untilMm(kReturnMaxMm);  // 保険：抜けられなくても止まる
 
   // 9-b. 赤：行き過ぎているので、いったんコースの下の方を向く。
