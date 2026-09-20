@@ -47,9 +47,16 @@ namespace kait {
 //   .untilColor({色, 色}, 変数)  並べたどれかの色を見つけた。見つけた色を変数に書く
 //   .untilColorCount(色, 本数)   指定した色の線をその本数だけ横切った
 //   .untilColorCount(色, []{ ... })  本数が走る直前まで決まらないとき
+//   .untilPastColor(色)          指定した色の線を抜けた（その色を続けて見たあと、黒を続けて見た。
+//                                黒がまとまって見えないときは、その色を見なくなって少し経ったら成立）
+//   .untilPastColor(色, 本数)    その本数だけ抜けた。線の手前ではなく「抜けた先」で
+//                                止めたいときに使う（マーカーの上をライントレースで
+//                                走り切るので、線と機体が平行になった状態で終われる）
+//   .untilPastColor(色, []{ ... })   本数が走る直前まで決まらないとき
 //   .untilNear()          距離センサに何か見えた（存在判定。距離のmm値は見ない。角度が定まらない探索向き）
 //   .untilNear(変数)      同上。見えたら変数を true にする（見えなければ false）
 //   .untilClose(mm)       距離センサの実測距離がその距離以下になった（正面から近づく接近向き）
+//   .untilArmStall()      アームが押し当たって止まった（目標角度に届かない押し当て向き）
 //   .until([]{ ... })     自作の終了条件（trueを返したら次の区間へ）
 //   ※ .turnTo() と .armTo() は「目標に着いたら止まる」が自動でつく。
 //     .turnTo() には「5秒たっても着かなければあきらめる」保険も自動でつく。
@@ -113,9 +120,12 @@ class Step {
   Step& untilColor(std::vector<Color> colors, Color& found);
   Step& untilColorCount(Color color, int count);
   Step& untilColorCount(Color color, std::function<int()> count);
+  Step& untilPastColor(Color color, int count = 1);
+  Step& untilPastColor(Color color, std::function<int()> count);
   Step& untilNear();
   Step& untilNear(bool& found);
   Step& untilClose(double mm);
+  Step& untilArmStall();
   Step& until(Until condition, const char* reason = "自作の条件");
 
   // ── そのほか ──
