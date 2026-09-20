@@ -55,13 +55,17 @@ constexpr double kMaxReleaseBackMm = 400.0;
 // 6. 姿勢復帰
 constexpr int kFinishTurnPower = 40;
 
-// 7. 青エリアの前の青線へ戻る。どの色のゾーンへ運んだあとでも、同じ青線で終わらせる。
+// 7. 青エリアの前の青線へ戻る。どの色のゾーンへ運んだあとでも、同じ青線を
+// 同じ向き（スタート側）へ抜けたところで終わらせる。
 constexpr int kReturnPower = 35;
-// いま乗っている青線から抜けきる距離。青線1本ぶんの長さより長く、青線の間隔より短くする。
-// 乗ったままだと、その青線をもう1本と数え直してしまう。
+// 赤のとき、その場で180度回る前に青線から離しておく距離。180度回るとカラーセンサが
+// 車軸をまたいで反対側（車軸〜センサの2倍ぶん）へ移るので、離さずに回るとセンサが
+// 青線を飛び越してしまい、回ったあとのライントレースでその青線を見つけられない。
+// 青線1本ぶんの長さ（実測約100mm）より長く、青線の間隔（約300mm）より十分短くする。
 constexpr double kClearBlueLineMm = 150.0;
-// 保険：この距離まで動いても次の青線が見つからなければ打ち切る（青線の間隔より十分長く）。
-constexpr double kReturnMaxMm = 500.0;
+// 保険：この距離まで走っても目的の青線を抜けられなければ打ち切る。
+// いちばん長いのは黄（青線2本ぶん＝約410mm）なので、それより長くしておく。
+constexpr double kReturnMaxMm = 600.0;
 
 // 8. 停止
 constexpr double kStopSec = 0.5;
@@ -103,6 +107,8 @@ void makeBottleCarryPlan(Plan& plan) {
 
   // ライントレースでなぞるエッジ（Lコースは左、Rコースは右）。
   const Edge carryEdge = side == -1.0 ? Edge::Left : Edge::Right;
+  // 向きを反転して下るときは、線の同じ側をなぞるためにエッジも入れ替える。
+  const Edge backEdge = side == -1.0 ? Edge::Right : Edge::Left;
 
   // ゾーンへ旋回する直前の向き。姿勢復帰(6)で戻す先として使う。
   auto preTurnDeg = std::make_shared<double>(0.0);
@@ -177,60 +183,57 @@ void makeBottleCarryPlan(Plan& plan) {
   plan.step("8_姿勢復帰")
       .turnTo([preTurnDeg] { return *preTurnDeg; }, kFinishTurnPower);
 
-  // 9. どの色のゾーンへ運んだあとでも、青エリアの前の青線（kBlueLineCount本目）で終わるよう、
-  //    ライン上を移動する。次のETラリーへ渡す位置を、色によらず1点に揃えるため。
-  //    黄=1本目なら運搬してきた向きへ1本ぶん進み、赤=3本目なら1本ぶん後退して入り直す。
-  //    青=2本目はもう目的の青線の上なので、9-a〜9-f をすべて飛ばす。
-  //    最後は必ず「運搬してきた向きへ進みながら青線に入る」形で止め、止まる位置を揃える。
+  // 9. どの色のゾーンへ運んだあとでも、青エリアの前の青線（kBlueLineCount本目）を
+  //    スタート側（コースの上＝運搬してきた向き）へライントレースで抜けたところで終わる。
+  //    終了条件を「青線を抜けた瞬間（青→黒）」に揃えてあるのは、青線の上をライントレースで
+  //    走り切ってから止めるため。線と機体が平行になった状態で次のETラリーへ渡せる。
+  //    ・黄=1本目：向きはそのまま。いま乗っている青線を1本目として、2本目（青エリアの前）を抜ける
+  //    ・青=2本目：向きはそのまま。いま乗っている青線（青エリアの前）を抜ける
+  //    ・赤=3本目：いったん下を向いて青エリアの前の青線を抜け、向き直してからもう一度抜ける
+  //    なぞるエッジは運搬と同じ carryEdge。下りだけは向きが逆になるぶん、
+  //    線の同じ側をなぞるために backEdge に入れ替える。
 
-  // 9-a. 足りない側（黄）：いま乗っている青線をもう1本と数えないよう、まず抜ける。
-  plan.step("9-a_青線を抜ける")
-      .skipIf([] { return blueLineDelta() <= 0; })
+  // 9-a. 黄・青：スタート側を向いたまま、青エリアの前の青線を抜けて終わる。
+  plan.step("9-a_青エリアの前の青線を抜ける")
+      .skipIf([] { return blueLineDelta() < 0; })
       .lineTrace(kReturnPower, carryEdge)
-      .untilMm(kClearBlueLineMm);
+      .untilPastColor(Color::Blue, [] { return blueLineDelta() + 1; })
+      .untilMm(kReturnMaxMm);  // 保険：抜けられなくても止まる
 
-  // 9-b. 足りない側（黄）：足りないぶんの青線を数えて、青エリアの前の青線で止まる。
-  plan.step("9-b_青エリアの前の青線まで進む")
-      .skipIf([] { return blueLineDelta() <= 0; })
-      .lineTrace(kReturnPower, carryEdge)
-      .untilColorCount(Color::Blue, [] { return blueLineDelta(); })
-      .untilMm(kReturnMaxMm);  // 保険：見つからなくても止まる
-
-  // 9-c. 行き過ぎた側（赤）：向きは変えずに後退で戻る。その場で180度回すとカラーセンサが
-  //      車体の反対側（約140mm先）へ移ってしまい、青線との位置関係が変わるため。
-  //      まず、いま乗っている青線から抜ける。
-  plan.step("9-c_青線を抜ける（後退）")
+  // 9-b. 赤：行き過ぎているので、いったんコースの下の方を向く。
+  plan.step("9-b_下向きへ反転")
       .skipIf([] { return blueLineDelta() >= 0; })
-      .straight(-kReturnPower)
-      .untilMm(kClearBlueLineMm);
-
-  // 9-d. 行き過ぎた側（赤）：行き過ぎたぶんの青線を数えながら後退する。
-  plan.step("9-d_青エリアの前の青線まで後退")
-      .skipIf([] { return blueLineDelta() >= 0; })
-      .straight(-kReturnPower)
-      .untilColorCount(Color::Blue, [] { return -blueLineDelta(); })
-      .untilMm(kReturnMaxMm);  // 保険：見つからなくても止まる
-
-  // 9-e. 行き過ぎた側（赤）：その青線をいったん通り過ぎるまで下がる。
-  plan.step("9-e_青線を通り過ぎるまで後退")
-      .skipIf([] { return blueLineDelta() >= 0; })
-      .straight(-kReturnPower)
-      .untilMm(kClearBlueLineMm);
-
-  // 9-f. 行き過ぎた側（赤）：黄と同じ入り方（運搬してきた向きへ進みながら）で青線に入り直す。
-  plan.step("9-f_青エリアの前の青線へ入り直す")
-      .skipIf([] { return blueLineDelta() >= 0; })
-      .lineTrace(kReturnPower, carryEdge)
-      .untilColorCount(Color::Blue, 1)
-      .untilMm(kReturnMaxMm);  // 保険：見つからなくても止まる
-
-  // 10. 来た向きと逆（ガレージ側＝スタートと反対側）へ180度その場旋回して向く。
-  //     ここは色によらず、青エリアの前の青線の上で行う。
-  plan.step("10_終了姿勢")
       .turnTo([preTurnDeg] { return normalizeDeg(*preTurnDeg + 180.0); }, kFinishTurnPower);
 
-  // 11. 結果を確認できるよう、その場で完全停止する。
-  plan.step("11_停止")
+  // 9-c. 赤：下りながら、行き過ぎたぶんの青線を抜ける。
+  plan.step("9-c_青エリアの前の青線まで下る")
+      .skipIf([] { return blueLineDelta() >= 0; })
+      .lineTrace(kReturnPower, backEdge)
+      .untilPastColor(Color::Blue, [] { return -blueLineDelta(); })
+      .untilMm(kReturnMaxMm);  // 保険：抜けられなくても止まる
+
+  // 9-d. 赤：次のその場旋回でセンサが青線を飛び越さないよう、少しだけ離れる。
+  plan.step("9-d_青線から離れる")
+      .skipIf([] { return blueLineDelta() >= 0; })
+      .lineTrace(kReturnPower, backEdge)
+      .untilMm(kClearBlueLineMm);
+
+  // 9-e. 赤：スタート側（運搬してきた向き）へ向き直す。
+  plan.step("9-e_スタート向きへ反転")
+      .skipIf([] { return blueLineDelta() >= 0; })
+      .turnTo([preTurnDeg] { return *preTurnDeg; }, kFinishTurnPower);
+
+  // 9-f. 赤：黄・青と同じ入り方で、青エリアの前の青線を抜けて終わる。
+  plan.step("9-f_青エリアの前の青線を抜ける（赤）")
+      .skipIf([] { return blueLineDelta() >= 0; })
+      .lineTrace(kReturnPower, carryEdge)
+      .untilPastColor(Color::Blue)
+      .untilMm(kReturnMaxMm);  // 保険：抜けられなくても止まる
+
+  // 10. 結果を確認できるよう、その場で完全停止する。
+  //     向きはスタート側のまま（9で青線を抜けた向き）。ここで回してしまうと、
+  //     ライントレースで線と平行にした姿勢が崩れる。
+  plan.step("10_停止")
       .stay()
       .untilSec(kStopSec);
 }

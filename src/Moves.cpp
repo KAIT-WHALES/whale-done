@@ -1,5 +1,6 @@
 // 走り方（.straight / .lineTrace / .spin / .turnTo / .armTo / .stay）と、
-// センサを見る終了条件（.untilBlackLine / .untilColor / .untilColorCount / .untilNear）の中身。
+// センサを見る終了条件（.untilBlackLine / .untilColor / .untilColorCount / .untilPastColor
+// / .untilNear）の中身。
 //
 // モータへの出力はすべてこのファイルにある。動きを調整したいときはここを見る。
 #include <algorithm>
@@ -46,7 +47,7 @@ constexpr double kArmBrake = 0.14;
 constexpr int kArmMinPowerUp = 25;    // 実機で調整。それでも上がりきらないなら power 自体も上げる
 constexpr int kArmMinPowerDown = 15;  // 実機で調整
 
-// 色の検知（untilColor / untilColorCount）。何周期続けて同じ色を見たら成立とするか。
+// 色の検知（untilColor / untilColorCount / untilPastColor）。何周期続けて同じ色を見たら成立とするか。
 // 3で24ms・走行7.5mm程度（実機ではノイズで1〜2周期途切れることがあり、実測で3に決めた）。
 // 色そのものの判定に使うしきい値は src/Color.hpp にある。
 constexpr int kColorHits = 3;
@@ -370,6 +371,53 @@ Step& Step::untilColorCount(Color color, std::function<int()> count) {
         return *crossed >= *target;
       },
       "指定の本数に到達");
+}
+
+// untilPastColor の中身。untilColorCount が「マーカーに乗った瞬間」で数えるのに対し、
+// こちらは「マーカーから離れた瞬間」で数える。マーカーの上をライントレースで走り切って
+// から止まるので、線と機体が平行になった状態で次の区間へ渡せる。
+// 乗った判定はkColorHits回連続、離れた判定はkColorGapHits回連続で、untilColorCount と同じ
+// （ライントレース中はセンサが線の外へも出るので、一瞬の途切れでは離れたとしない）。
+Step& Step::untilPastColor(Color color, std::function<int()> count) {
+  // 本数は区間の開始時に1回だけ決める（手前の区間で読んだ色で決まる、など）
+  auto target = std::make_shared<int>(0);
+  auto passed = std::make_shared<int>(0);
+  auto hits = std::make_shared<int>(0);
+  auto gap = std::make_shared<int>(0);
+  auto onMarker = std::make_shared<bool>(false);
+  onStart([target, count, passed, hits, gap, onMarker] {
+    *target = count();
+    *passed = 0;
+    *hits = 0;
+    *gap = 0;
+    *onMarker = false;
+  });
+
+  return until(
+      [color, target, passed, hits, gap, onMarker]() {
+        if (seenColor() == color) {
+          *gap = 0;
+          ++*hits;
+          if (!*onMarker && *hits >= kColorHits) {
+            *onMarker = true;
+          }
+        } else {
+          *hits = 0;
+          if (*onMarker && ++*gap >= kColorGapHits) {
+            // 一定周期連続で見えなくなって、初めて「抜けた」とみなす
+            *onMarker = false;
+            *gap = 0;
+            ++*passed;
+            robot().print("  %s（%d本目を抜けた）\n", colorReason(color), *passed);
+          }
+        }
+        return *passed >= *target;
+      },
+      "指定の本数を抜けた");
+}
+
+Step& Step::untilPastColor(Color color, int count) {
+  return untilPastColor(color, [count] { return count; });
 }
 
 Step& Step::untilNear() {
