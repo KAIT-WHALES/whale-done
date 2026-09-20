@@ -66,6 +66,8 @@ namespace kait {
 //   .onStart([]{ ... })   区間の開始時に1回だけ実行する
 //   .watch([]{ ... })     毎周期実行する（センサの記録など）
 //   .skipIf([]{ ... })    条件が真なら、この区間を飛ばす
+//   .keepMoving()         区間終了時に停止せず、次の走行区間へ連続する
+//                         （次の区間も走行動作を持つ場合だけ使う）
 //
 // ---- 走行体を触る -------------------------------------------------------
 //   自作の走り方・終了条件の中では robot() で走行体に触る。
@@ -80,7 +82,7 @@ namespace kait {
 //
 // ---- 区間の中で「次にやること」が変わるとき ------------------------------
 //   まず、1区間に .until...() を並べるだけで済まないか疑う（止まらず続けながら
-//   監視するだけなら足りる。手本は src/Plans/Sumo.cpp の 3_探索_往路）。
+//   監視するだけなら足りる。手本は src/Plans/Sumo.cpp の 3_探索）。
 //   質の違う動きを交互に繰り返す必要があるときだけ、区間を分けて並べ、
 //   見つかったら .skipIf() で残りを飛ばす（台本の中でクラスは作らない。
 //   区間をまたぐ値は台本ファイルの変数に置く）。
@@ -130,11 +132,13 @@ class Step {
   Step& onStart(std::function<void()> action);
   Step& watch(std::function<void()> action);
   Step& skipIf(Until condition);
+  Step& keepMoving();  // 区間終了時にモータを止めず、次の区間へ進む
 
   // ── ここから下は実行の仕組み（台本を書くだけなら読まなくてよい） ──
   const char* name() const { return name_.c_str(); }
   bool hasCondition() const { return !conditions_.empty(); }
   bool shouldSkip() const { return skip_ && skip_(); }
+  bool stopAtEnd() const { return stopAtEnd_; }
   void begin();
   // 1周期ぶん実行する。終わったなら、その理由を返す（続くなら nullptr）。
   const char* run();
@@ -151,6 +155,7 @@ class Step {
   std::vector<std::function<void()>> onStarts_;
   std::vector<std::function<void()>> watches_;
   Until skip_;
+  bool stopAtEnd_ {true};
 };
 
 // 区間を並べたもの。難所ひとつぶんの攻略手順にあたる。
