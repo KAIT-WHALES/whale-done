@@ -8,10 +8,10 @@ namespace kait {
 namespace {
 
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
-constexpr int kTracePower = 50;
+constexpr int kTracePower = 30;
 constexpr double kLapMaxSec = 60.0;  // 青マーカーが見つからなくても、ここで止まる保険
+constexpr double kDigDeg = -90.0;    // 逆転旋回の角度。実測値
 // ═════════════════════════════════════════════════════════════════
-
 }  // namespace
 
 void makeLapPlan(Plan& plan) {
@@ -27,6 +27,18 @@ void makeLapPlan(Plan& plan) {
         robot().color.getHSV(hsv);
         robot().print("h: %d, s: %d, v: %d\n", hsv.h, hsv.s, hsv.v);
       });
+  plan.step("2_止まる")
+      .stay()
+      .untilSec(1.0);
+  plan.step("3_逆転旋回する")
+      .turnTo(kDigDeg, 35, 9.0) 
+      .untilDeg(kDigDeg);
+  plan.step("4_止まる")
+      .stay()
+      .untilSec(1.0);
+  plan.step("5_自律走行")
+      .straight(kTracePower)
+      .untilSec(3.0);
 }
 
 }  // namespace kait
