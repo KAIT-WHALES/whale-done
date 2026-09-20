@@ -64,6 +64,16 @@ constexpr int kColorGapHits = 10;
 // 実測距離が欲しいのでDISTLを使う（両者を混ぜると切り替えのたびに50ms待つため、
 // 区間の中では片方に統一する）。
 constexpr int kSonarHits = 1;
+// untilClose が見る DISTL の読みのずれ [mm]。センサの読みにこれを足した値をしきい値と
+// 比べる（読みが実際より遠くて手前で止まってくれないときは負の値）。測り方は
+// `make calib`（doc/calibration.md）。0.0 なら無補正。
+constexpr double kSonarBiasMm = 0.0;
+
+// まっすぐ走ったつもりでも、左右のモータのわずかな差でだんだん曲がっていく。
+// そのぶんを straight() で補う割合 [%]。右モータにこの割合を足し、左モータから引く
+// （パワーに掛けるので、後退でも同じ側が速くなる）。正の値で右が速くなる＝左へ曲がる。
+// 1m走って何度曲がったかを測れば `make calib` が計算する。0.0 なら無補正。
+constexpr double kStraightTrimPercent = 0.0;
 // ═════════════════════════════════════════════════════════════════
 
 // diffとrateからクランプ済みの出力を計算する（turnTo/armTo共通のP+D）。
@@ -178,12 +188,14 @@ Step& untilCloseBy(Step& step, double mm) {
 
   return step.until(
       [mm, hits]() {
-        const int32_t distance = robot().sonar.getDistance();  // 取れないときは -1
-        *hits = (distance >= 0 && distance <= mm) ? *hits + 1 : 0;
+        const int32_t raw = robot().sonar.getDistance();  // 取れないときは -1
+        const double distance = raw + kSonarBiasMm;       // 読みのずれを補った距離
+        *hits = (raw >= 0 && distance <= mm) ? *hits + 1 : 0;
         if (*hits < kSonarHits) {
           return false;
         }
-        robot().print("  距離センサ: %dmm に物を検知\n", distance);
+        robot().print("  距離センサ: %dmm に物を検知（読みは%dmm）\n",
+                      static_cast<int>(distance), raw);
         return true;
       },
       "近くに物を検知（実測距離）");
@@ -192,7 +204,19 @@ Step& untilCloseBy(Step& step, double mm) {
 }  // namespace
 
 Step& Step::straight(int power) {
-  return move([power] { robot().motor.setPower(power, power); });
+  // 左右のわずかな差で曲がっていくぶんを kStraightTrimPercent で補う。
+  // モータへ渡せるのは整数だけで、直したい差は出力1よりずっと小さい（実測で1%以下）。
+  // そこで1未満のぶんを周期ごとにためて、1たまったところで1周期だけ出力を1ずらす。
+  // 周期は8msなので車輪の回転にならされ、平均としては1未満の差が効く。
+  const double trim = power * kStraightTrimPercent / 100.0;
+  auto debt = std::make_shared<double>(0.0);
+  return move([power, trim, debt] {
+           *debt += trim;
+           const int shift = static_cast<int>(*debt);  // ふだんは0。たまった周期だけ±1
+           *debt -= shift;
+           robot().motor.setPower(power + shift, power - shift);
+         })
+      .onStart([debt] { *debt = 0.0; });
 }
 
 Step& Step::stay() {
