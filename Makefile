@@ -9,6 +9,7 @@ FORCE ?= 0
 UPLOAD_DO_BUILD ?= 0
 SKIP_USB_SETUP ?= 0
 PARAMS_PORT ?= 8765
+RALLY_PORT ?= 8766
 
 # ---------------------------------------------------------------------------
 # 実行バックエンド
@@ -98,7 +99,7 @@ RUN_DIRECT = [ "$(IN_DOCKER)" = "1" ] || [ "$(USE_DOCKER)" = "0" ]
 # 失敗時はコンパイラ行を出さず、error / fatal / No rule だけ（ヒットしなければ末尾）
 SHOW_BUILD_ERRORS = echo "build failed. 全文: build.log"; grep -E 'fatal error:|: error:|undefined reference|No rule to make target' build.log || tail -n 20 build.log
 
-.PHONY: help detail docker-image native-setup usb-setup build test params sim clean clean-cache upload sync-drivers
+.PHONY: help detail docker-image native-setup usb-setup build test params rally sim clean clean-cache upload sync-drivers
 
 help:
 	@echo "コマンド一覧:"
@@ -106,6 +107,7 @@ help:
 	@echo "  make test                 台本の仕組みをPCで動かして確かめる"
 	@echo "  make params               実機で合わせる値をブラウザで調整する（走行シミュレーションつき）"
 	@echo "  make sim                  台本をPCで走らせて、区間ごとの結果を出す（SIM_ARGS=\"--plans Sumo,Goal\"）"
+	@echo "  make rally                ETラリーのゲート配置をブラウザで決める（経路も計算する）"
 	@echo "  make clean                build配下の生成物を消す"
 	@echo "  make upload               asp.binを実機へ書く"
 	@echo ""
@@ -131,6 +133,7 @@ detail:
 	@echo "  APP_IMG=<name>            SPIKE-RT のプロジェクト名（既定: このディレクトリ名）"
 	@echo "  SKIP_USB_SETUP=1          make upload 時の usb-setup.bat 自動実行を省略する"
 	@echo "  PARAMS_PORT=<port>        make params のポート（既定: 8765）"
+	@echo "  RALLY_PORT=<port>         make rally のポート（既定: 8766）"
 	@echo ""
 	@echo "使い方:"
 	@echo "失敗時はエラー行だけ表示する。全文は build.log"
@@ -217,8 +220,12 @@ test:
 			{ cat build/test_params.log; exit 1; }; \
 		python3 tools/sim/test_sim.py 2>build/test_sim.log && echo "test_sim: OK" || \
 			{ cat build/test_sim.log; exit 1; }; \
+		python3 tools/rallyroute/test_route.py 2>build/test_route.log && echo "test_route: OK" || \
+			{ cat build/test_route.log; exit 1; }; \
+		python3 tools/rallyroute/test_gui.py 2>build/test_rallygui.log && echo "test_rallygui: OK" || \
+			{ cat build/test_rallygui.log; exit 1; }; \
 	else \
-		echo "test_params / test_sim: python3 が無いので飛ばした"; \
+		echo "test_params / test_sim / test_route / test_rallygui: python3 が無いので飛ばした"; \
 	fi
 
 # 台本をPCで走らせる（実機のコードを偽のSPIKE APIでビルドし、コース画像の上で動かす。tools/sim/）
@@ -237,6 +244,18 @@ params:
 		$(MAKE) --no-print-directory docker-image USE_DOCKER=1 && \
 		$(DOCKER_COMPOSE) run --rm -p 127.0.0.1:$(PARAMS_PORT):$(PARAMS_PORT) builder \
 			python3 tools/params/params.py --host 0.0.0.0 --port $(PARAMS_PORT) --no-browser; \
+	fi
+
+# ETラリーのゲート配置GUI（格子を押してゲートを置き、経路を計算する。tools/rallyroute/）
+# 決めた配置は gates.json と src/Plans/Rally.cpp へ書き戻せる（書き戻したら make build → make upload）。
+rally:
+	@if python3 -c "" >/dev/null 2>&1; then \
+		python3 tools/rallyroute/gui.py --port $(RALLY_PORT); \
+	else \
+		echo "python3 が見つからないので Docker の中で起動します"; \
+		$(MAKE) --no-print-directory docker-image USE_DOCKER=1 && \
+		$(DOCKER_COMPOSE) run --rm -p 127.0.0.1:$(RALLY_PORT):$(RALLY_PORT) builder \
+			python3 tools/rallyroute/gui.py --host 0.0.0.0 --port $(RALLY_PORT) --no-browser; \
 	fi
 
 clean: docker-image native-setup

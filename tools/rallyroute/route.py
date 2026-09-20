@@ -420,13 +420,19 @@ def print_text(rows: list[dict], summary: dict) -> None:
     print(f"segments: {summary['segments']}")
 
 
-def print_cpp_route(rows: list[dict]) -> None:
-    """Print only the C++ point array pasted into Rally.cpp."""
-    print("constexpr Point kOptimizedRoute[] = {")
+def format_cpp_route(rows: list[dict]) -> str:
+    """Rally.cpp へ貼り付けるC++の点の配列。GUI(gui.py)も同じ文字列を出す。"""
+    lines = ["constexpr Point kOptimizedRoute[] = {"]
     for row in rows:
         x, y = row["to_mm"]
-        print(f"    {{{x:.1f}, {y:.1f}}},")
-    print("};")
+        lines.append(f"    {{{x:.1f}, {y:.1f}}},")
+    lines.append("};")
+    return "\n".join(lines)
+
+
+def print_cpp_route(rows: list[dict]) -> None:
+    """Print only the C++ point array pasted into Rally.cpp."""
+    print(format_cpp_route(rows))
 
 
 def main() -> int:

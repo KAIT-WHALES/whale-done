@@ -58,6 +58,7 @@ docs: セットアップ手順を doc/setup.md に分離する
 | `src/Device/` | SPIKEAPIのラッパ。壊れたとき以外は触らない |
 | `test/test_plan.cpp` | 区間の実行順序のテスト（`make test`、実機不要） |
 | `tools/params/` | パラメータ調整GUI（`make params`）。PCで動くだけでファームには入らない |
+| `tools/rallyroute/` | ETラリーのゲート配置と経路計算（`make rally` のGUI、`route.py` のCLI）。決めた配置は `src/Plans/Rally.cpp` へ書き戻す |
 | `tools/sim/` | 走行シミュレータ（`make sim`・GUIの地図）。`app.cpp` と `src/` をそのままPCでビルドし、SPIKE API（`fake/`）だけ差し替える |
 
 `src/Device/` のラッパが使う SPIKE API を増やしたら、`tools/sim/fake/` の偽物にも足すこと
