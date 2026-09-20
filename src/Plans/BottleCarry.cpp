@@ -81,8 +81,14 @@ constexpr double kSkipOwnBlueLineMm = 200.0;
 // 赤のとき、その場で180度回る前に青線から離しておく距離。180度回るとカラーセンサが
 // 車軸をまたいで反対側（車軸〜センサの2倍ぶん）へ移るので、離さずに回るとセンサが
 // 青線を飛び越してしまい、回ったあとのライントレースでその青線を見つけられない。
-// 青線1本ぶんの長さ（実測約100mm）より長く、青線の間隔（約300mm）より十分短くする。
-constexpr double kClearBlueLineMm = 150.0;
+// 「センサが移る距離（車軸〜センサの2倍）＋下の kSettleAfterSpinMm」より長く、
+// 青線の間隔（約300mm）＋青線1本ぶんより短くする。
+constexpr double kClearBlueLineMm = 250.0;
+// 赤のとき、向き直したあと検知を始めるまでにライントレースで走る距離。旋回直後は
+// 機体が線からずれていて、青線の上にいるのに線の外（白）を見続けることがあり、
+// そのまま検知すると青線の上で成立してしまう。線をなぞり直してから検知を始める。
+// 上の kClearBlueLineMm と合わせて、検知の開始が青線を通り過ぎない長さにする。
+constexpr double kSettleAfterSpinMm = 100.0;
 // 保険：この距離まで走っても目的の青線を抜けられなければ打ち切る。
 // いちばん長いのは黄（青線2本ぶん＝約410mm）なので、それより長くしておく。
 constexpr double kReturnMaxMm = 600.0;
@@ -244,7 +250,8 @@ void makeBottleCarryPlan(Plan& plan) {
   //    ・黄=1本目：向きはそのまま。いま乗っている青線は検知せずに通り過ぎ、次の青線
   //      （青エリアの前）を抜ける
   //    ・青=2本目：向きはそのまま。いま乗っている青線（青エリアの前）を抜ける
-  //    ・赤=3本目：いったん下を向いて青エリアの前の青線を抜け、向き直してからもう一度抜ける
+  //    ・赤=3本目：いったん下を向いて青エリアの前の青線を抜け、離れて向き直し、
+  //      線をなぞり直してからもう一度その青線を抜ける
   //    なぞるエッジは、スタート側へ進むとき（9-a・9-f）が startEdge、下るとき（9-c・9-d）が
   //    flippedEdge。向きが逆になると同じ線が反対の手に来るので、入れ替える（実機で確認した組み合わせ）。
 
@@ -294,6 +301,14 @@ void makeBottleCarryPlan(Plan& plan) {
       .spin(static_cast<int>(side * kFinishSpinPower))
       .untilDeg(kFinishSpinDeg)
       .untilSec(kFinishSpinMaxSec);  // 保険：回りきらなくても次へ
+
+  // 9-e1. 赤：旋回直後は機体が線からずれているので、検知を始める前に線をなぞり直す。
+  //       ずれたまま検知すると、青線の上にいるのに線の外（白）を見続けて、
+  //       青線の上で「抜けた」が成立してしまう。
+  plan.step("9-e1_ライントレースを整える")
+      .skipIf([] { return blueLineDelta() >= 0; })
+      .lineTrace(kReturnPower, startEdge)
+      .untilMm(kSettleAfterSpinMm);
 
   // 9-f. 赤：黄・青と同じ入り方で、青エリアの前の青線を抜けて終わる。
   plan.step("9-f_青エリアの前の青線を抜ける（赤）")
