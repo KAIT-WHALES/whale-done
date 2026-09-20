@@ -15,6 +15,9 @@ namespace {
 // 実測値ではない。試走会で実測して差し替える前提。
 
 // 1. アーム上げ
+// 上げる前に一度止まって、走ってきた慣性を抜く。走行中のまま上げると
+// 重心が持ち上がった瞬間に前へつんのめって転ぶため。
+constexpr double kPreArmRaiseSettleSec = 1.0;
 // 原点合わせ後の機械的下限を0度とする。実機確認に合わせて130度まで上げる。
 constexpr double kArmRaisedDeg = 180.0;
 constexpr int kArmPower = 80;
@@ -144,6 +147,11 @@ void makeBottleCarryPlan(Plan& plan) {
 
   // ゾーンへ旋回する直前の向き。姿勢復帰(6)で戻す先として使う。
   auto preTurnDeg = std::make_shared<double>(0.0);
+
+  // アームを上げる前に止まり、ライントレースの慣性を抜く。
+  plan.step("アーム上げ前に慣性を抜く")
+      .stay()
+      .untilSec(kPreArmRaiseSettleSec);
 
   // 1. アームを上げる。カラーセンサが前方（ボトル側）を向く。
   plan.step("1_アーム上げ")
