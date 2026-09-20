@@ -60,6 +60,9 @@ constexpr int kEdgeSwitchPower = 40;    // その場旋回は25未満だと動�
 constexpr double kEdgeSwitchTimeoutSec = 1.5;  // 保険。回れていなくても区間を抜ける
 
 // 5. リリース後退
+// 黒線／青線はカラーセンサ（車軸より前）で見つけるので、見つけた時点では車体が
+// 線より下がりすぎている。そのぶんを戻す距離。実機で合わせる。
+constexpr double kAfterReleaseForwardMm = 50.0;
 constexpr int kReleasePower = 30;
 constexpr double kIgnoreLineBelowMm = 20.0;  // 後退直後はまだゾーン上にいるので黒線判定を無視する
 constexpr double kMaxReleaseBackMm = 300.0;
@@ -217,6 +220,12 @@ void makeBottleCarryPlan(Plan& plan) {
       .untilBlackLine()  // 黒線を再検知
       .untilColor(Color::Blue);//青線を検知
     //   .untilMm(kMaxReleaseBackMm);
+
+  // 7-b. 下がりすぎたぶんを少し進んで戻す。線を見つけるカラーセンサは車軸より前にあるので、
+  //      見つけて止まった時点では車体が線より後ろへ行き過ぎている。
+  plan.step("7-b_下がりすぎを戻す")
+      .straight(kReleasePower)
+      .untilMm(kAfterReleaseForwardMm);
 
   // 8. 線の向き（運搬してきた向き＝スタート側）へ向き直す。9はライントレースで
   //    青線を抜けて終わるので、その走り出しの姿勢を作る。
