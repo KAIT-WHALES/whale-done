@@ -12,6 +12,10 @@ window.Sim = (() => {
     "#1f8a3b", "#c7a200", "#800000", "#3d5a80", "#e76f51"];
   // ETラリーのゲートの色（グラフの色相帯 colorBands() と同じ色にそろえる）
   const GATE_COLORS = { "赤": "#e53935", "青": "#1e6fd9", "黄": "#f2c200" };
+  // course_2026.hppの実寸(mm)を、シミュレータ画像の座標(1mm=2単位)へ変換する。
+  const COURSE = { widthMm: 2730 * 2, heightMm: 1820 * 2, scale: 2 };
+  const WORLD_WIDTH = COURSE.widthMm * COURSE.scale;
+  const WORLD_HEIGHT = COURSE.heightMm * COURSE.scale;
   const F = { t: 0, x: 1, y: 2, deg: 3, arm: 4, refl: 5, h: 6, s: 7, v: 8, sonar: 9 };
 
   const S = {
@@ -126,7 +130,7 @@ window.Sim = (() => {
   }
   function fitAll() {
     if (S.run) fit(boxOf([[0, S.run.frames.length - 1]]), 250);
-    else fit([0, 0, 5460, 3640], 0);
+    else fit([0, 0, WORLD_WIDTH, WORLD_HEIGHT], 0);
   }
   const toScreen = (x, y) => {
     const c = canvas();
@@ -261,6 +265,17 @@ window.Sim = (() => {
     const sc = S.view.scale * dpr;
     ctx.setTransform(sc, 0, 0, sc, c.width / 2 - S.view.cx * sc, c.height / 2 - S.view.cy * sc);
     if (course.complete) ctx.drawImage(course, 0, 0, course.naturalWidth * 2, course.naturalHeight * 2);
+
+    // コース全体の基準枠。添付PDFは1/2縮尺なので、実寸は5460×3640mm。
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,255,255,.9)";
+    ctx.lineWidth = 4 / S.view.scale;
+    ctx.setLineDash([16 / S.view.scale, 10 / S.view.scale]);
+    ctx.strokeRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    ctx.setLineDash([]);
+    ctx.restore();
+    label(ctx, 0, 0, "原点 (0,0) mm", "#fff");
+    label(ctx, WORLD_WIDTH, WORLD_HEIGHT, "(5460,3640) mm", "#fff", "center");
 
     // ETラリーのゲート配置（実機・走行の状態によらず決まる、コース上の固定位置）
     const gates = (S.options && S.options.rallyGates && S.options.rallyGates[$("simCourse").value]) || [];
@@ -822,15 +837,19 @@ window.Sim = (() => {
         draw();
         return;
       }
-      if (e.target !== c || !S.run) return;
-      const hit = nearest(e);
-      const tip = $("simTip");
-      if (hit) {
-        const st = S.run.steps[hit.k];
-        tip.hidden = false;
-        tip.textContent = `${st.name}　${fmtT(hit.t)}　反射光 ${S.run.frames[hit.i][F.refl]}`;
-        tip.style.left = `${e.offsetX + 14}px`; tip.style.top = `${e.offsetY + 10}px`;
-      } else tip.hidden = true;
+      if (e.target !== c) return;
+      if (S.run) {
+        const hit = nearest(e);
+        const tip = $("simTip");
+        if (hit) {
+          const st = S.run.steps[hit.k];
+          tip.hidden = false;
+          tip.textContent = `${st.name}　${fmtT(hit.t)}　反射光 ${S.run.frames[hit.i][F.refl]}`;
+          tip.style.left = `${e.offsetX + 14}px`; tip.style.top = `${e.offsetY + 10}px`;
+        } else tip.hidden = true;
+      }
+      const [wx, wy] = toWorld(e.offsetX, e.offsetY);
+      $("simCoords").textContent = `座標: (${(wx / COURSE.scale).toFixed(0)}, ${(wy / COURSE.scale).toFixed(0)}) mm　原点: 左上`;
     });
     window.addEventListener("mouseup", (e) => {
       if (drag && !drag.moved && e.target === c && S.run) {
@@ -839,7 +858,10 @@ window.Sim = (() => {
       }
       drag = null;
     });
-    c.addEventListener("mouseleave", () => { $("simTip").hidden = true; });
+    c.addEventListener("mouseleave", () => {
+      $("simTip").hidden = true;
+      $("simCoords").textContent = "原点: 左上 (0,0) mm　コース: 5460 × 3640 mm";
+    });
   }
   function nearest(e) {
     const [wx, wy] = toWorld(e.offsetX, e.offsetY);

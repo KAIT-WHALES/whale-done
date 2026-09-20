@@ -38,6 +38,7 @@ import route  # noqa: E402
 
 RALLY_CPP = ROOT / "src" / "Plans" / "Rally.cpp"
 GATES_JSON = HERE / "gates.json"
+COURSE_GEOMETRY_JSON = HERE / "course_geometry.json"
 
 GATE_NAMES = ("赤", "青", "黄")
 # 規約で決まっている向き（doc/rally.md）。違っていても計算はするが、画面で注意を出す。
@@ -79,6 +80,37 @@ MESSAGES = {
 
 class GuiError(ValueError):
     pass
+
+
+def load_course_geometry():
+    """コース全体の背景描画データをGUIへ渡す。"""
+    data = json.loads(COURSE_GEOMETRY_JSON.read_text(encoding="utf-8"))
+    page = data.get("page") or {}
+    grouped = {}
+    for item in data.get("draw") or []:
+        if not item.get("d"):
+            continue
+        key = (item.get("fill"), item.get("stroke"), item.get("w", 0), item.get("eo", False))
+        grouped.setdefault(key, []).append(item["d"])
+    markers = [
+        {"x": float(item["cx"]), "y": float(item["cy"]),
+         "w": float(item.get("w", 25)), "h": float(item.get("h", 25)),
+         "label": item.get("label", "灰色マーカー")}
+        for item in data.get("features") or []
+        if item.get("edge") == "灰"
+        and item.get("w") == 25.0 and item.get("h") == 25.0
+        and "cx" in item and "cy" in item
+    ]
+    return {
+        "width": float(page.get("width", 2730)),
+        "height": float(page.get("height", 1820)),
+        "scale_note": data.get("scale_note", ""),
+        "markers": markers,
+        "draw": [
+            {"d": " ".join(paths), "fill": fill, "stroke": stroke, "w": width, "eo": even_odd}
+            for (fill, stroke, width, even_odd), paths in grouped.items()
+        ],
+    }
 
 
 def friendly(message):
@@ -400,6 +432,8 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
         elif self.path == "/api/state":
             self.send_json(HTTPStatus.OK, load_state())
+        elif self.path == "/api/course":
+            self.send_json(HTTPStatus.OK, load_course_geometry())
         else:
             self.send_error(HTTPStatus.NOT_FOUND)
 

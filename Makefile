@@ -10,6 +10,7 @@ UPLOAD_DO_BUILD ?= 0
 SKIP_USB_SETUP ?= 0
 PARAMS_PORT ?= 8765
 RALLY_PORT ?= 8766
+RALLY_PORT ?= 8766
 CALIB_PORT ?= 8767
 
 # ---------------------------------------------------------------------------

@@ -293,6 +293,7 @@
   .sim-mapwrap { position: relative; }
   #simMap { width: 100%; height: min(52vh, 560px); border-radius: 8px; display: block; cursor: grab; background: #16361f; }
   #simMap:active { cursor: grabbing; }
+  .sim-coords { position: absolute; left: 8px; top: 8px; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.9); color: #1c2230; font: 12px var(--mono); pointer-events: none; }
   .sim-maptools { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; align-items: center; }
   .sim-maptools .toggle { background: rgba(255,255,255,.9); color: #1c2230; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
   .btn.small { padding: 2px 10px; font-size: 12px; }
@@ -382,6 +383,7 @@
     <div id="simParamInfo" class="sim-paraminfo"></div>
     <div class="sim-mapwrap">
       <canvas id="simMap"></canvas>
+      <div id="simCoords" class="sim-coords" aria-live="polite">原点: 左上 (0,0) mm　コース: 5460 × 3640 mm</div>
       <div class="sim-maptools">
         <button id="simFit" class="btn small">全体</button>
         <label class="toggle small"><input id="simFollow" type="checkbox"> 走行体を追う</label>

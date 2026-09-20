@@ -146,6 +146,10 @@
   .msg ul { margin: 4px 0 0; padding-left: 18px; }
 
   .mapwrap { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  .course-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+  .course-card h2 { margin: 0; font-size: 16px; }
+  .course-card .hint { margin: 2px 0 8px; color: var(--muted); font-size: 12px; }
+  #courseMap { background: #149e4e; border-radius: 8px; }
   svg { display: block; width: 100%; height: auto; max-height: 72vh; touch-action: manipulation; }
   /* 地図で押せるのは格子の点だけ。ゲートの棒や経路が上に乗っても、下の点を押せる。 */
   #map * { pointer-events: none; }
@@ -241,6 +245,11 @@
 
   <main>
     <div id="messages"></div>
+    <section class="course-card">
+      <h2>コース全体</h2>
+      <p class="hint">course_geometry.jsonをもとに描画。左上が実コース座標の原点(0,0)です。</p>
+      <svg id="courseMap" viewBox="0 0 2730 1820" role="img" aria-label="コース全体図"></svg>
+    </section>
     <div class="mapwrap"><svg id="map" viewBox="-110 -110 1400 1450"></svg></div>
     <div class="cards" id="cards"></div>
 
@@ -276,6 +285,7 @@ let error = "";
 let pick = { gate: 0, first: null };  // 次に置くゲートと、置きかけの1点目
 let hotSegment = -1;        // 表で指しているぶんを地図で太くする
 let timer = null;
+let courseGeometry = null;
 
 const $ = (id) => document.getElementById(id);
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -307,6 +317,40 @@ function toast(text) {
   t.classList.add("on");
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => t.classList.remove("on"), 2200);
+}
+
+function renderCourseMap() {
+  const map = $("courseMap");
+  map.replaceChildren();
+  if (!courseGeometry) return;
+  map.setAttribute("viewBox", `0 0 ${courseGeometry.width} ${courseGeometry.height}`);
+  // コース画像だけ上下反転する。座標ラベルは正立のまま残す。
+  const flipped = svg("g", { transform: `translate(0 ${courseGeometry.height}) scale(1 -1)` });
+  for (const item of courseGeometry.draw) {
+    flipped.append(svg("path", {
+      d: item.d,
+      fill: item.fill || "none",
+      stroke: item.stroke || "none",
+      "stroke-width": item.w || 0,
+      "fill-rule": item.eo ? "evenodd" : "nonzero",
+    }));
+  }
+  map.append(flipped);
+  // コースデータにある灰色の配置目印を、背景と同じ上下反転座標で表示する。
+  for (const marker of courseGeometry.markers || []) {
+    flipped.append(svg("rect", {
+      x: marker.x - marker.w / 2, y: marker.y - marker.h / 2,
+      width: marker.w, height: marker.h,
+      fill: "#6b6e71", stroke: "#e5e7eb", "stroke-width": 2,
+      opacity: .95,
+    }));
+  }
+  map.append(svg("rect", { x: 0, y: 0, width: courseGeometry.width, height: courseGeometry.height,
+                            fill: "none", stroke: "#fff", "stroke-width": 4 }));
+  map.append(svg("text", { x: 24, y: 42, fill: "#fff", "font-size": 28, "font-weight": "700" }, "原点 (0,0) mm"));
+  map.append(svg("text", { x: courseGeometry.width - 24, y: courseGeometry.height - 24,
+                            fill: "#fff", "font-size": 28, "font-weight": "700", "text-anchor": "end" },
+                `(${courseGeometry.width * 2},${courseGeometry.height * 2}) mm 実寸`));
 }
 
 // ── 格子 → 地図の座標[mm] ──（Rコースは route.py の grid_point と同じ式で鏡像にする）
@@ -569,8 +613,9 @@ async function saveTo(target, label) {
 }
 
 async function load() {
-  const res = await fetch("/api/state");
+  const [res, courseRes] = await Promise.all([fetch("/api/state"), fetch("/api/course")]);
   const data = await res.json();
+  courseGeometry = courseRes.ok ? await courseRes.json() : null;
   config = data.config;
   result = data.result || null;
   error = data.error || "";
@@ -578,6 +623,7 @@ async function load() {
   if (data.sourceError) error = error || data.sourceError;
   $("status").textContent = error ? "経路が出ません" : "読み込みました";
   fillInputs();
+  renderCourseMap();
   render();
 }
 
