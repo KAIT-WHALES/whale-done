@@ -109,7 +109,7 @@ class LinksTest(unittest.TestCase):
     def test_inside_step_method(self):
         # src/Moves.cpp の turnTo の中の値は、turnTo を使う区間につながる
         self.assertIn(("2_姿勢補正", "turnTo"), self.methods("src/Moves.cpp", "kTurnBrake"))
-        self.assertIn(("1_ライントレース", "untilColor"), self.methods("src/Color.hpp", "kBlueMinH"))
+        self.assertIn(("8_直線_500mm", "untilColor"), self.methods("src/Color.hpp", "kBlueMinH"))
 
     def test_generated_step_names(self):
         steps = {u["step"] for u in self.uses[("src/Plans/Rally.cpp", "kStartGridX")]}
