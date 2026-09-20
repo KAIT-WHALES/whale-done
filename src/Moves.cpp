@@ -35,10 +35,13 @@ constexpr double kStraightCountPerDeg = 4.3;
 // どれだけの速さで寄せるか（1周期＝8msあたりの割合。0〜1）。
 // 毎周期はエンコーダの増分で滑らかに進めつつ、ずっとジャイロの向きへ引き戻すので、
 // 車輪がすべってエンコーダが嘘をついても、少し遅れてジャイロの向きに直る。
-// 0.10で、ジャイロに追いつくまでおよそ0.08秒（8ms ÷ 0.10）。
+// 0.50で、ジャイロに追いつくまでおよそ0.016秒（8ms ÷ 0.50）。
 // 大きくするほどジャイロそのもの（値の暴れも拾う）に、小さくするほど
 // エンコーダそのもの（すべりも信じる）に近づく。
-constexpr double kStraightGyroFollow = 0.10;
+// シミュレータで条件を振って30回比べたところ、小さくする（0.1以下）ほど車輪の
+// すべりに弱くなり、.straightByGyro より横ずれが大きくなった。0.5でようやく
+// 横ずれは互角、走行中のふらつきだけ .straightByGyro より小さい。
+constexpr double kStraightGyroFollow = 0.50;
 
 // ライントレース（黒と白の中間の明るさをなぞる）。.lineTrace(power, edge) の既定値。
 // きついカーブなど、この値のままでは曲がりきれない区間だけ
@@ -234,6 +237,8 @@ void driveWithFix(int power, double fix) {
 // エンコーダは細かく滑らかだが車輪がすべると嘘をつき、ジャイロは車輪がすべっても
 // 本当の向きを見ているかわりに、値が暴れたり長く走るとドリフトしたりする。
 // 合わせわざは「ふだんはエンコーダの滑らかさで走り、最後はジャイロの向きに合わせる」。
+// ただしシミュレータで比べたかぎり、横ずれの小ささでは .straightByGyro を超えない
+// （doc/design/plan-guide.md §3）。ふだんの直進は .straightByGyro でよい。
 Step& straightHolding(Step& step, int power, std::function<double()> deg, double follow) {
   // 目標の向きは区間の開始時に1回だけ決める（turnTo と同じ。走る直前まで決まらないことがある）
   auto target = std::make_shared<double>(0.0);

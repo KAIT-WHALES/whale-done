@@ -30,7 +30,8 @@ void makeSamplePlan(Plan& plan) {
       .untilMm(300.0);
 
   // 合わせわざ。エンコーダの滑らかさとジャイロのほんとうの向きを両方つかう。
-  // まっすぐ走ってほしい区間は、迷ったらこれでよい。
+  // 横ずれは .straightByGyro と互角で、走りのガタつきだけ小さい。
+  // ふだんは .straightByGyro でよく、実機のジャイロが暴れるときに使う。
   plan.step("1d_合わせわざで前進")
       .straightByBoth(40)
       .untilMm(300.0);
