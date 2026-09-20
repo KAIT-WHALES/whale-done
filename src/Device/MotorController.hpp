@@ -11,6 +11,8 @@ public:
     void setArmPower(int power);
     // アームをいまの角度で保持する（pbio の位置制御。毎周期呼ばなくても保ち続ける）
     void holdArm();
+    // アームのエンコーダ値を現在位置を0度としてリセットする
+    void resetArmEncoder();
     int32_t getLeftEncoder();
     int32_t getRightEncoder();
     int32_t getArmEncoder();

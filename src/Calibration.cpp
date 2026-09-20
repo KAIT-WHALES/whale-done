@@ -20,6 +20,11 @@ namespace kait {
 namespace {
 
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
+// キャリブレーションで「固定値」を選んだときに使う値。
+// 実機で測定した値に合わせて変更する。
+constexpr int kFixedBlackBrightness = 0;
+constexpr int kFixedWhiteBrightness = 60;
+
 // 青と白の境目の見え方（5.測定）。以前は起動のたびに実測していたが、
 // センサを境目に半分ずつかける置き方が毎回ばらついて再現しないため、
 // 一度実機で確かめた値をここに固定で書く。ずれていたらこの3つを直す。
@@ -73,55 +78,88 @@ void selectCourse() {
     }
     if (robot().button.isCenterPressed()) {
       waitRelease();
+      robot().print(
+          "コース選択確定: %sコース\n",
+          robot().leftCourse ? "L" : "R");
       return;
     }
     dly_tsk(10);
   }
 }
 
-// センサを置いた場所の明るさを測る。左ボタンで測定開始、右ボタンで確定。
-int measureBrightness(char mark, const char* name) {
-  bool measuring = false;
-  int brightness = 0;
+// 各項目を測定するか、固定値を使うか選ぶ。
+// 左ボタン:測定、右ボタン:固定値、中央ボタン:決定。
+bool selectMeasurementMode(char mark, const char* name) {
+  bool measure = false;
 
   robot().display.showChar(mark);
-  robot().print("%sの上にセンサを置いてください（左ボタンで測定、右ボタンで確定）。\n", name);
+  robot().print(
+      "\n=== %s ===\n"
+      "操作: [左]測定  [右]固定値  [中央]決定\n",
+      name);
 
   while (true) {
     if (robot().button.isLeftPressed()) {
-      measuring = true;
+      waitRelease();
+      measure = true;
+      robot().print("選択: 測定\n");
     }
-    if (measuring) {
-      brightness = robot().color.getReflection();
-      robot().display.showNumber(brightness);
-      if (robot().button.isRightPressed()) {
-        robot().print("%sの明るさ: %d\n", name, brightness);
-        return brightness;
-      }
+    if (robot().button.isRightPressed()) {
+      waitRelease();
+      measure = false;
+      robot().print("選択: 固定値\n");
+    }
+    if (robot().button.isCenterPressed()) {
+      waitRelease();
+      return measure;
     }
     dly_tsk(10);
   }
 }
 
-// センサを置いた場所のHSVを測る。左ボタンで測定開始、右ボタンで確定。
+// センサを置いた場所の明るさを測る。呼び出し時に測定を開始し、中央ボタンで確定。
+int measureBrightness(char mark, const char* name) {
+  int brightness = 0;
+
+  robot().display.showChar(mark);
+  robot().print("%sの上にセンサを置いてください。測定中です（中央ボタンで確定）。\n", name);
+
+  while (true) {
+    brightness = robot().color.getReflection();
+    robot().display.showNumber(brightness);
+    if (robot().button.isCenterPressed()) {
+      waitRelease();
+      robot().print(
+          "\n--- 測定結果: %s ---\n"
+          "反射光 = %d\n"
+          "--------------------\n",
+          name, brightness);
+      return brightness;
+    }
+    dly_tsk(10);
+  }
+}
+
+// センサを置いた場所のHSVを測る。呼び出し時に測定を開始し、中央ボタンで確定。
 ColorSensor::HSV measureHsv(char mark, const char* name) {
-  bool measuring = false;
   ColorSensor::HSV hsv {};
 
   robot().display.showChar(mark);
-  robot().print("%sにセンサを置いてください（左ボタンで測定、右ボタンで確定）。\n", name);
+  robot().print("%sにセンサを置いてください。測定中です（中央ボタンで確定）。\n", name);
 
   while (true) {
-    if (robot().button.isLeftPressed()) {
-      measuring = true;
-    }
-    if (measuring) {
-      robot().color.getHSV(hsv);
-      robot().display.showNumber(hsv.h);
-      if (robot().button.isRightPressed()) {
-        robot().print("%s: h=%d s=%d v=%d\n", name, hsv.h, hsv.s, hsv.v);
-        return hsv;
-      }
+    robot().color.getHSV(hsv);
+    robot().display.showNumber(hsv.h);
+    if (robot().button.isCenterPressed()) {
+      waitRelease();
+      robot().print(
+          "\n--- 測定結果: %s ---\n"
+          "H = %d\n"
+          "S = %d\n"
+          "V = %d\n"
+          "--------------------\n",
+          name, hsv.h, hsv.s, hsv.v);
+      return hsv;
     }
     dly_tsk(10);
   }
@@ -155,11 +193,52 @@ void calibrate() {
 
   selectCourse();
 
+  // 色を測る前にアームを完全に下げ、カラーセンサを下向きの原点位置にする。
+  // app.cppは基準版と同じままにし、最初のPlan更新時の再呼び出しはReady状態で即終了する。
+  if (!robot().prepareForRun()) {
+    robot().print("アーム原点合わせに失敗したため、キャリブレーションを中止します。\n");
+    return;
+  }
+
   robot().display.scrollText("MS", 100);  // Measuring Start
-  robot().blackBrightness = measureBrightness('B', "黒ライン");
-  robot().whiteBrightness = measureBrightness('W', "白い床");
+
+  // 黒の反射光: 固定値を選んだ場合は、実機調整値をそのまま使う。
+  if (selectMeasurementMode('B', "黒ラインの反射光")) {
+    robot().blackBrightness = measureBrightness('B', "黒ライン");
+  } else {
+    robot().blackBrightness = kFixedBlackBrightness;
+    robot().print(
+        "\n--- 使用する固定値: 黒ライン ---\n"
+        "反射光 = %d\n"
+        "--------------------------------\n",
+        robot().blackBrightness);
+  }
+
+  // 白の反射光: 黒と同じように個別に選べる。
+  if (selectMeasurementMode('W', "白い床の反射光")) {
+    robot().whiteBrightness = measureBrightness('W', "白い床");
+  } else {
+    robot().whiteBrightness = kFixedWhiteBrightness;
+    robot().print(
+        "\n--- 使用する固定値: 白い床 ---\n"
+        "反射光 = %d\n"
+        "--------------------------------\n",
+        robot().whiteBrightness);
+  }
+
   robot().targetBrightness = (robot().blackBrightness + robot().whiteBrightness) / 2;
-  robot().blueWindow = measureBlueWindow();
+
+  // 青の判定窓: 固定値ではBlueWindowを無効にし、Color.hppの固定色相帯を使う。
+  if (selectMeasurementMode('C', "青の判定窓")) {
+    robot().blueWindow = measureBlueWindow();
+  } else {
+    robot().blueWindow = BlueWindow{};
+    robot().print(
+        "\n--- 使用する固定値: 青 ---\n"
+        "色相範囲 = [%d, %d]\n"
+        "--------------------------------\n",
+        kBlueMinH, kBlueMaxH);
+  }
   robot().display.scrollText("ME", 100);  // Measuring End
 
   robot().print("キャリブレーション完了。目標の明るさ: %d\n", robot().targetBrightness);
