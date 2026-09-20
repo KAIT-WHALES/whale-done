@@ -1,6 +1,6 @@
 // 走り方（.straight / .lineTrace / .spin / .turnTo / .armTo / .stay）と、
 // センサを見る終了条件（.untilBlackLine / .untilColor / .untilColorCount / .untilPastColor
-// / .untilNear）の中身。
+// / .untilNear / .untilArmStall）の中身。
 //
 // モータへの出力はすべてこのファイルにある。動きを調整したいときはここを見る。
 #include <algorithm>
@@ -47,6 +47,13 @@ constexpr double kArmBrake = 0.14;
 constexpr int kArmMinPowerUp = 25;    // 実機で調整。それでも上がりきらないなら power 自体も上げる
 constexpr int kArmMinPowerDown = 15;  // 実機で調整
 
+// アームの押し当て検知（untilArmStall）。機械的な下限へ押し当てるときのように、
+// 目標角度まで届かないまま止まる使い方で、届くのを待たずに次の区間へ進むために使う。
+// 出力は出ているのにエンコーダがほとんど動かない状態が続いたら「押し当たった」とみなす。
+constexpr double kArmStallDegPerSec = 20.0;  // これ以下の速さなら止まっているとみなす
+constexpr int kArmStallHits = 15;            // 続けてこの周期ぶん（8ms×15＝約0.12秒）で成立
+constexpr double kArmStallIgnoreSec = 0.2;   // 動き出す前に成立しないよう、開始直後は見ない
+
 // 色の検知（untilColor / untilColorCount / untilPastColor）。何周期続けて同じ色を見たら成立とするか。
 // 3で24ms・走行7.5mm程度（実機ではノイズで1〜2周期途切れることがあり、実測で3に決めた）。
 // 色そのものの判定に使うしきい値は src/Color.hpp にある。
@@ -55,6 +62,14 @@ constexpr int kColorHits = 3;
 // 数え直さない猶予（実測値）。これが無いと、途切れるたびに数え直して
 // kColorHits回に届かず、検知が遅れたり不安定になったりする。
 constexpr int kColorGapHits = 10;
+// マーカーを抜けた判定（untilPastColor）。マーカーの先で黒線に戻ったことを、
+// 黒を続けてこの回数見たことで確かめる。ライントレース中の一瞬の白では抜けたとしない。
+constexpr int kPastColorBlackHits = 5;
+// 同じく抜けた判定の保険。ライントレースはセンサを線の縁に保つので、黒と白の中間（灰色）
+// ばかりで黒がまとまって見えないことがある（シミュレータで実測）。そのときのために、
+// その色を見なくなった状態がこの回数続いたら抜けたとみなす。マーカーの上での一瞬の
+// 途切れより十分長く、次のマーカーまでの間隔より十分短くする（8ms×40＝約0.3秒）。
+constexpr int kPastColorGapHits = 40;
 
 // 距離センサの検知（untilNear/untilClose）。何周期続けて近くに物が見えたら
 // 成立とするか（実測値）。
@@ -312,6 +327,34 @@ Step& Step::armTo(double deg, int power, double toleranceDeg) {
       "アームが目標角度に到達");
 }
 
+// 押し当てで止まったことを、エンコーダの動きの小ささで見る。1周期の読み違いや
+// 動き出しの前で成立しないよう、開始直後は見ず、遅い状態が続いたときだけ成立させる。
+Step& Step::untilArmStall() {
+  auto previousDeg = std::make_shared<double>(0.0);
+  auto hits = std::make_shared<int>(0);
+  onStart([previousDeg, hits] {
+    *previousDeg = robot().motor.getArmEncoder();
+    *hits = 0;
+  });
+
+  return until(
+      [previousDeg, hits]() {
+        const double current = robot().motor.getArmEncoder();
+        const double rate = std::abs(current - *previousDeg) / robot().deltaSec;
+        *previousDeg = current;
+        if (robot().stepSec < kArmStallIgnoreSec) {
+          return false;
+        }
+        *hits = (rate <= kArmStallDegPerSec) ? *hits + 1 : 0;
+        if (*hits < kArmStallHits) {
+          return false;
+        }
+        robot().print("  アーム: 押し当てて停止（%d度）\n", static_cast<int>(current));
+        return true;
+      },
+      "アームが押し当てで停止");
+}
+
 Step& Step::untilBlackLine(double afterMm) {
   // 走り出しでまだ線の上（や線の外の暗い所）にいるときに即成立しないよう、
   // afterMm 進むまでは見ない。stepMm はバックしても増えるので後退にも使える。
@@ -374,38 +417,54 @@ Step& Step::untilColorCount(Color color, std::function<int()> count) {
 }
 
 // untilPastColor の中身。untilColorCount が「マーカーに乗った瞬間」で数えるのに対し、
-// こちらは「マーカーから離れた瞬間」で数える。マーカーの上をライントレースで走り切って
+// こちらは「マーカーを抜けた瞬間」で数える。マーカーの上をライントレースで走り切って
 // から止まるので、線と機体が平行になった状態で次の区間へ渡せる。
-// 乗った判定はkColorHits回連続、離れた判定はkColorGapHits回連続で、untilColorCount と同じ
-// （ライントレース中はセンサが線の外へも出るので、一瞬の途切れでは離れたとしない）。
+//
+// 「その色を続けて見た（乗った）」→「黒を続けて見た（抜けた）」で1本と数える。
+// 抜けた判定に黒を使うのは、ライントレース中はセンサが線の外（白）へも出るため、
+// 「その色でなくなった」だけだとマーカーの上にいるのに抜けたと判定してしまうから。
+// マーカーは黒線の一部を置き換えたものなので、マーカーの上では黒は見えず、
+// 抜けた先で黒線に戻る。
+// ただし縁をなぞっている間は黒と白の中間（灰色）ばかりで黒がまとまって見えないことも
+// あるので、その色を見なくなった状態が長く（kPastColorGapHits）続いたときも抜けたとみなす。
 Step& Step::untilPastColor(Color color, std::function<int()> count) {
   // 本数は区間の開始時に1回だけ決める（手前の区間で読んだ色で決まる、など）
   auto target = std::make_shared<int>(0);
   auto passed = std::make_shared<int>(0);
-  auto hits = std::make_shared<int>(0);
-  auto gap = std::make_shared<int>(0);
+  auto hits = std::make_shared<int>(0);       // その色を続けて見た回数
+  auto blackHits = std::make_shared<int>(0);  // 黒を続けて見た回数
+  auto gap = std::make_shared<int>(0);        // その色を見なくなってからの回数
   auto onMarker = std::make_shared<bool>(false);
-  onStart([target, count, passed, hits, gap, onMarker] {
+  onStart([target, count, passed, hits, blackHits, gap, onMarker] {
     *target = count();
     *passed = 0;
     *hits = 0;
+    *blackHits = 0;
     *gap = 0;
     *onMarker = false;
   });
 
   return until(
-      [color, target, passed, hits, gap, onMarker]() {
-        if (seenColor() == color) {
-          *gap = 0;
-          ++*hits;
-          if (!*onMarker && *hits >= kColorHits) {
+      [color, target, passed, hits, blackHits, gap, onMarker]() {
+        const Color seen = seenColor();
+        if (!*onMarker) {
+          // 乗るまで：その色を続けてkColorHits回見たら「乗った」。間に別の色が入ったら数え直す。
+          *hits = (seen == color) ? *hits + 1 : 0;
+          if (*hits >= kColorHits) {
             *onMarker = true;
+            *blackHits = 0;
+            *gap = 0;
           }
         } else {
-          *hits = 0;
-          if (*onMarker && ++*gap >= kColorGapHits) {
-            // 一定周期連続で見えなくなって、初めて「抜けた」とみなす
+          // 乗ってから：黒を続けてkPastColorBlackHits回見たら「抜けた」。白（線の外）が
+          // 入ったら数え直すので、マーカーの上での一瞬の白では成立しない。
+          // 黒がまとまって見えないときの保険として、その色を見なくなった状態が
+          // kPastColorGapHits回続いたときも抜けたとみなす。
+          *blackHits = (seen == Color::Black) ? *blackHits + 1 : 0;
+          *gap = (seen == color) ? 0 : *gap + 1;
+          if (*blackHits >= kPastColorBlackHits || *gap >= kPastColorGapHits) {
             *onMarker = false;
+            *hits = 0;
             *gap = 0;
             ++*passed;
             robot().print("  %s（%d本目を抜けた）\n", colorReason(color), *passed);
