@@ -182,6 +182,21 @@ class SourceTest(unittest.TestCase):
         with self.assertRaises(calib.CalibError):
             calib.apply_to_source(["distanceScale"], {})  # 測定値が無いので計算できていない
 
+    def test_sheet_has_every_page(self):
+        # A4の型紙（tools/calib/sheet.html）に4ページぶんの図があること
+        sheet = (calib.HERE / "sheet.html").read_text(encoding="utf-8")
+        for page in ("p1", "p2", "p3", "p4"):
+            self.assertIn(f'<svg id="{page}"', sheet, page)
+        self.assertIn("@page { size: A4 portrait; margin: 0; }", sheet)
+        self.assertIn('viewBox="0 0 210 297"', sheet)  # 1単位=1mmで描いている
+
+    def test_sheet_tread_matches_the_simulator(self):
+        # 型紙の車輪の目印と、シミュレータの走行体の寸法がずれていないこと
+        import re
+        sheet = (calib.HERE / "sheet.html").read_text(encoding="utf-8")
+        tread = float(re.search(r"const TREAD_MM = ([\d.]+)", sheet).group(1))
+        self.assertEqual(tread, calib.firmware_value("tools/sim/World.cpp", "kTreadMm"))
+
     def test_the_plan_prints_what_the_reader_expects(self):
         # src/Plans/Calib.cpp の print と、ここで読む欄の名前がそろっていること
         plan = (calib.ROOT / "src/Plans/Calib.cpp").read_text(encoding="utf-8")

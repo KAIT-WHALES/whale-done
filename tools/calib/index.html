@@ -76,6 +76,7 @@
   .btn:disabled { opacity: .45; cursor: default; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   .btn.small { padding: 3px 9px; font-size: 13px; }
+  a.btn { text-decoration: none; display: inline-block; }
   main { max-width: 1040px; margin: 0 auto; padding: 18px 20px 60px; }
   section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
   section > h2 { font-size: 14px; margin: 0 0 4px; }
@@ -130,6 +131,7 @@
   <label class="field">トレッド[mm] <input id="tread" type="number" step="1" min="1"></label>
   <span class="spacer"></span>
   <span id="status"></span>
+  <a class="btn" href="/sheet" target="_blank" rel="noopener">型紙を印刷（A4）</a>
   <button class="btn" id="save">測定値を保存</button>
 </header>
 
@@ -138,7 +140,8 @@
     <h2>やること</h2>
     <ol class="steps">
       <li><code>app.cpp</code> の <code>makeCalibPlan</code> の行を有効にして <code>make build</code> → <code>make upload</code></li>
-      <li>広いところで走らせる。1つ測るたびに止まるので、メジャーで測ってセンターボタンを押す</li>
+      <li>広いところで走らせる。1つ測るたびに止まるので、メジャーで測ってセンターボタンを押す
+        （<a href="/sheet" target="_blank" rel="noopener">A4の型紙</a>を等倍で印刷しておくと、角度と距離をそのまま読める）</li>
       <li>Bluetoothシリアルに出た <code>CALIB</code> の行を下に貼り、「読み取る」を押す</li>
       <li>メジャーで測った値（黄色い欄）を入れる</li>
       <li>「src に書き戻す」で補正値を保存し、<code>make build</code> → <code>make upload</code></li>
