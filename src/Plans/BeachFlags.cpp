@@ -27,16 +27,15 @@ void makeBeachFlagsPlan(Plan& plan) {
   plan.step("2_自律走行")
       .straight(kStraightPower)
       .untilSec(kStraightMaxSec)
-      .untilMm(kStraightMaxMm);
-  plan.step("2_止まる")
+      .untilMm(kStraightMaxMm); // こっちの条件の方が上
+  plan.step("2_止まる") // いらない。自律走行が終わったら勝手に止まる。
       .stay()
       .untilSec(1.0);
   plan.step("3_超音波センサで計測する")
-      .spin(kMaxScanDeg, 35, 9.0)  
+      .spin(35)  
       .untilNear()
       .untilDeg(kMaxScanDeg);
   plan.step("4_接近")
-      .skipIf(notFound)
       .straight(kApproachPower)
       .untilClose(kApproachStopMm)
       .untilMm(kApproachMaxMm);
