@@ -41,10 +41,10 @@ void main_task(intptr_t unused) {
   // 続けて呼ぶと区間が後ろに足され、難所をつなげて走る。
   // kait::makeSamplePlan(plan);
   kait::makeLapPlan(plan);    // 団子の青で終わる
-  kait::makeBottleCarryPlan(plan); // ボトルの色のDZの本数目で止まる。
-  kait::makeRallyPlan(plan);  // 団子の青で終わる
-  kait::makeSumoPlan(plan);   // 団子の青から始まり、左ラインで下流を向いて終わる
-  kait::makeGoalPlan(plan);   // 相撲の終わりからガレージへ。止まると競技が終わるので必ず最後
+  // kait::makeBottleCarryPlan(plan); // ボトルの色のDZの本数目で止まる。
+  // kait::makeRallyPlan(plan);  // 団子の青で終わる
+  // kait::makeSumoPlan(plan);   // 団子の青から始まり、左ラインで下流を向いて終わる
+  // kait::makeGoalPlan(plan);   // 相撲の終わりからガレージへ。止まると競技が終わるので必ず最後
 
   // フォースセンサが押されるまで待つ
   while (!forceSensor.isPressed(0.5f)) {
