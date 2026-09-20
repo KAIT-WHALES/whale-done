@@ -239,8 +239,8 @@ void makeBottleCarryPlan(Plan& plan) {
   //    ・黄=1本目：向きはそのまま。いま乗っている青線を1本目として、2本目（青エリアの前）を抜ける
   //    ・青=2本目：向きはそのまま。いま乗っている青線（青エリアの前）を抜ける
   //    ・赤=3本目：いったん下を向いて青エリアの前の青線を抜け、向き直してからもう一度抜ける
-  //    なぞるエッジは、運搬の終盤と同じ flippedEdge（4-a1で入れ替えたあと）。
-  //    下りだけは向きが逆になるぶん、線の同じ側をなぞるために startEdge に戻す。
+  //    なぞるエッジは、スタート側へ進むとき（9-a・9-f）が startEdge、下るとき（9-c・9-d）が
+  //    flippedEdge。向きが逆になると同じ線が反対の手に来るので、入れ替える（実機で確認した組み合わせ）。
 
   // 9-a. 黄・青：スタート側を向いたまま、青エリアの前の青線を抜けて終わる。
   plan.step("9-a_青エリアの前の青線を抜ける")
@@ -281,7 +281,7 @@ void makeBottleCarryPlan(Plan& plan) {
   // 9-f. 赤：黄・青と同じ入り方で、青エリアの前の青線を抜けて終わる。
   plan.step("9-f_青エリアの前の青線を抜ける（赤）")
       .skipIf([] { return blueLineDelta() >= 0; })
-      .lineTrace(kReturnPower, flippedEdge)
+      .lineTrace(kReturnPower, startEdge)  // 9-aと同じ向きに進むので、同じエッジ
       .untilPastColor(Color::Blue)
       .untilMm(kReturnMaxMm);  // 保険：抜けられなくても止まる
 
