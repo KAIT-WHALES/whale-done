@@ -62,7 +62,7 @@ constexpr double kEdgeSwitchTimeoutSec = 1.5;  // 保険。回れていなくて
 // 5. リリース後退
 // 黒線／青線はカラーセンサ（車軸より前）で見つけるので、見つけた時点では車体が
 // 線より下がりすぎている。そのぶんを戻す距離。実機で合わせる。
-constexpr double kAfterReleaseForwardMm = 50.0;
+constexpr double kAfterReleaseForwardMm = 10.0;
 constexpr int kReleasePower = 30;
 constexpr double kIgnoreLineBelowMm = 20.0;  // 後退直後はまだゾーン上にいるので黒線判定を無視する
 constexpr double kMaxReleaseBackMm = 300.0;
