@@ -1,4 +1,5 @@
-// 走り方（.straight / .lineTrace / .spin / .turnTo / .armTo / .stay）と、
+// 走り方（.straight / .straightByEncoder / .straightByGyro / .lineTrace / .spin /
+//  .turnTo / .armTo / .stay）と、
 // センサを見る終了条件（.untilBlackLine / .untilColor / .untilColorCount / .untilNear）の中身。
 //
 // モータへの出力はすべてこのファイルにある。動きを調整したいときはここを見る。
@@ -15,6 +16,27 @@ namespace kait {
 namespace {
 
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
+// まっすぐ走る補正（.straightByEncoder / .straightByGyro）。
+// どちらも「左右の車輪へ振り分ける出力」を求めるところだけが違う。
+//
+// .straightByEncoder は左右のエンコーダの進んだぶんの差[カウント]を0に保つ
+// （1カウント＝モータ1度＝およそ0.49mm）。ジャイロが要らず、走り出しの向きの
+// ずれや床のすべりに関係なく「左右の車輪が同じだけ回る」ことだけを守る。
+// 片方の車輪が空転・引っかかったときは、そちらに合わせて曲がってしまう。
+// Kd はエンコーダが1カウント刻みなので、大きくすると出力がガタつく（0でもよい）。
+constexpr double kStraightEncoderKp = 0.8;   // 左右の差1カウントあたり、振り分ける出力
+constexpr double kStraightEncoderKd = 0.02;  // 差が開く速さ[カウント/秒]を抑える強さ
+
+// .straightByGyro は向き[度]を目標に保つ。走り出しの向き（または台本で渡した向き）へ
+// 戻ろうとするので、押されて曲がっても元の進路に復帰する。ジャイロのドリフトの
+// ぶんだけ、長く走ると基準がずれていく。
+constexpr double kStraightGyroKp = 2.0;   // 向きのズレ1度あたり、振り分ける出力
+constexpr double kStraightGyroKd = 0.10;  // 回っている速さ[度/秒]を抑える強さ（turnToのkTurnBrakeと同じ役割）
+
+// 左右へ振り分ける出力の上限。大きすぎると補正のたびに蛇行し、
+// power より大きいと片側が逆回転する。
+constexpr int kStraightFixMax = 30;
+
 // ライントレース（黒と白の中間の明るさをなぞる）。.lineTrace(power, edge) の既定値。
 // きついカーブなど、この値のままでは曲がりきれない区間だけ
 // .lineTrace(power, edge, kp, ki, kd) でその区間だけの値を渡す。
@@ -189,10 +211,79 @@ Step& untilCloseBy(Step& step, double mm) {
       "近くに物を検知（実測距離）");
 }
 
+// .straightByEncoder / .straightByGyro が求めた補正を左右の車輪へ振り分ける。
+// fix が正なら左へ曲げる（左の車輪を強め、右を弱める。.lineTrace の turn と同じ向き）。
+// 前進でも後退でも、左右の速さの差がそのまま回る向きになるので符号は同じでよい。
+void driveWithFix(int power, double fix) {
+  const double limit = kStraightFixMax;
+  fix = std::max(-limit, std::min(limit, fix));
+  robot().motor.setPower(static_cast<int>(power - fix), static_cast<int>(power + fix));
+}
+
+// .straightByGyro の中身。目標の向きを保ったまままっすぐ進む。
+// deg が空なら、区間の開始時の向きをそのまま目標にする。
+Step& straightHolding(Step& step, int power, std::function<double()> deg) {
+  // 目標の向きは区間の開始時に1回だけ決める（turnTo と同じ。走る直前まで決まらないことがある）
+  auto target = std::make_shared<double>(0.0);
+  auto previousDeg = std::make_shared<double>(0.0);
+
+  step.onStart([target, deg, previousDeg] {
+    *target = deg ? normalizeDeg(deg()) : robot().headingDeg;
+    *previousDeg = robot().headingDeg;
+    robot().print("  直進: 向き %d度を保つ\n", static_cast<int>(*target));
+  });
+
+  return step.move([power, target, previousDeg] {
+    const double diff = normalizeDeg(*target - robot().headingDeg);  // +なら目標は左
+    const double rate = normalizeDeg(robot().headingDeg - *previousDeg) / robot().deltaSec;
+    *previousDeg = robot().headingDeg;
+
+    // 目標が左にあるぶんだけ左へ曲げ、回りすぎは回っている速さで抑える
+    driveWithFix(power, kStraightGyroKp * diff - kStraightGyroKd * rate);
+  });
+}
+
 }  // namespace
 
 Step& Step::straight(int power) {
   return move([power] { robot().motor.setPower(power, power); });
+}
+
+Step& Step::straightByEncoder(int power) {
+  // 区間の開始からの左右のエンコーダの差を0に保つ。向きの基準は持たないので、
+  // すでに斜めを向いていたら、その向きのまままっすぐ走る（元の進路へは戻らない）。
+  auto startRight = std::make_shared<int32_t>(0);
+  auto startLeft = std::make_shared<int32_t>(0);
+  auto previousDiff = std::make_shared<double>(0.0);
+
+  onStart([startRight, startLeft, previousDiff] {
+    *startRight = robot().motor.getRightEncoder();
+    *startLeft = robot().motor.getLeftEncoder();
+    *previousDiff = 0.0;
+  });
+
+  return move([power, startRight, startLeft, previousDiff] {
+    const double right = robot().motor.getRightEncoder() - *startRight;
+    const double left = robot().motor.getLeftEncoder() - *startLeft;
+    const double diff = left - right;  // +なら左の車輪が進みすぎ（左へ曲がっている）
+    const double rate = (diff - *previousDiff) / robot().deltaSec;
+    *previousDiff = diff;
+
+    // 左が進みすぎているぶんだけ右へ曲げ戻す（差が開く速さも抑える）
+    driveWithFix(power, -(kStraightEncoderKp * diff + kStraightEncoderKd * rate));
+  });
+}
+
+Step& Step::straightByGyro(int power) {
+  return straightHolding(*this, power, nullptr);
+}
+
+Step& Step::straightByGyro(int power, double deg) {
+  return straightHolding(*this, power, [deg] { return deg; });
+}
+
+Step& Step::straightByGyro(int power, std::function<double()> deg) {
+  return straightHolding(*this, power, std::move(deg));
 }
 
 Step& Step::stay() {

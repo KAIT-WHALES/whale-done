@@ -45,7 +45,11 @@ void makeSumoPlan(Plan& plan) {
 
 | 書き方 | 動き |
 |---|---|
-| `.straight(power)` | まっすぐ進む |
+| `.straight(power)` | まっすぐ進む（補正なし。左右のモータに同じ出力を出すだけ） |
+| `.straightByEncoder(power)` | 左右のエンコーダが同じだけ回るように直しながら進む |
+| `.straightByGyro(power)` | 走り出しの向きをジャイロで保ちながら進む |
+| `.straightByGyro(power, deg)` | 決めた向き（`turnTo` と同じ絶対角）を保ちながら進む |
+| `.straightByGyro(power, []{ ... })` | 向きが走る直前まで決まらないとき |
 | `.lineTrace(power)` | 黒線をなぞって進む（既定：右エッジ） |
 | `.lineTrace(power, Edge::Left)` | 黒線の反対側（左エッジ）をなぞって進む |
 | `.lineTrace(power, edge, kp, ki, kd)` | PID（既定値は`src/Moves.cpp`）をこの区間だけ変える。きついカーブでpowerを下げるだけでは曲がりきれないときに使う |
@@ -59,6 +63,34 @@ void makeSumoPlan(Plan& plan) {
 `.turnTo()` はパワーと許容誤差も渡せます：`.turnTo(90, 35, 9.0)`（既定は 35 / 9度）。
 パワーは35より小さくしても35で回ります（その場旋回は小さい出力だと動かないため。`src/Moves.cpp` の `kMinTurnPower`）。
 `.armTo()` も同じ形です：`.armTo(90, 25, 5.0)`（既定は 25 / 5度）。
+
+### まっすぐ進むのは3通りある
+
+`.straight()` は左右のモータに同じ出力を出すだけなので、車輪やモータの個体差・床のすべりで
+少しずつ曲がっていきます。**まっすぐ走ってほしい区間は、次の2つのどちらかを使ってください。**
+
+| | 見ているもの | 向きの基準 | 向いている場面 |
+|---|---|---|---|
+| `.straight()` | なし | なし | 短い押し出しなど、曲がっても構わないとき |
+| `.straightByEncoder()` | 左右のエンコーダの差 | なし（走り出しの向きのまま） | ふだんの直進。ジャイロが無くても効く |
+| `.straightByGyro()` | ジャイロの向き | 走り出しの向き（または渡した向き） | 押されても元の進路に戻したいとき・`turnTo` の直後 |
+
+- `.straightByEncoder()` は「左右の車輪が同じだけ回る」ことだけを守ります。すでに斜めを
+  向いていたら、その向きのまままっすぐ走ります（元の進路には戻りません）。片方の車輪が
+  空転・引っかかると、そちらに合わせて曲がってしまいます。
+- `.straightByGyro()` は向きそのものを目標にするので、押されて曲がっても戻ります。
+  `turnTo` のあとは向きの許容誤差（既定9度）が残るので、`.straightByGyro(power, 目標角)` と
+  同じ角度を渡すと、その誤差ごと直してくれます。
+
+```cpp
+plan.step("ゲートへ向き").turnTo([h] { return normalizeDeg(gFieldZeroDeg + h); });
+plan.step("ゲートへ直進")
+    .straightByGyro(40, [h] { return normalizeDeg(gFieldZeroDeg + h); })  // 向き直りと同じ目標
+    .untilMm(d);
+```
+
+曲がり方の強さ（`kStraightEncoderKp` / `kStraightGyroKp` など）は `src/Moves.cpp` の
+「実機で合わせる値」にあります。まっすぐ走るが蛇行するなら小さく、直りきらないなら大きくします。
 
 ## 4. いつ止まるか（何個でも。書いた順が優先度）
 

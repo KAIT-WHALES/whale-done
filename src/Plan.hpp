@@ -24,7 +24,11 @@ namespace kait {
 // 単位は「度(deg)」と「ミリメートル(mm)」と「秒」。ラジアンは出てこない。
 //
 // ---- どう走るか（1区間に1つ） ------------------------------------------
-//   .straight(power)              まっすぐ進む
+//   .straight(power)              まっすぐ進む（補正なし。左右のモータに同じ出力を出すだけ）
+//   .straightByEncoder(power)     左右のエンコーダが同じだけ回るように直しながら進む
+//   .straightByGyro(power)        走り出しの向きをジャイロで保ちながら進む
+//   .straightByGyro(power, deg)   決めた向き（turnToと同じ絶対角）を保ちながら進む
+//   .straightByGyro(power, []{ ... })  向きが走る直前まで決まらないとき
 //   .lineTrace(power)             黒線をなぞって進む（既定：右エッジ）
 //   .lineTrace(power, Edge::Left) 黒線の反対側（左エッジ）をなぞって進む
 //   .lineTrace(power, edge, kp, ki, kd)  PID（src/Moves.cppの既定値）をこの区間だけ変える
@@ -93,6 +97,10 @@ class Step {
 
   // ── どう走るか（中身は src/Moves.cpp） ──
   Step& straight(int power);
+  Step& straightByEncoder(int power);  // 左右のエンコーダをそろえて進む
+  Step& straightByGyro(int power);     // 走り出しの向きを保って進む
+  Step& straightByGyro(int power, double deg);                 // 決めた向きを保って進む
+  Step& straightByGyro(int power, std::function<double()> deg);  // 向きが走る直前まで決まらないとき
   Step& lineTrace(int power, Edge edge = Edge::Right);
   Step& lineTrace(int power, Edge edge, double kp, double ki, double kd);  // PIDをその区間だけ変える
   Step& spin(int power);
