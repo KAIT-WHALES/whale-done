@@ -131,7 +131,7 @@ void makeBottleCarryPlan(Plan& plan) {
 
   plan.step("青抜けて安定するまでまつ")
         .lineTrace(kCarryPower, startEdge)
-        .untilMm(50.0);
+        .untilMm(100.0);
 
   // 新しいエッジ側へ、その場で少しだけずらす（回る量そのものを指定する）。
   // Edge は「センサから見て線がある側」なので、Edge::Left へ移るなら右へ、
@@ -143,8 +143,8 @@ void makeBottleCarryPlan(Plan& plan) {
 
   // 1本目の青線を越えたところで、なぞるエッジを反対側へ入れ替える。
   plan.step("テスト距離指定直進")
-        .lineTrace(kCarryPower, flippedEdge)
-        .untilMm(130.0);
+        .lineTrace(60, flippedEdge, 0.5, kCurveKi, kCurveKd)
+        .untilMm(1300.0);
 
   // 4-b. きついカーブまで運搬する。powerを下げるだけでは曲がりきれないため、PIDも強める。
   plan.step("4-b_きついカーブまで運搬")
