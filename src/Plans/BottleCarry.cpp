@@ -16,9 +16,9 @@ namespace {
 
 // 1. アーム上げ
 // 原点合わせ後の機械的下限を0度とする。実機確認に合わせて130度まで上げる。
-constexpr double kArmRaisedDeg = 150.0;
-constexpr int kArmPower = 55;
-constexpr double kArmRaiseTimeoutSec = 3.0;
+constexpr double kArmRaisedDeg = 180.0;
+constexpr int kArmPower = 80;
+constexpr double kArmRaiseTimeoutSec = 8.0;
 
 // 2. ボトル色識別（アームを上げたまま直進する。ライントレースは不可）
 constexpr int kPickupPower = 40;
@@ -30,7 +30,7 @@ constexpr double kPickupMaxMm = 400.0;
 // 下限へ押し当てる形なので、ボトルの重さなどで目標角度まで届かないことがある。
 // 押し当たって止まったら（.untilArmStall）そこで次へ進み、時間切れはその保険。
 constexpr double kArmLoweredDeg = 0.0;
-constexpr double kArmLowerTimeoutSec = 4.0;
+constexpr double kArmLowerTimeoutSec = 2.0;
 
 // 4. 運搬（青線を数えながらライントレースし、ボトルの色に応じた本数目で曲がる）
 constexpr int kCarryPower = 45;
@@ -56,13 +56,13 @@ constexpr double kZoneEntryMm = 150.0;
 // （turnTo は絶対の向きなので、ここで使うとライントレースでずれたぶんまで
 // 戻そうとして大きく回ってしまう）。
 constexpr double kEdgeSwitchDeg = 5.0;  // ずらす角度。実機で合わせる
-constexpr int kEdgeSwitchPower = 30;    // その場旋回は25未満だと動かない（src/Moves.cpp）
+constexpr int kEdgeSwitchPower = 40;    // その場旋回は25未満だと動かない（src/Moves.cpp）
 constexpr double kEdgeSwitchTimeoutSec = 1.5;  // 保険。回れていなくても区間を抜ける
 
 // 5. リリース後退
-constexpr int kReleasePower = 40;
-constexpr double kIgnoreLineBelowMm = 30.0;  // 後退直後はまだゾーン上にいるので黒線判定を無視する
-constexpr double kMaxReleaseBackMm = 400.0;
+constexpr int kReleasePower = 30;
+constexpr double kIgnoreLineBelowMm = 20.0;  // 後退直後はまだゾーン上にいるので黒線判定を無視する
+constexpr double kMaxReleaseBackMm = 300.0;
 
 // 6. 姿勢復帰
 constexpr int kFinishTurnPower = 40;
@@ -160,29 +160,29 @@ void makeBottleCarryPlan(Plan& plan) {
 
   plan.step("青抜けて安定するまでまつ")
         .lineTrace(kCarryPower, startEdge)
-        .untilMm(100.0);
+        .untilMm(200.0);
 
   // 新しいエッジ側へ、その場で少しだけずらす（回る量そのものを指定する）。
   // Edge は「センサから見て線がある側」なので、Edge::Left へ移るなら右へ、
   // Edge::Right へ移るなら左へずらす。実機で逆へ回るなら符号を入れ替える。
   plan.step("4-a1_エッジ切り替え")
-        .spin(flippedEdge == Edge::Left ? kEdgeSwitchPower : -kEdgeSwitchPower)
+        .spin(flippedEdge == Edge::Left ? -kEdgeSwitchPower : kEdgeSwitchPower)
         .untilDeg(kEdgeSwitchDeg)
         .untilSec(kEdgeSwitchTimeoutSec);
 
   // 1本目の青線を越えたところで、なぞるエッジを反対側へ入れ替える。
   plan.step("テスト距離指定直進")
         .lineTrace(60, flippedEdge, 0.5, kCurveKi, kCurveKd)
-        .untilMm(1300.0);
+        .untilMm(1000.0);
 
   // 4-b. きついカーブまで運搬する。powerを下げるだけでは曲がりきれないため、PIDも強める。
   plan.step("4-b_きついカーブまで運搬")
       .lineTrace(30, flippedEdge, 0.75, kCurveKi, kCurveKd)
-      .untilMm(899.0);
+      .untilMm(300.0);
 
   // 4-c. ボトルカラーに対応した青線の本数目まで運搬する。
   plan.step("4-c_ボトルカラーに対応した青線の本数目まで運搬")
-      .lineTrace(35.0, flippedEdge)
+      .lineTrace(45, flippedEdge, 0.5, kCurveKi, kCurveKd)
       .untilColorCount(Color::Blue, [] { return targetBlueLineCount(bottleColor); });
 
   // 5. ドロップゾーンの方へ旋回する（L/Rコースで向きが反転する）。
@@ -205,13 +205,11 @@ void makeBottleCarryPlan(Plan& plan) {
   //    黒線判定を無視する。
   plan.step("7_リリース後退")
       .straight(-kReleasePower)
-      .untilMm(130.0)
-    //   .untilBlackLine(kIgnoreLineBelowMm)  // 黒線を再検知
-      .untilMm(kMaxReleaseBackMm);
+    //   .untilMm(130.0)
+      .untilBlackLine()  // 黒線を再検知
+      .untilColor(Color::Blue);//青線を検知
+    //   .untilMm(kMaxReleaseBackMm);
 
-  // 8. 後退で向いた向きと逆へその場旋回し、ライントレースへ復帰できる姿勢に戻す。
-  plan.step("8_姿勢復帰")
-      .turnTo([preTurnDeg] { return *preTurnDeg; }, kFinishTurnPower);
 
   // 9. どの色のゾーンへ運んだあとでも、青エリアの前の青線（kBlueLineCount本目）で終わるよう、
   //    ライン上を移動する。次のETラリーへ渡す位置を、色によらず1点に揃えるため。
