@@ -47,8 +47,8 @@ constexpr double kStartGridX = 5.0 + kBlackLineToGridMm / kGridPitchMm;
 // （シミュレータで測ると行3.6相当。1.4行＝350mmもズレており、近い側のゲート（行の小さい
 // ゲート）が印刷された格子の外まで出てしまっていた）。3.6はシミュレータのキャリブレーション
 // 済みコース画像上で「1.基準取り直し」が実際に止まった位置から逆算した値で、実機の値では
-// ない。また1.基準取り直しはデリバリーで運んだボトルの色によって止まる青線が変わるため
-// （doc/rally.md「⚠️ 原点はラリー冒頭で取り直す」）、この値は色によっても変わりうる。
+// ない。デリバリーはボトルの色によらず青エリアの前の青線で終わるようになった
+// （doc/delivery.md 手順7）ので、止まる位置は色によっては変わらない。
 // 試走会で実測して差し替える。
 constexpr double kStartGridY = 3.6;
 
@@ -91,10 +91,9 @@ double insuranceSec(double mm) {
 void makeRallyPlan(Plan& plan) {
   auto deadlineOver = [] { return robot().elapsedSec > kRallyDeadlineSec; };
 
-  // 1. 基準取り直し。デリバリー終了位置はボトル色で3通りあるため、
-  // ponytail: 本来は黒線復帰後 deliveryBlueLineCount() ぶん青線を数えて
-  // 色によらない同じ1点まで戻るべき（doc/rally.md）だが、暫定実装として
-  // 直近の青線まで進むだけにしている。試走会で誤差を見て、必要なら足す。
+  // 1. 基準取り直し。デリバリーが青エリアの前の青線（色によらず同じ1点）で終わるように
+  // なった（doc/delivery.md 手順7）ので、ここは直近の青線まで進んで姿勢を整えるだけでよい。
+  // その青線の上から始まるときは、その場ですぐ成立する。
   plan.step("1_基準取り直し")
       .lineTrace(kDrivePower)
       .untilColor(Color::Blue)

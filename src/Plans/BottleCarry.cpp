@@ -62,8 +62,16 @@ constexpr int kReleasePower = 40;
 constexpr double kIgnoreLineBelowMm = 30.0;  // 後退直後はまだゾーン上にいるので黒線判定を無視する
 constexpr double kMaxReleaseBackMm = 400.0;
 
-// 6・7. 姿勢復帰・終了姿勢
+// 6. 姿勢復帰
 constexpr int kFinishTurnPower = 40;
+
+// 7. 青エリアの前の青線へ戻る。どの色のゾーンへ運んだあとでも、同じ青線で終わらせる。
+constexpr int kReturnPower = 35;
+// いま乗っている青線から抜けきる距離。青線1本ぶんの長さより長く、青線の間隔より短くする。
+// 乗ったままだと、その青線をもう1本と数え直してしまう。
+constexpr double kClearBlueLineMm = 150.0;
+// 保険：この距離まで動いても次の青線が見つからなければ打ち切る（青線の間隔より十分長く）。
+constexpr double kReturnMaxMm = 500.0;
 
 // 8. 停止
 constexpr double kStopSec = 0.5;
@@ -83,12 +91,20 @@ int targetBlueLineCount(Color color) {
   }
 }
 
+// ボトルを置いた青線から、青エリア（青のドロップゾーン）の前の青線まで、
+// あと何本ぶん移動すればよいか。+なら運搬してきた向きへ進む、-なら向きを反転して戻る。
+// 黄=1本目なら+1／青=2本目なら0（移動なし）／赤=3本目なら-1。
+int blueLineDelta() {
+  return kBlueLineCount - targetBlueLineCount(bottleColor);
+}
+
 }  // namespace
 
-// ET相撲がお団子へ戻る際に、同じ本数だけ青線を数えて戻るのに使う
-// （Sumo.cpp 側の実装は今回のスコープ外）。
+// デリバリーが終わったとき走行体が乗っている青線は、ボトルの色によらず
+// 青エリアの前の青線（kBlueLineCount本目）で固定。ET相撲がお団子へ戻る際に、
+// 同じ本数だけ青線を数えて戻るのに使う（Sumo.cpp 側の実装は今回のスコープ外）。
 int deliveryBlueLineCount() {
-  return targetBlueLineCount(bottleColor);
+  return kBlueLineCount;
 }
 
 void makeBottleCarryPlan(Plan& plan) {
@@ -186,12 +202,61 @@ void makeBottleCarryPlan(Plan& plan) {
   plan.step("8_姿勢復帰")
       .turnTo([preTurnDeg] { return *preTurnDeg; }, kFinishTurnPower);
 
-  // 9. 来た向きと逆（ガレージ側）へ180度その場旋回して向く。
-  plan.step("9_終了姿勢")
+  // 9. どの色のゾーンへ運んだあとでも、青エリアの前の青線（kBlueLineCount本目）で終わるよう、
+  //    ライン上を移動する。次のETラリーへ渡す位置を、色によらず1点に揃えるため。
+  //    黄=1本目なら運搬してきた向きへ1本ぶん進み、赤=3本目なら1本ぶん後退して入り直す。
+  //    青=2本目はもう目的の青線の上なので、9-a〜9-f をすべて飛ばす。
+  //    最後は必ず「運搬してきた向きへ進みながら青線に入る」形で止め、止まる位置を揃える。
+  //    なぞるエッジは運搬の終盤と同じ（4-a1で入れ替えたあとの flippedEdge）。
+
+  // 9-a. 足りない側（黄）：いま乗っている青線をもう1本と数えないよう、まず抜ける。
+  plan.step("9-a_青線を抜ける")
+      .skipIf([] { return blueLineDelta() <= 0; })
+      .lineTrace(kReturnPower, flippedEdge)
+      .untilMm(kClearBlueLineMm);
+
+  // 9-b. 足りない側（黄）：足りないぶんの青線を数えて、青エリアの前の青線で止まる。
+  plan.step("9-b_青エリアの前の青線まで進む")
+      .skipIf([] { return blueLineDelta() <= 0; })
+      .lineTrace(kReturnPower, flippedEdge)
+      .untilColorCount(Color::Blue, [] { return blueLineDelta(); })
+      .untilMm(kReturnMaxMm);  // 保険：見つからなくても止まる
+
+  // 9-c. 行き過ぎた側（赤）：向きは変えずに後退で戻る。その場で180度回すとカラーセンサが
+  //      車体の反対側（約140mm先）へ移ってしまい、青線との位置関係が変わるため。
+  //      まず、いま乗っている青線から抜ける。
+  plan.step("9-c_青線を抜ける（後退）")
+      .skipIf([] { return blueLineDelta() >= 0; })
+      .straight(-kReturnPower)
+      .untilMm(kClearBlueLineMm);
+
+  // 9-d. 行き過ぎた側（赤）：行き過ぎたぶんの青線を数えながら後退する。
+  plan.step("9-d_青エリアの前の青線まで後退")
+      .skipIf([] { return blueLineDelta() >= 0; })
+      .straight(-kReturnPower)
+      .untilColorCount(Color::Blue, [] { return -blueLineDelta(); })
+      .untilMm(kReturnMaxMm);  // 保険：見つからなくても止まる
+
+  // 9-e. 行き過ぎた側（赤）：その青線をいったん通り過ぎるまで下がる。
+  plan.step("9-e_青線を通り過ぎるまで後退")
+      .skipIf([] { return blueLineDelta() >= 0; })
+      .straight(-kReturnPower)
+      .untilMm(kClearBlueLineMm);
+
+  // 9-f. 行き過ぎた側（赤）：黄と同じ入り方（運搬してきた向きへ進みながら）で青線に入り直す。
+  plan.step("9-f_青エリアの前の青線へ入り直す")
+      .skipIf([] { return blueLineDelta() >= 0; })
+      .lineTrace(kReturnPower, flippedEdge)
+      .untilColorCount(Color::Blue, 1)
+      .untilMm(kReturnMaxMm);  // 保険：見つからなくても止まる
+
+  // 10. 来た向きと逆（ガレージ側＝スタートと反対側）へ180度その場旋回して向く。
+  //     ここは色によらず、青エリアの前の青線の上で行う。
+  plan.step("10_終了姿勢")
       .turnTo([preTurnDeg] { return normalizeDeg(*preTurnDeg + 180.0); }, kFinishTurnPower);
 
-  // 10. 結果を確認できるよう、その場で完全停止する。
-  plan.step("10_停止")
+  // 11. 結果を確認できるよう、その場で完全停止する。
+  plan.step("11_停止")
       .stay()
       .untilSec(kStopSec);
 }
