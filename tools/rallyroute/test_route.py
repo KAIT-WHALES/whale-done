@@ -63,6 +63,22 @@ class RallyRouteTest(unittest.TestCase):
         self.assertEqual(route.grid_point(1, 1, True), route.Point(0, 0))
         self.assertEqual(route.grid_point(1, 5, True), route.Point(0, 1000))
 
+    def test_parallel_segment_beside_a_gate_is_clear(self):
+        # 矩形と同じ帯（x方向）に居るだけの縦線は、遠く離れていれば通れる。
+        rect = route.Rect(-25.0, 225.0, 275.0, 275.0)
+        self.assertTrue(route.segment_clear(route.Point(125, 875), route.Point(125, 1125), [rect]))
+        self.assertFalse(route.segment_clear(route.Point(125, 0), route.Point(125, 500), [rect]))
+
+    def test_gate_next_to_another_gate_column_has_a_route(self):
+        # 赤(G1-5〜G2-5)と黄(G1-2〜G2-2)のように、同じ列に2つ並ぶ配置でも経路が出ること。
+        data = dict(self.config)
+        gates = [route.Gate("赤", route.grid_point(1, 5, True), route.grid_point(2, 5, True)),
+                 route.Gate("青", route.grid_point(5, 3, True), route.grid_point(5, 4, True)),
+                 route.Gate("黄", route.grid_point(1, 2, True), route.grid_point(2, 2, True))]
+        rows, summary = route.run_optimizer(data, gates)
+        self.assertTrue(rows)
+        self.assertGreater(summary["distance_mm"], 0)
+
     def test_heading_reverses_y_only(self):
         self.assertEqual(route.heading(route.Point(0, 0), route.Point(0, 100)), 180.0)
         self.assertEqual(route.heading(route.Point(0, 0), route.Point(100, 0)), 90.0)

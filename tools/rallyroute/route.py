@@ -215,13 +215,17 @@ def segment_clear(a: Point, b: Point, obstacles: list[Rect]) -> bool:
         dx = b.x - a.x
         dy = b.y - a.y
         t0, t1 = 0.0, 1.0
+        misses = False
         for origin, delta, low, high in (
             (a.x, dx, rect.xmin, rect.xmax),
             (a.y, dy, rect.ymin, rect.ymax),
         ):
             if abs(delta) <= EPS:
-                if low + EPS < origin < high - EPS:
-                    return False
+                # この軸には動かない線分。矩形の帯の外に居るなら、もう一方の軸を見るまでもなく
+                # 交わらない。帯の中に居るだけでは何も決まらないので、もう一方の軸へ進む。
+                if not low + EPS < origin < high - EPS:
+                    misses = True
+                    break
                 continue
             enter = (low - origin) / delta
             leave = (high - origin) / delta
@@ -230,13 +234,15 @@ def segment_clear(a: Point, b: Point, obstacles: list[Rect]) -> bool:
             t0 = max(t0, enter)
             t1 = min(t1, leave)
             if t0 > t1 + EPS:
+                misses = True
                 break
-        else:
-            # Touching a corner or an edge is allowed; entering the interior is not.
-            if t1 - t0 > EPS:
-                midpoint = Point(a.x + dx * (t0 + t1) / 2, a.y + dy * (t0 + t1) / 2)
-                if point_inside(rect, midpoint):
-                    return False
+        if misses:
+            continue
+        # Touching a corner or an edge is allowed; entering the interior is not.
+        if t1 - t0 > EPS:
+            midpoint = Point(a.x + dx * (t0 + t1) / 2, a.y + dy * (t0 + t1) / 2)
+            if point_inside(rect, midpoint):
+                return False
     return True
 
 
