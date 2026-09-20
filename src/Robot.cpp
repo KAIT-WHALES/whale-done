@@ -3,9 +3,20 @@
 #include <cstdarg>
 #include <cmath>
 
+extern "C" {
+#include <kernel.h>
+}
+
 namespace kait {
 
 namespace {
+
+// ギアを傷めないよう、アーム原点合わせは低出力で行う。
+constexpr int kArmHomingPower = 15;
+constexpr int kArmHomingSampleMs = 20;
+constexpr int kArmHomingStableMs = 200;
+constexpr int kArmHomingTimeoutMs = 3000;
+constexpr int kArmHomingMovementThresholdDeg = 1;
 
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
 constexpr double kWheelDiameterMm = 56.0;  // 車輪の直径 [mm]
@@ -15,14 +26,6 @@ constexpr double kMmPerCount = kWheelDiameterMm * 3.14159265358979 / 360.0;
 // ジャイロの符号。「その場で左に回すと headingDeg が増える」が前提。
 // 実機で逆になっていたら true にする。
 constexpr bool kInvertHeading = false;
-
-// 黒線とみなす明るさの余裕。キャリブレーションで測った黒（blackBrightness）から
-// この値ぶん明るいところまでを黒線とする。
-// 黒と白の中点（targetBrightness）を境目にすると緩すぎて、色マーカー・灰色の円の輪郭・
-// 影でも成立してしまう（彩度の高い色は反射光では暗く出る）。中点はライントレースの
-// 目標値としてそのまま使い、黒線検知だけをこの余裕で絞る。
-// 黒線を踏んでも止まらないなら上げ、線でない所で止まるなら下げる。
-constexpr int kBlackLineMargin = 10;
 // ═════════════════════════════════════════════════════════════════
 
 Robot* g_robot = nullptr;
@@ -75,6 +78,54 @@ void Robot::update() {
   stepSec = elapsedSec - stepStartSec_;
 }
 
+bool Robot::prepareForRun() {
+  if (preparationState_ == PreparationState::Ready) {
+    return true;
+  }
+  if (preparationState_ == PreparationState::Failed) {
+    return false;
+  }
+
+  print(
+      "アーム原点合わせ開始: 出力=-%d、最大時間=%dms\n",
+      kArmHomingPower,
+      kArmHomingTimeoutMs);
+
+  int previousEncoder = motor.getArmEncoder();
+  int stableMs = 0;
+  motor.setArmPower(-kArmHomingPower);
+
+  for (int elapsedMs = 0;
+       elapsedMs < kArmHomingTimeoutMs;
+       elapsedMs += kArmHomingSampleMs) {
+    dly_tsk(kArmHomingSampleMs * 1000);
+
+    const int currentEncoder = motor.getArmEncoder();
+    const int movement = std::abs(currentEncoder - previousEncoder);
+    if (movement <= kArmHomingMovementThresholdDeg) {
+      stableMs += kArmHomingSampleMs;
+    } else {
+      stableMs = 0;
+    }
+
+    if (stableMs >= kArmHomingStableMs) {
+      motor.setArmPower(0);
+      motor.resetArmEncoder();
+      preparationState_ = PreparationState::Ready;
+      print(
+          "アーム原点合わせ完了: 到達前=%d度、リセット後=0度\n",
+          currentEncoder);
+      return true;
+    }
+    previousEncoder = currentEncoder;
+  }
+
+  motor.setArmPower(0);
+  preparationState_ = PreparationState::Failed;
+  print("アーム原点合わせ失敗: 下限を検出できず走行を中止します。\n");
+  return false;
+}
+
 void Robot::startStep() {
   stepStartMm_ = travelledMm;
   stepStartDeg_ = rotatedDeg;
@@ -85,7 +136,7 @@ void Robot::startStep() {
 }
 
 bool Robot::onBlackLine() {
-  return color.getReflection() <= blackBrightness + kBlackLineMargin;
+  return color.getReflection() <= targetBrightness;
 }
 
 void Robot::stop() {

@@ -21,6 +21,7 @@ struct Robot {
     ++startStepCount;
   }
   void stop() { ++stopCount; }
+  bool prepareForRun() { return true; }
   void print(const char*, ...) {}
 };
 

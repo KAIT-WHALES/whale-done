@@ -15,7 +15,8 @@ namespace {
 // 実測値ではない。試走会で実測して差し替える前提。
 
 // 1. アーム上げ
-constexpr double kArmRaisedDeg = 90.0;  // 実測値
+// 原点合わせ後の機械的下限を0度とする。実機確認に合わせて130度まで上げる。
+constexpr double kArmRaisedDeg = 150.0;
 constexpr int kArmPower = 55;
 constexpr double kArmRaiseTimeoutSec = 3.0;
 
@@ -25,7 +26,8 @@ constexpr double kPickupMaxMm = 400.0;
 // 何tick続けて同じ色を見たら確定するかは src/Moves.cpp の kColorHits（青線の検知も同じ）
 
 // 3. アーム下げ（機械的な0より深く狙って下限へ押し当て、確実にコース面へ戻す。実測値）
-constexpr double kArmLoweredDeg = -95.0;
+// ボトルを掴んだ後は、原点位置（完全に下がった位置）へ戻す。
+constexpr double kArmLoweredDeg = 0.0;
 constexpr double kArmLowerTimeoutSec = 4.0;
 
 // 4. 運搬（青線を数えながらライントレースし、ボトルの色に応じた本数目で曲がる）
