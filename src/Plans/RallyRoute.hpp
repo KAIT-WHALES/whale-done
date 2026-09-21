@@ -14,14 +14,22 @@ constexpr double kFieldHeightMm = 3630.0;
 
 // XY座標の原点は左下の(0,0)。Y正方向は上向き。
 // 格子番号は左上起点のまま（G1-1が左上）。実座標はコース左下原点。
-// 目印を置く走行領域は、原点から横2730mm、縦3630mm。
-constexpr double kFieldMinMm = 0.0;
-constexpr double kFieldMaxXMm = kFieldWidthMm;
-constexpr double kFieldMaxYMm = kFieldHeightMm;
+// 目印を置く走行領域（緑マット）は、原点から横2730mm、縦3630mm。
+// ただし経路が収まる範囲はもっと狭く、下の「ラリー場」になる。
+// ラリー場を囲む黒線の中心[mm]。Lコースの値で、Rコースはxを鏡像にする。
+// コース寸法データ(course_geometry.json)の実測で、tools/rallyroute/route.py の
+// RALLY_FIELD_MM と同じ値にすること。黒線の幅は実寸20mmなので、中心＝またぎ際。
+//   X 907.9（ET相撲の右ライン）〜 2237.3（コース右端側のライン。ラリーの開始位置がこの上）
+//   Y 250.0（ラリー場の下端の黒線）〜 1617.3（相撲の右ラインの上端。ここから上は黒線が無い）
+constexpr double kRallyFieldMinXMm = 907.9;
+constexpr double kRallyFieldMaxXMm = 2237.3;
+constexpr double kRallyFieldMinYMm = 250.0;
+constexpr double kRallyFieldMaxYMm = 1617.3;
 // 格子G1-1のコース内座標（左下原点・Y上向き）。
-constexpr double kGridOriginLXMm = 1056.0;
-constexpr double kGridOriginLYMm = 1486.0;
-constexpr double kGridOriginRXMm = 1056.0;
+// コース寸法データの「薄灰円 Ø22.5」＝ゲートポジションの実測（1/2縮尺の(528.57,747.39)×2）。
+constexpr double kGridOriginLXMm = 1057.1;
+constexpr double kGridOriginLYMm = 1494.8;
+constexpr double kGridOriginRXMm = 1057.1;
 
 struct Gate { int x1, y1, x2, y2; };  // 隣り合う2つのゲートポジションの格子番号(1〜5)。Lコースで書く
 struct Point { double x, y; };        // 左下原点の座標[mm]。x=右、y=上
@@ -66,17 +74,27 @@ inline double distanceTo(const Point& from, const Point& to) {
   return std::sqrt(dx * dx + dy * dy);
 }
 
-// x, yそれぞれを、目印を置く走行領域（0〜2730mm、0〜3630mm）へ収める。
-inline Point clampToField(Point p) {
-  const auto clampX = [](double v) { return std::max(kFieldMinMm, std::min(kFieldMaxXMm, v)); };
-  const auto clampY = [](double v) { return std::max(kFieldMinMm, std::min(kFieldMaxYMm, v)); };
-  return {clampX(p.x), clampY(p.y)};
+// x, yそれぞれを、ラリー場（黒線に挟まれた領域）へ収める。
+// 黒線に近い列/行のゲートは、runOutMm ぶん外へ出した点が黒線の向こうへ出てしまうため。
+inline Point clampToField(Point p, bool leftCourse) {
+  const double xMin = leftCourse ? kRallyFieldMinXMm : kFieldWidthMm - kRallyFieldMaxXMm;
+  const double xMax = leftCourse ? kRallyFieldMaxXMm : kFieldWidthMm - kRallyFieldMinXMm;
+  return {std::max(xMin, std::min(xMax, p.x)),
+          std::max(kRallyFieldMinYMm, std::min(kRallyFieldMaxYMm, p.y))};
+}
+
+// 曲がり角。from から to へ、通過軸に垂直な向き→通過軸の向き、の順に走るときの折れ点。
+// こう回ると、入口に着いたときにはもう通過の向きを向いている（＝入口での向き直りが要らない）。
+// from と一直線に並ぶときは同じ点になるので、呼ぶ側で捨てる。
+inline Point cornerTo(const Point& from, const Point& to, const Point& axis) {
+  return {axis.y != 0.0 ? to.x : from.x, axis.x != 0.0 ? to.y : from.y};
 }
 
 // 経路を組み立てる。start から gates[0..2] を laps 周ぶん順に通る通過点を返す。
 // 各ゲートにつき「手前の点」「向こうの点」の2点（中心から通過軸に沿ってrunOutMm離れた点、
-// ただし走行領域内に収める）を出す。入口は現在地から近いほうの側を選び、出口は反対側。
-// 返る点の数は laps*6。
+// ただしラリー場の中に収める）を出す。入口は現在地から近いほうの側を選び、出口は反対側。
+// 斜めには走らない（旋回はすべて90度。doc/rally.md「経路の決め方」）ので、入口へは
+// 必要なら曲がり角を1つ挟んでX・Yの順に向かう。返る点の数はゲート1つにつき2〜3点。
 inline std::vector<Point> buildRoute(const Gate gates[3], int laps, Point start, bool leftCourse,
                                       double runOutMm) {
   std::vector<Point> route;
@@ -86,11 +104,17 @@ inline std::vector<Point> buildRoute(const Gate gates[3], int laps, Point start,
       const Gate& g = gates[i];
       const Point center = gateCenter(g, leftCourse);
       const Point axis = passAxis(g);
-      const Point pointA = clampToField({center.x + axis.x * runOutMm, center.y + axis.y * runOutMm});
-      const Point pointB = clampToField({center.x - axis.x * runOutMm, center.y - axis.y * runOutMm});
+      const Point pointA = clampToField({center.x + axis.x * runOutMm, center.y + axis.y * runOutMm},
+                                        leftCourse);
+      const Point pointB = clampToField({center.x - axis.x * runOutMm, center.y - axis.y * runOutMm},
+                                        leftCourse);
       const bool aIsNear = distanceTo(current, pointA) <= distanceTo(current, pointB);
       const Point entry = aIsNear ? pointA : pointB;
       const Point exit = aIsNear ? pointB : pointA;
+      const Point corner = cornerTo(current, entry, axis);
+      if (distanceTo(current, corner) > 0.0 && distanceTo(corner, entry) > 0.0) {
+        route.push_back(corner);
+      }
       route.push_back(entry);
       route.push_back(exit);
       current = exit;

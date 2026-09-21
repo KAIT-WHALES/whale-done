@@ -437,6 +437,10 @@ void makeSumoPlan(Plan& plan) {
 
   // 3. 決めた方位へ向き直る。
   //    見つからなかったときは基準の向きに戻すだけ（4以降は skipIf で飛ぶ）。
+  // turnTo は許容誤差（既定9度）の内側に入った時点で終わるため、そのまま次の直進が
+  // 走り出しの向きを保つだけだと最大9度分ズレを引き継ぐ（doc/design/plan-guide.md）。
+  // turnTo と直進の両方に同じ目標角を渡し、直進中も寄せ続けることでズレを縮める。
+  auto bottleTargetDeg = [] { return sumoZeroDeg + scanDirSign * bottleBearingDeg + kBearingOffsetDeg; };
   plan.step("3_探索_方位へ向く")
       .skipIf(skipScan)
       .turnTo([] { return sumoZeroDeg + scanDirSign * bottleBearingDeg + kBearingOffsetDeg; });
@@ -457,6 +461,7 @@ void makeSumoPlan(Plan& plan) {
       .untilMm(kApproachMaxMm);
 
   // 5. 押し出す方向（コースの左側＝基準から90度）へ向き直る
+  auto pushTargetDeg = [side] { return sumoZeroDeg + side * 90.0; };
   plan.step("5_押出姿勢")
       .skipIf(notFound)
       .onStart([] {
@@ -473,7 +478,7 @@ void makeSumoPlan(Plan& plan) {
   // 6. 黒ラインに届くまで押し出す
   plan.step("6_押出")
       .skipIf(notFound)
-      .straight(kPushPower)
+      .straightByBoth(kPushPower, pushTargetDeg)
       .untilBlackLine();
 
   // 6'/7. ボトルが見つからなかったときに走る道は、掃引（6'）と左ラインへ渡るだけ（7）の
