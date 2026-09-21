@@ -80,6 +80,8 @@ constexpr double kRightLineXMm = 907.9;
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
 constexpr int kDrivePower = 40;
 constexpr double kMinLegMm = 1.0;  // これより短い区間は作らない（同じ点が続いたとき）
+// 区間開始時に予定値と実測値を1行だけ出す。配列や履歴は持たないのでヒープを使わない。
+constexpr bool kRallyTracePose = true;
 
 // 向き直りの精度。ラリーは方位のズレがそのまま距離の先で効く（1度で1000mm先が17mmずれる）ので、
 // turnTo の既定（許容9度・power35）では足りない。許容を詰めて、目標の手前で減速できるよう
@@ -170,6 +172,15 @@ void makeRallyPlan(Plan& plan) {
 
     // 期限を過ぎたらこの2区間ごと飛ばす。残りの周回が飛んで4の離脱へ落ちる。
     plan.step(turnName)
+        .onStart([i, routePoint, h, d] {
+          if constexpr (kRallyTracePose) {
+            robot().print("RALLY pose[%u] target=(%.1f,%.1f) d=%.1f h=%.1f "
+                          "travel=%.1f heading=%.1f rotated=%.1f enc=(%d,%d)\n",
+                          static_cast<unsigned>(i + 1), routePoint.x, routePoint.y, d, h,
+                          robot().travelledMm, robot().headingDeg, robot().rotatedDeg,
+                          robot().motor.getLeftEncoder(), robot().motor.getRightEncoder());
+          }
+        })
         .skipIf(deadlineOver)
         .turnTo([h] { return normalizeDeg(gFieldZeroDeg + h); },
                 kTurnPower, kTurnToleranceDeg);
