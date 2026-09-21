@@ -35,11 +35,14 @@ class RallyRouteTest(unittest.TestCase):
         rows, _ = route.run_optimizer(self.config, self.gates)
         self.assertEqual(rows[0]["from_mm"], list(route.RALLY_START_MM))
 
+        # Rコースは鏡像。開始位置はLコースで書くので、xだけ折り返した点から始まる。
         data = dict(self.config)
         data["finish"] = None
         data["course"] = "R"
         rows, _ = route.run_optimizer(data, self.gates)
-        self.assertEqual(rows[0]["from_mm"], list(route.RALLY_START_MM))
+        self.assertAlmostEqual(rows[0]["from_mm"][0],
+                               route.FIELD_WIDTH_MM - route.RALLY_START_MM[0])
+        self.assertAlmostEqual(rows[0]["from_mm"][1], route.RALLY_START_MM[1])
 
     def test_start_matches_the_plan(self):
         # 開始位置がずれると、1区間目だけ別の場所から引かれて走行体がコースの外へ出る。
@@ -55,14 +58,14 @@ class RallyRouteTest(unittest.TestCase):
                                route.Point(route.FIELD_WIDTH_MM - gate.second.x, gate.second.y))
                      for gate in self.gates]
         data = dict(self.config)
-        data["start"] = {"point_mm": [0, 3495], "heading_deg": 0}
+        data["start"] = {"point_mm": [1000, 800], "heading_deg": 0}
         rows, summary = route.run_optimizer(data, mirrored)
         self.assertTrue(rows)
         self.assertGreater(summary["distance_mm"], 0)
 
     def test_mirrored_course_reflects_start_heading(self):
         left_data = dict(self.config)
-        left_data["start"] = {"point_mm": [2730, 3495], "heading_deg": 90}
+        left_data["start"] = {"point_mm": [1000, 800], "heading_deg": 90}
         left_rows, _ = route.run_optimizer(left_data, self.gates)
         data = dict(left_data, course="R")
         right_gates = [route.Gate(gate.name,
@@ -70,9 +73,9 @@ class RallyRouteTest(unittest.TestCase):
                                   route.Point(route.FIELD_WIDTH_MM - gate.second.x, gate.second.y))
                        for gate in self.gates]
         rows, _ = route.run_optimizer(data, right_gates)
-        self.assertEqual(rows[0]["from_mm"], [2730.0, 3495.0])
-        # +X（右）はRコースでは-X（左）になるため、旋回量も左右反転する。
-        self.assertEqual(rows[0]["from_mm"], left_rows[0]["from_mm"])
+        # 開始位置はLコースで書くので、Rコースではxが折り返る（ゲート・ラリー場と同じ扱い）。
+        self.assertEqual(rows[0]["from_mm"], [route.FIELD_WIDTH_MM - 1000.0, 800.0])
+        self.assertEqual(rows[0]["from_mm"][1], left_rows[0]["from_mm"][1])
 
     def test_start_inside_gate_has_actionable_error(self):
         data = dict(self.config)
@@ -85,10 +88,36 @@ class RallyRouteTest(unittest.TestCase):
         self.assertEqual(route.parse_grid_position("2 5"), (2.0, 5.0))
         self.assertEqual(route.parse_grid_position("2,5"), (2.0, 5.0))
 
+    def test_rally_field_is_mirrored_for_the_right_course(self):
+        # ラリー場は黒線に挟まれた領域。Rコースはxだけ鏡像になる。
+        left = route.rally_field("L")
+        right = route.rally_field("R")
+        self.assertEqual((left.xmin, left.ymin, left.xmax, left.ymax), route.RALLY_FIELD_MM)
+        self.assertAlmostEqual(right.xmin, route.FIELD_WIDTH_MM - left.xmax)
+        self.assertAlmostEqual(right.xmax, route.FIELD_WIDTH_MM - left.xmin)
+        self.assertEqual((right.ymin, right.ymax), (left.ymin, left.ymax))
+
+    def test_run_out_is_clamped_to_the_black_line(self):
+        # 黒線に近い列のゲートは、run_out ぶん外へ出した点がラリー場の縁に収まる。
+        data = dict(self.config, finish=None, run_out_mm=300)
+        gates = [route.Gate("赤", route.grid_point(1, 1, True), route.grid_point(1, 2, True)),
+                 route.Gate("青", route.grid_point(3, 3, True), route.grid_point(4, 3, True)),
+                 route.Gate("黄", route.grid_point(5, 4, True), route.grid_point(5, 5, True))]
+        rows, _ = route.run_optimizer(data, gates)
+        field = route.rally_field("L")
+        for row in rows:
+            for x, y in (row["from_mm"], row["to_mm"]):
+                self.assertGreaterEqual(x, field.xmin - 1e-6)
+                self.assertLessEqual(x, field.xmax + 1e-6)
+                self.assertGreaterEqual(y, field.ymin - 1e-6)
+                self.assertLessEqual(y, field.ymax + 1e-6)
+
     def test_grid_origin_is_upper_left(self):
         # 格子番号は左上起点のまま。mm座標のYは上向き。
-        self.assertEqual(route.grid_point(1, 1, True), route.Point(1056, 1486))
-        self.assertEqual(route.grid_point(1, 5, True), route.Point(1056, 486))
+        self.assertAlmostEqual(route.grid_point(1, 1, True).x, 1057.1)
+        self.assertAlmostEqual(route.grid_point(1, 1, True).y, 1494.8)
+        self.assertAlmostEqual(route.grid_point(1, 5, True).x, 1057.1)
+        self.assertAlmostEqual(route.grid_point(1, 5, True).y, 494.8)
         self.assertEqual(route.grid_point(2, 1, True).x - route.grid_point(1, 1, True).x, 250)
         self.assertEqual(route.grid_point(1, 1, True).y - route.grid_point(1, 2, True).y, 250)
 
@@ -115,7 +144,7 @@ class RallyRouteTest(unittest.TestCase):
 
     def test_optional_finish_point_and_heading(self):
         data = dict(self.config)
-        data["finish"] = {"point_mm": [2730, 3630], "heading_deg": 90}
+        data["finish"] = {"point_mm": [2237.3, 1617.3], "heading_deg": 90}
         rows, summary = route.run_optimizer(data, self.gates)
         self.assertEqual(rows[-2]["phase"], "finish_approach")
         self.assertEqual(rows[-1]["phase"], "finish_turn")

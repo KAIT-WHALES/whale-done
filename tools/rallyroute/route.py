@@ -24,12 +24,18 @@ INF = float("inf")
 # 格子番号は規約どおり左上起点だが、計算後の点はこのコース座標へ展開する。
 # course_geometry.jsonは1/2縮尺。
 FIELD_WIDTH_MM = 2730.0
+# 緑マットの高さ。マット下端＝ページ下端＝コース座標のY=0なので、そのままYの上限になる。
 FIELD_HEIGHT_MM = 3630.0
+# course_geometry.json のページ高さ(1820)×2。マット上端より10mm高い。
+# 画像・PDFのページ座標へ直すときはこちらを使う（FIELD_HEIGHT_MM を使うと10mmずれる）。
+PAGE_HEIGHT_MM = 3640.0
 GRID_PITCH_MM = 250.0
 ROBOT_RADIUS_MM = 70.0
 # 格子G1-1のコース内座標（左下原点・Y上向き）。格子専用の原点ではなく、
 # ゲートをコース座標へ展開するための測定値。
-COURSE_GRID_ORIGIN_MM = {"L": (1056.0, 1486.0), "R": (1056.0, 1486.0)}
+# course_geometry.json の「薄灰円 Ø22.5」＝ゲートポジションの実測で、L側の左上が
+# (528.57, 747.39)。コース座標はページ下端原点なので、そのまま2倍して (1057.1, 1494.8)。
+COURSE_GRID_ORIGIN_MM = {"L": (1057.1, 1494.8), "R": (1057.1, 1494.8)}
 # ラリーの開始位置（デリバリーの終わり）。ラリー場の右ラインの「青エリアの前の青線」の上で、
 # スタート側（+y）を向いている。src/Plans/Rally.cpp の kStartPointL と同じ値にすること。
 RALLY_START_MM = (2237.3, 1051.8)
@@ -41,8 +47,15 @@ RALLY_START_MM = (2237.3, 1051.8)
 # （試走会でオドメトリ誤差を測って、足りなければ doc/calibration.md の補正を入れる）。
 # yは団子マーカー（青1369.8・赤1119.8・黄869.8・緑619.8、
 # 直径80mm）に重ならない青と赤の中間にする。マーカーの上で線に乗ると黒を見つけられず、
-# 線を跨いで走り抜けてしまう。xは格子の1列目(1056)より左なので、どの配置でもゲートに掛からない。
+# 線を跨いで走り抜けてしまう。xは格子の1列目(1057.1)より左なので、どの配置でもゲートに掛からない。
 RALLY_FINISH_MM = (1020.0, 1244.8)
+# ラリー場を囲む黒線（course_geometry.json のパスを実測）。値は黒線の中心で、線幅は実寸20mm。
+# Lコースの値で、Rコースはxを鏡像にする（rally_field()）。経路はこの矩形の中に収める。
+#   xmin  907.9  ET相撲の右ライン(L2)
+#   xmax 2237.3  コース右端側のライン(L3)。ラリーの開始位置はこの線の上なので、境界に含める
+#   ymin  250.0  ラリー場の下端の黒線(L3)
+#   ymax 1617.3  L2の上端。ここから上は黒線が無く、ボトルデリバリー側へ開いている
+RALLY_FIELD_MM = (907.9, 250.0, 2237.3, 1617.3)
 
 
 @dataclass(frozen=True)
@@ -115,6 +128,19 @@ def heading(a: Point, b: Point) -> float:
 def signed_turn(previous: float, current: float) -> float:
     turn = (current - previous + 180.0) % 360.0 - 180.0
     return 180.0 if abs(turn + 180.0) <= EPS else turn
+
+
+def mirror_for(course: str, x: float) -> float:
+    """Lコースで書いた座標を、選んだコースの座標へ直す。Rコースはxが鏡像になる。"""
+    return x if course == "L" else FIELD_WIDTH_MM - x
+
+
+def rally_field(course: str) -> Rect:
+    """ラリー場（黒線に挟まれた領域）。Rコースはxを鏡像にする。"""
+    xmin, ymin, xmax, ymax = RALLY_FIELD_MM
+    if course != "L":
+        xmin, xmax = FIELD_WIDTH_MM - xmax, FIELD_WIDTH_MM - xmin
+    return Rect(xmin, ymin, xmax, ymax)
 
 
 def grid_point(gx: float, gy: float, left_course: bool) -> Point:
@@ -329,17 +355,19 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
     if laps < 1 or run_out <= 0 or clearance < 0 or robot_radius < 0:
         raise ValueError("laps must be positive; distances and robot radius must not be negative")
 
-    bounds = Rect(0.0, 0.0, FIELD_WIDTH_MM, FIELD_HEIGHT_MM)
+    course = str(data.get("course", "L")).upper()
+    bounds = rally_field(course)
     # 機体中心がゲート柱に接触しないよう、機体半径ぶん障害物を広げる。
     obstacles = [gate_rect(gate, clearance + robot_radius) for gate in gates]
     start_raw = data.get("start", {"point_mm": list(RALLY_START_MM), "heading_deg": 0})
     if "point_mm" in start_raw:
-        start = Point(float(start_raw["point_mm"][0]), float(start_raw["point_mm"][1]))
+        # 座標はゲートの格子番号と同じくLコースで書く（gates.json / Rally.cpp の決まり）。
+        start = Point(mirror_for(course, float(start_raw["point_mm"][0])),
+                      float(start_raw["point_mm"][1]))
         if not point_in_bounds(bounds, start):
             raise ValueError("start is outside the field bounds")
     else:
-        start = grid_point(float(start_raw["grid"][0]), float(start_raw["grid"][1]),
-                           str(data.get("course", "L")).upper() == "L")
+        start = grid_point(float(start_raw["grid"][0]), float(start_raw["grid"][1]), course == "L")
     initial_heading = float(start_raw.get("heading_deg", 0.0))
     finish_raw = data.get("finish")
     finish = None
@@ -348,7 +376,7 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
         finish_point = finish_raw.get("point_mm")
         if not isinstance(finish_point, (list, tuple)) or len(finish_point) != 2:
             raise ValueError("finish.point_mm must contain X and Y")
-        finish = Point(float(finish_point[0]), float(finish_point[1]))
+        finish = Point(mirror_for(course, float(finish_point[0])), float(finish_point[1]))
         finish_heading = float(finish_raw.get("heading_deg", 0.0))
         if not point_in_bounds(bounds, finish):
             raise ValueError("finish is outside the field bounds")
