@@ -1,0 +1,116 @@
+# 周回の台本（src/Plans/Lap.cpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# src/generated/Lap.params.hpp を作り直し、C++ 側はそれを読む。
+# ブラウザで編集するなら make params。
+title: 周回の台本
+file: src/Plans/Lap.cpp
+header: src/generated/Lap.params.hpp
+groups:
+- params:
+  - name: kLapTuneMode
+    note: |
+      調整モード。0:本番(8区間連続) / 1:B(区間ごと3秒停止で距離とPID確認) / 2:A(N区間まで連続走行して停止)
+    value: 0
+  - name: kLapTuneSteps
+    note: |
+      B・Aで走る区間数 1〜8
+    value: 8
+  - name: kLapTunePauseSec
+    note: |
+      Bの区間間停止 [秒]
+    value: 3.0
+- params:
+  - name: kLapEnd1Mm
+    note: |
+      区間の終了位置[mm]（travelledMmで見る）。前を縮めても後ろは動かない。kSeg*は区間長の表示（式）
+    value: 520.0
+  - name: kLapEnd2Mm
+    note: |
+      2_厳しいカーブの終了位置
+    value: 990.0
+  - name: kLapEnd3Mm
+    note: |
+      3_直線の終了位置
+    value: 1350.0
+  - name: kLapEnd4Mm
+    note: |
+      4_厳しいカーブの終了位置
+    value: 1850.0
+  - name: kLapEnd5Mm
+    note: |
+      5_直線の終了位置
+    value: 2100.0
+  - name: kLapEnd6Mm
+    note: |
+      6_厳しいカーブの終了位置
+    value: 2550.0
+  - name: kLapEnd7Mm
+    note: |
+      7_緩いカーブの終了位置
+    value: 4500.0
+  - name: kLapEnd8Mm
+    note: |
+      8_直線の終了位置（青未検知時の保険）
+    value: 5500.0
+  - name: kSeg1Mm
+    type: double
+    expr: kLapEnd1Mm
+  - name: kSeg2Mm
+    type: double
+    expr: kLapEnd2Mm - kLapEnd1Mm
+  - name: kSeg3Mm
+    type: double
+    expr: kLapEnd3Mm - kLapEnd2Mm
+  - name: kSeg4Mm
+    type: double
+    expr: kLapEnd4Mm - kLapEnd3Mm
+  - name: kSeg5Mm
+    type: double
+    expr: kLapEnd5Mm - kLapEnd4Mm
+  - name: kSeg6Mm
+    type: double
+    expr: kLapEnd6Mm - kLapEnd5Mm
+  - name: kSeg7Mm
+    type: double
+    expr: kLapEnd7Mm - kLapEnd6Mm
+  - name: kSeg8Mm
+    type: double
+    expr: kLapEnd8Mm - kLapEnd7Mm
+- params:
+  - name: kStraightPower
+    note: |
+      区間ごとのモータ出力（0〜100）。
+      元の出力50を基準に、直線は速く、緩いカーブは中間、厳しいカーブは遅くする。
+    value: 85
+  - name: kGentleCurvePower
+    value: 80
+  - name: kSharpCurvePower
+    value: 60
+- params:
+  - name: kStraightKp
+    note: |
+      区間ごとのライントレースPID。
+      Kp: 現在のズレ、Ki: ズレの累積、Kd: ズレの変化への補正。
+    value: 0.25
+  - name: kStraightKi
+    value: 0.0
+  - name: kStraightKd
+    value: 0.01
+  - name: kGentleCurveKp
+    value: 0.3
+  - name: kGentleCurveKi
+    value: 0.0
+  - name: kGentleCurveKd
+    value: 0.01
+  - name: kSharpCurveKp
+    value: 0.45
+  - name: kSharpCurveKi
+    value: 0.0
+  - name: kSharpCurveKd
+    value: 0.01
+- params:
+  - name: kLapMaxSec
+    note: |
+      LAP全体の時間切れ保険 [秒]
+    value: 60.0

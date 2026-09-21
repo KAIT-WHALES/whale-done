@@ -1,0 +1,88 @@
+# ET相撲の台本（src/Plans/Sumo.cpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# src/generated/Sumo.params.hpp を作り直し、C++ 側はそれを読む。
+# ブラウザで編集するなら make params。
+title: ET相撲の台本
+file: src/Plans/Sumo.cpp
+header: src/generated/Sumo.params.hpp
+groups:
+- params:
+  - name: kMovePower
+    note: |
+      1. 移動（ライントレース）
+    value: 30
+  - name: kMoveMm
+    value: 190.0
+- params:
+  - name: kScanPower
+    note: |
+      3. ボトル探索の旋回出力。25はその場旋回の動き出しの不感帯（実機値）ちょうどなので、その少し上にする
+    value: 30
+  - name: kMaxScanDeg
+    note: |
+      片道の上限。黒線が来なければここで折り返す／終える
+    value: 180.0
+  - name: kDetectMaxMm
+    note: |
+      探索中はTRAW(getRawDistance)で距離を読み、同じ往復内の相対比較にのみ使う。これより遠いエコーは土俵の外として捨てる
+    value: 1000.0
+  - name: kLineValidFromDeg
+    note: |
+      黒線を「片道回りきった合図」として認め始める角度（出だしの誤検知を避けるため片道180度の手前から）
+    value: 120.0
+- params:
+  - name: kDentTolMm
+    note: |
+      3. 凹み(=ボトル)の切り出し。最短距離からこの差までを凹みの底とみなす（sumo-probe-detectのfindDentCenterと同じ手順）
+    value: 5.0
+  - name: kDentGapDeg
+    note: |
+      これ未満の切れ目は同じ凹みとして繋ぐ
+    value: 8
+- params:
+  - name: kBearingOffsetDeg
+    note: |
+      3. 向き直る角度の補正[度]（+左/-右）。ソナー取付角のずれを吸収する固定オフセット。実機で-5
+    value: -5.0
+- params:
+  - name: kApproachPower
+    note: |
+      4. ボトルへの接近
+    value: 60
+  - name: kApproachStopMm
+    note: |
+      距離センサでここまで近づいたら止まる（目標50mm+余裕10mm）
+    value: 60.0
+  - name: kApproachMaxMm
+    note: |
+      距離センサが不安定なときの保険
+    value: 400.0
+- params:
+  - name: kPushPower
+    note: |
+      6. 押し出し
+    value: 40
+- params:
+  - name: kCrossFieldPower
+    note: |
+      7〜9. ライン復帰（左ラインの右エッジに乗ってゴールへ向かう）
+    value: 40
+  - name: kLeaveRightLineMm
+    note: |
+      未発見時、右ラインから離れるまでは黒線を見ない
+    value: 50.0
+  - name: kCrossFieldMaxMm
+    note: |
+      右ラインから左ラインまでの距離。未実測の暫定値。試走会で実測して差し替える
+    value: 590.0
+  - name: kCrossLinePower
+    value: 30
+  - name: kCrossLineMm
+    note: |
+      カラーセンサと回転中心の距離＋線幅＋余裕の暫定値。短すぎると右エッジを拾えないので迷ったら長めに
+    value: 50.0
+  - name: kDownstreamDeg
+    note: |
+      下流（ガレージ側）＝基準の真後ろ
+    value: 180.0

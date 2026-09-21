@@ -35,13 +35,13 @@ BUILD_LOG=custom.log make build
 1. ハブの電源を切り、Bluetooth ボタンを押しながら USB 接続して DFU モードにする
 2. `make upload` する
 
-Windows / WSL では `make upload` が先に `usb-setup.bat` を実行し、usbipd でハブを WSL へ渡します。手動で bat を叩く必要はありません。素の Linux で `/dev/bus/usb` が見える環境ではこの手順はスキップされます。
+Windows / WSL  `make upload` が先に `usb-setup.bat` を実行し、usbipd でハブを WSL へ渡します。手動で bat を叩く必要はありません。素の Linux で `/dev/bus/usb` が見える環境ではこの手順はスキップされます。
 
 アプリを変えたら先に `make build` してください。アップロード直前にビルドする場合と、USB アタッチを省略する場合:
 
 ```bash
 UPLOAD_DO_BUILD=1 make upload
-SKIP_USB_SETUP=1 make upload
+SKIP_USB_SETUP=では1 make upload
 ```
 
 キャッシュからやり直す:

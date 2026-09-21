@@ -16,7 +16,8 @@ void makeLapPlan(Plan& plan);         // 周回
 void makeRallyPlan(Plan& plan);       // ETラリー（doc/rally.md）。団子の青で終わる
 void makeSumoPlan(Plan& plan);        // ET相撲（doc/sumo.md）。団子の青から始まり、左ラインで下流を向いて終わる
 void makeGoalPlan(Plan& plan);        // ゴール（ガレージ）。相撲の終わりから始まる。必ず最後に足す
-void makeBeachFlagsPlan(Plan& plan);  // ビーチフラッグス（doc/beachflags.md）。団子の青で終わる
+void makeCalibPlan(Plan& plan);       // 誤差の測定（doc/calibration.md）。本番では使わない
+void makeBeachFlagsPlan(Plan& plan);  // ビーチフラッグス（練習用。コースの線を使わない）
 
 // makeBottleCarryPlan が確定させた、曲がった青線の本数。
 // ET相撲がお団子へ戻る際に同じ本数だけ青線を数えて戻るのに使う想定（doc/delivery.md）。

@@ -3,3 +3,6 @@ build.log
 drivers/
 .docker-image-stamp
 __pycache__/
+# params/*.yml から作るC++のヘッダ（make build / make test / make sim が作る）
+src/generated/
+tools/sim/generated/

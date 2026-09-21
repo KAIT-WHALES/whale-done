@@ -7,9 +7,11 @@
 //
 // ふつうは tools/sim/sim.py（make params の画面や make sim）から呼ばれる。
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -29,6 +31,31 @@ ER dly_tsk(RELTIM) { return E_OK; }
 ER sta_cyc(ID) { return E_OK; }
 ER ext_tsk(void) { return E_OK; }
 }
+
+// ------------------------------------------------------- ヒープの使用量を数える --
+// 実機のヒープは32KBしかなく（SPIKE-RT の drivers/newlib_stub.c）、台本の組み立てが
+// そこに収まらないとキャリブレーションの直後に落ちる（doc/design/memory.md）。
+// PCで組み立てたときの使用量をJSONに出し、tools/sim/test_sim.py が上限を見張る。
+namespace {
+long gHeapBytes = 0;   // 確保を頼んだ合計 [バイト]
+long gHeapCount = 0;   // 確保した回数（実機ではこの数だけ管理領域も要る）
+bool gHeapCounting = false;
+}  // namespace
+
+void* operator new(std::size_t bytes) {
+  if (gHeapCounting) {
+    gHeapBytes += static_cast<long>(bytes);
+    ++gHeapCount;
+  }
+  void* p = std::malloc(bytes != 0 ? bytes : 1);
+  if (p == nullptr) {
+    throw std::bad_alloc();
+  }
+  return p;
+}
+
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 
 namespace {
 
@@ -179,7 +206,9 @@ int main(int argc, char** argv) {
   };
 
   // 走行体を作り、calibrate()（上の代わり）を呼び、台本を組み立てる。ここは app.cpp のまま
+  gHeapCounting = true;
   main_task(0);
+  gHeapCounting = false;
   collectLog(0);
 
   const double dt = 0.008;
@@ -229,6 +258,7 @@ int main(int argc, char** argv) {
   std::fprintf(out,
                "\"shape\":{\"tread\":%g,\"front\":%g,\"rear\":%g,\"width\":%g,\"colorSensor\":%g,\"sonar\":%g},",
                shape.treadMm, shape.frontMm, shape.rearMm, shape.widthMm, shape.colorSensorMm, shape.sonarMm);
+  std::fprintf(out, "\"planHeapBytes\":%ld,\"planHeapCount\":%ld,", gHeapBytes, gHeapCount);
   std::fprintf(out, "\"startHeadingDeg\":%.2f,\"target\":%d,\"frameFields\":[\"t\",\"x\",\"y\",\"deg\",\"arm\","
                "\"reflection\",\"h\",\"s\",\"v\",\"sonar\"],\"end\":",
                startPose.deg, kait::robot().targetBrightness);

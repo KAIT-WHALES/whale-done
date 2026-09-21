@@ -1,0 +1,49 @@
+# 誤差を測る台本（src/Plans/Calib.cpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# src/generated/Calib.params.hpp を作り直し、C++ 側はそれを読む。
+# ブラウザで編集するなら make params。
+title: 誤差を測る台本
+file: src/Plans/Calib.cpp
+header: src/generated/Calib.params.hpp
+groups:
+- params:
+  - name: kCalibTrials
+    note: |
+      各測定を何回くり返すか（ばらつきを見るので2回以上）
+    value: 3
+  - name: kCalibSettleSec
+    note: |
+      出力を切ってから滑って止まるまで待つ秒数。短いと、まだ動いている途中の値を拾う
+    value: 0.8
+- params:
+  - name: kCalibStraightMm
+    note: |
+      1. 直進で進むよう指示する距離[mm]。長く走らせるほど倍率が正確に出る
+    value: 1000.0
+  - name: kCalibStraightPower
+    note: |
+      本番の走りと同じパワーで測る（滑り方が変わるため）
+    value: 40
+- params:
+  - name: kCalibSpinDeg
+    note: |
+      3. 回転で指示する角度[度]。2回転させると1回転ぶんのずれが2倍になって読み取りやすい
+    value: 720.0
+  - name: kCalibSpinPower
+    note: |
+      実機は35未満だとその場旋回できない（src/Moves.cpp）
+    value: 35
+- params:
+  - name: kCalibMeasureSonar
+    note: |
+      4. 距離センサ。falseにすると測定を飛ばす
+    value: true
+  - name: kCalibSonarSec
+    note: |
+      1回の測定で読み続ける秒数
+    value: 2.0
+  - name: kCalibSonarPlaceMm
+    note: |
+      物を置く距離[mm]（ログに出るだけ）
+    value: 200.0
