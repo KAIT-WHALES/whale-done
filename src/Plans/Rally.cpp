@@ -214,24 +214,29 @@ void makeRallyPlan(Plan& plan) {
                       robot().motor.getLeftEncoder(), robot().motor.getRightEncoder());
       });
     }
+    // turnTo は許容誤差（kTurnToleranceDeg）の内側に入った時点で終わるため、そのまま
+    // 次の直進が走り出しの向きを保つだけだとズレを引き継ぐ（doc/design/plan-guide.md）。
+    // turnTo と直進の両方に同じ目標角を渡し、直進中も寄せ続けることでズレを縮める。
+    auto legTargetDeg = [h] { return normalizeDeg(gFieldZeroDeg + h); };
     turnStep.skipIf(deadlineOver)
-        .turnTo([h] { return normalizeDeg(gFieldZeroDeg + h); },
-                kTurnPower, kTurnToleranceDeg);
+        .turnTo(legTargetDeg, kTurnPower, kTurnToleranceDeg);
 
     char* straightName = gStepNames[i * 2 + 1];
     std::snprintf(straightName, sizeof(gStepNames[0]), "R%zu_直進", i + 1);
     plan.step(straightName)
       .skipIf(deadlineOver)
-      .straight(kDrivePower)
+      .straightByBoth(kDrivePower, legTargetDeg)
       .untilMm(d)
       .untilSec(insuranceSec(d));
   }
 
   // 4. 離脱。ET相撲の右ライン（Lコースならコース図の左）へ向き直り、黒線に復帰する。
   // ここで積もったオドメトリ誤差がリセットされる。期限を過ぎていても必ず走る。
+  auto departureTargetDeg = [] {
+    return normalizeDeg(gFieldZeroDeg + robot().courseSign() * kDepartureHeadingOffsetDeg);
+  };
   plan.step("4_離脱_向き直り")
-      .turnTo([] { return normalizeDeg(gFieldZeroDeg + robot().courseSign() * kDepartureHeadingOffsetDeg); },
-              kTurnPower, kTurnToleranceDeg);
+      .turnTo(departureTargetDeg, kTurnPower, kTurnToleranceDeg);
 
   // 走る距離は経路の終わり（＝ツールの finish）から黒線までの見込み。上限を付けておかないと、
   // 誤差で線を越えていたときにコースの端まで走り続ける。
@@ -239,8 +244,11 @@ void makeRallyPlan(Plan& plan) {
       (kOptimizedRouteCount > 0 ? kOptimizedRoute[kOptimizedRouteCount - 1].x : kStartPointL.x) -
       kRightLineXMm + kDepartureExtraMm;
 
+  // turnTo は許容誤差の内側に入った時点で終わるため、直進に同じ目標角を渡して
+  // 走行中も寄せ続ける（doc/design/plan-guide.md）。離脱は距離が長いので、向きの
+  // ズレを持ち越すと横ずれが大きくなる。
   plan.step("4_離脱_直進")
-      .straight(kDrivePower)
+      .straightByBoth(kDrivePower, departureTargetDeg)
       .untilBlackLine()
       .untilMm(departureMm)
       .untilSec(kDepartureMaxSec);
