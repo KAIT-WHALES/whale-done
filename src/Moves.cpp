@@ -1,4 +1,5 @@
-// 走り方（.straight / .lineTrace / .spin / .turnTo / .armTo / .stay）と、
+// 走り方（.straight / .straightByEncoder / .straightByGyro / .straightByBoth /
+//  .lineTrace / .spin / .turnTo / .armTo / .stay）と、
 // センサを見る終了条件（.untilBlackLine / .untilColor / .untilColorCount / .untilPastColor
 // / .untilNear / .untilArmStall）の中身。
 //
@@ -16,6 +17,33 @@ namespace kait {
 namespace {
 
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
+// まっすぐ走る補正（.straightByEncoder / .straightByGyro / .straightByBoth）。
+// 3つとも中身は同じで、「走り出しからどれだけ曲がったか」を何で測るかだけが違う。
+// 測った向きを目標に近づけるよう、左右の車輪へ出力を振り分ける。
+constexpr double kStraightKp = 2.0;   // 向きのズレ1度あたり、振り分ける出力
+constexpr double kStraightKd = 0.10;  // 回っている速さ[度/秒]を抑える強さ（turnToのkTurnBrakeと同じ役割）
+
+// 左右へ振り分ける出力の上限。大きすぎると補正のたびに蛇行し、
+// power より大きいと片側が逆回転する。
+constexpr int kStraightFixMax = 30;
+
+// 左右のエンコーダの差[カウント]を、曲がった角度[度]に直す値。
+// 実機では、その場でちょうど1回転させて（左のカウント − 右のカウント）÷ 360 で測れる。
+// ponytail: 車輪の直径56mm・左右の車輪の間隔120mmからの計算値。実機で測って差し替える。
+constexpr double kStraightCountPerDeg = 4.3;
+
+// .straightByBoth（合わせわざ）が、エンコーダで測った角度を、ジャイロの向きへ
+// どれだけの速さで寄せるか（1周期＝8msあたりの割合。0〜1）。
+// 毎周期はエンコーダの増分で滑らかに進めつつ、ずっとジャイロの向きへ引き戻すので、
+// 車輪がすべってエンコーダが嘘をついても、少し遅れてジャイロの向きに直る。
+// 0.50で、ジャイロに追いつくまでおよそ0.016秒（8ms ÷ 0.50）。
+// 大きくするほどジャイロそのもの（値の暴れも拾う）に、小さくするほど
+// エンコーダそのもの（すべりも信じる）に近づく。
+// シミュレータで条件を振って30回比べたところ、小さくする（0.1以下）ほど車輪の
+// すべりに弱くなり、.straightByGyro より横ずれが大きくなった。0.5でようやく
+// 横ずれは互角、走行中のふらつきだけ .straightByGyro より小さい。
+constexpr double kStraightGyroFollow = 0.50;
+
 // ライントレース（黒と白の中間の明るさをなぞる）。.lineTrace(power, edge) の既定値。
 // きついカーブなど、この値のままでは曲がりきれない区間だけ
 // .lineTrace(power, edge, kp, ki, kd) でその区間だけの値を渡す。
@@ -244,10 +272,105 @@ Step& untilCloseBy(Step& step, double mm) {
       "近くに物を検知（実測距離）");
 }
 
+// .straightByEncoder / .straightByGyro が求めた補正を左右の車輪へ振り分ける。
+// fix が正なら左へ曲げる（左の車輪を強め、右を弱める。.lineTrace の turn と同じ向き）。
+// 前進でも後退でも、左右の速さの差がそのまま回る向きになるので符号は同じでよい。
+void driveWithFix(int power, double fix) {
+  const double limit = kStraightFixMax;
+  fix = std::max(-limit, std::min(limit, fix));
+  robot().motor.setPower(static_cast<int>(power - fix), static_cast<int>(power + fix));
+}
+
+// .straightByEncoder / .straightByGyro / .straightByBoth の中身。
+// 向きを保ったまままっすぐ進む。deg が空なら、区間の開始時の向きをそのまま目標にする。
+//
+// follow は「走り出しから曲がった角度」の測り方。毎周期エンコーダの増分で進めた角度を、
+// ジャイロの向きへ follow の割合だけ寄せる（1周期ごと）。
+//   1.0 … 毎周期そのままジャイロの向きになる（.straightByGyro）
+//   0.0 … ジャイロを見ず、エンコーダの差だけで測る（.straightByEncoder）
+//   間  … エンコーダで滑らかに進め、ジャイロへじわじわ寄せる（.straightByBoth）
+// エンコーダは細かく滑らかだが車輪がすべると嘘をつき、ジャイロは車輪がすべっても
+// 本当の向きを見ているかわりに、値が暴れたり長く走るとドリフトしたりする。
+// 合わせわざは「ふだんはエンコーダの滑らかさで走り、最後はジャイロの向きに合わせる」。
+// ただしシミュレータで比べたかぎり、横ずれの小ささでは .straightByGyro を超えない
+// （doc/design/plan-guide.md §3）。ふだんの直進は .straightByGyro でよい。
+Step& straightHolding(Step& step, int power, std::function<double()> deg, double follow) {
+  // 目標の向きは区間の開始時に1回だけ決める（turnTo と同じ。走る直前まで決まらないことがある）
+  auto target = std::make_shared<double>(0.0);
+  auto startDeg = std::make_shared<double>(0.0);
+  auto startRight = std::make_shared<int32_t>(0);
+  auto startLeft = std::make_shared<int32_t>(0);
+  auto previousDeg = std::make_shared<double>(0.0);
+  auto turned = std::make_shared<double>(0.0);           // 走り出しから曲がった角度（+が左まわり）
+  auto previousByEncoder = std::make_shared<double>(0.0);
+
+  step.onStart([target, deg, startDeg, startRight, startLeft, previousDeg, turned,
+                previousByEncoder] {
+    *startDeg = robot().headingDeg;
+    *target = deg ? normalizeDeg(deg()) : *startDeg;
+    *startRight = robot().motor.getRightEncoder();
+    *startLeft = robot().motor.getLeftEncoder();
+    *previousDeg = *startDeg;
+    *turned = 0.0;
+    *previousByEncoder = 0.0;
+    robot().print("  直進: 向き %d度を保つ\n", static_cast<int>(*target));
+  });
+
+  return step.move([power, target, startDeg, startRight, startLeft, previousDeg, turned,
+                    previousByEncoder, follow] {
+    // エンコーダの左右差から、この1周期で曲がったぶんを足す（細かくて滑らか）
+    const double countDiff = (robot().motor.getLeftEncoder() - *startLeft) -
+                             (robot().motor.getRightEncoder() - *startRight);
+    const double byEncoder = countDiff / kStraightCountPerDeg;  // 左が進みすぎなら左へ曲がっている
+    *turned += byEncoder - *previousByEncoder;
+    *previousByEncoder = byEncoder;
+
+    // ジャイロの向き（車輪がすべっても本当のことを言う）へ、follow のぶんだけ寄せる
+    const double byGyro = normalizeDeg(robot().headingDeg - *startDeg);
+    *turned += follow * (byGyro - *turned);
+
+    const double now = normalizeDeg(*startDeg + *turned);
+    const double diff = normalizeDeg(*target - now);  // +なら目標は左
+    const double rate = normalizeDeg(now - *previousDeg) / robot().deltaSec;
+    *previousDeg = now;
+
+    // 目標が左にあるぶんだけ左へ曲げ、回りすぎは回っている速さで抑える
+    driveWithFix(power, kStraightKp * diff - kStraightKd * rate);
+  });
+}
+
 }  // namespace
 
 Step& Step::straight(int power) {
   return move([power] { robot().motor.setPower(power, power); });
+}
+
+Step& Step::straightByEncoder(int power) {
+  return straightHolding(*this, power, nullptr, 0.0);
+}
+
+Step& Step::straightByGyro(int power) {
+  return straightHolding(*this, power, nullptr, 1.0);
+}
+
+Step& Step::straightByGyro(int power, double deg) {
+  return straightByGyro(power, [deg] { return deg; });
+}
+
+Step& Step::straightByGyro(int power, std::function<double()> deg) {
+  return straightHolding(*this, power, std::move(deg), 1.0);
+}
+
+Step& Step::straightByBoth(int power) {
+  return straightHolding(*this, power, nullptr, kStraightGyroFollow);
+}
+
+Step& Step::straightByBoth(int power, double deg) {
+  return straightByBoth(power, [deg] { return deg; });
+}
+
+Step& Step::straightByBoth(int power, std::function<double()> deg) {
+  return straightHolding(*this, power, std::move(deg), kStraightGyroFollow);
 }
 
 Step& Step::stay() {
