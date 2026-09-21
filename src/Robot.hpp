@@ -114,6 +114,13 @@ void setRobot(Robot& r);
 // 角度を -180〜180 に丸める
 double normalizeDeg(double deg);
 
+// いま一度に取れるいちばん大きい塊の大きさ [バイト]（256バイト刻みの概算）。
+// 実機のヒープは32KBしかなく、台本の組み立て（std::function や文字列）はそこから取る。
+// 足りなくなるとその場で落ちるので、組み立ての前後で残りを見られるようにしてある
+// （doc/design/memory.md）。細切れになっているぶんは数に入らないので、残りは
+// これ以上あることはあっても、これより少ないことはない。
+int freeHeapBytes();
+
 }  // namespace kait
 
 #endif  // KAIT_ROBOT_HPP

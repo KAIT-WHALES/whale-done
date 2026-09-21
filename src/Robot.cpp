@@ -2,6 +2,7 @@
 
 #include <cstdarg>
 #include <cmath>
+#include <cstdlib>
 
 extern "C" {
 #include <kernel.h>
@@ -164,6 +165,28 @@ bool Robot::onBlackLine() {
 void Robot::stop() {
   motor.setPower(0, 0);
   motor.holdArm();
+}
+
+// いま一度に取れるいちばん大きい塊を二分探索で探す。
+// 「取れるだけ取って数える」やり方にしないのは、数えている間だけヒープが空になり、
+// その隙に他のタスク（Bluetoothシリアル）が取れなくなるため。1つ試しては返すだけなので、
+// ヒープはほぼふさがらない。
+int freeHeapBytes() {
+  constexpr int kProbeMaxBytes = 64 * 1024;  // 実機のヒープ(32KB)より十分大きい
+  constexpr int kStepBytes = 256;            // この刻みまで詰める
+  int gotten = 0;                            // ここまでは取れた
+  int failed = kProbeMaxBytes + kStepBytes;  // ここからは取れなかった
+  while (failed - gotten > kStepBytes) {
+    const int mid = gotten + (failed - gotten) / 2;
+    void* block = std::malloc(static_cast<std::size_t>(mid));
+    if (block != nullptr) {
+      std::free(block);
+      gotten = mid;
+    } else {
+      failed = mid;
+    }
+  }
+  return gotten;
 }
 
 void Robot::print(const char* format, ...) {

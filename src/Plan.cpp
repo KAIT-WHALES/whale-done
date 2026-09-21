@@ -70,7 +70,7 @@ const char* Step::run() {
   }
   for (auto& condition : conditions_) {
     if (condition.check()) {
-      return condition.reason.c_str();
+      return condition.reason;
     }
   }
   if (move_) {

@@ -37,6 +37,12 @@ void main_task(intptr_t unused) {
   // 明るさの測定とコース選択
   kait::calibrate();
 
+  // 台本の組み立てはヒープ（実機は32KBしかない）を使う。足りなくなるとここで落ちるので、
+  // 組み立ての前後の残りをログに出しておく（doc/design/memory.md）。
+  // 「前」だけ出て「後」が出ないまま止まったら、ヒープ不足で落ちている。
+  const int heapBeforePlan = kait::freeHeapBytes();
+  kait::robot().print("ヒープ残り（台本の組み立て前）: %dバイト\n", heapBeforePlan);
+
   // 走らせる台本を組み立てる。別の難所を走らせたいならここを差し替える。
   // 続けて呼ぶと区間が後ろに足され、難所をつなげて走る。
   // kait::makeSamplePlan(plan);
@@ -46,6 +52,10 @@ void main_task(intptr_t unused) {
   kait::makeSumoPlan(plan);   // 団子の青から始まり、左ラインで下流を向いて終わる
   kait::makeGoalPlan(plan);   // 相撲の終わりからガレージへ。止まると競技が終わるので必ず最後
   //kait::makeCalibPlan(plan);  // 誤差の測定だけをする（doc/calibration.md）。ほかの台本と混ぜない
+
+  const int heapAfterPlan = kait::freeHeapBytes();
+  kait::robot().print("ヒープ残り（台本の組み立て後）: %dバイト（組み立てに%dバイト使った）\n",
+                      heapAfterPlan, heapBeforePlan - heapAfterPlan);
 
   // フォースセンサが押されるまで待つ
   while (!forceSensor.isPressed(0.5f)) {

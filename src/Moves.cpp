@@ -183,43 +183,49 @@ Color seenColor() {
 // 続けてkColorHits回見たら成立とする。マーカーに差し掛かっている最中の一瞬の
 // 途切れ（kColorGapHits未満）では数え直さない。見た色を *found に書く（nullptrなら書かない）。
 Step& untilSeenColor(Step& step, std::vector<Color> colors, Color* found, const char* reason) {
-  auto seeing = std::make_shared<Color>(Color::None);  // いま数えている候補色
-  auto hits = std::make_shared<int>(0);
-  auto gap = std::make_shared<int>(0);
-  step.onStart([seeing, hits, gap, found] {
-    *seeing = Color::None;
-    *hits = 0;
-    *gap = 0;
+  struct State {
+    std::vector<Color> colors;
+    Color seeing {Color::None};  // いま数えている候補色
+    int hits {0};
+    int gap {0};
+  };
+  auto st = std::make_shared<State>();
+  st->colors = std::move(colors);
+
+  step.onStart([st, found] {
+    st->seeing = Color::None;
+    st->hits = 0;
+    st->gap = 0;
     if (found != nullptr) {
       *found = Color::None;
     }
   });
 
   return step.until(
-      [colors, seeing, hits, gap, found]() {
+      [st, found]() {
         const Color seen = seenColor();
-        const bool wanted = std::find(colors.begin(), colors.end(), seen) != colors.end();
-        if (wanted && seen == *seeing) {
-          *gap = 0;
-          ++*hits;
+        const bool wanted = std::find(st->colors.begin(), st->colors.end(), seen) != st->colors.end();
+        if (wanted && seen == st->seeing) {
+          st->gap = 0;
+          ++st->hits;
         } else if (wanted) {
-          *seeing = seen;
-          *hits = 1;
-          *gap = 0;
-        } else if (*hits > 0) {
+          st->seeing = seen;
+          st->hits = 1;
+          st->gap = 0;
+        } else if (st->hits > 0) {
           // 数え始めている途中の一瞬の途切れ。すぐには数え直さない
-          if (++*gap >= kColorGapHits) {
-            *seeing = Color::None;
-            *hits = 0;
-            *gap = 0;
+          if (++st->gap >= kColorGapHits) {
+            st->seeing = Color::None;
+            st->hits = 0;
+            st->gap = 0;
           }
         }
-        if (*hits < kColorHits) {
+        if (st->hits < kColorHits) {
           return false;
         }
         if (found != nullptr) {
-          *found = *seeing;
-          robot().print("  %s\n", colorReason(*seeing));
+          *found = st->seeing;
+          robot().print("  %s\n", colorReason(st->seeing));
         }
         return true;
       },
@@ -301,44 +307,50 @@ void driveWithFix(int power, double fix) {
 // ただしシミュレータで比べたかぎり、横ずれの小ささでは .straightByGyro を超えない
 // （doc/design/plan-guide.md §3）。ふだんの直進は .straightByGyro でよい。
 Step& straightHolding(Step& step, int power, std::function<double()> deg, double follow) {
-  // 目標の向きは区間の開始時に1回だけ決める（turnTo と同じ。走る直前まで決まらないことがある）
-  auto target = std::make_shared<double>(0.0);
-  auto startDeg = std::make_shared<double>(0.0);
-  auto startRight = std::make_shared<int32_t>(0);
-  auto startLeft = std::make_shared<int32_t>(0);
-  auto previousDeg = std::make_shared<double>(0.0);
-  auto turned = std::make_shared<double>(0.0);           // 走り出しから曲がった角度（+が左まわり）
-  auto previousByEncoder = std::make_shared<double>(0.0);
+  // 区間ごとの覚え書き。値ごとに std::make_shared すると、そのぶんヒープの
+  // かたまりが増える（実機のヒープは32KBしかない。doc/design/memory.md）ので、
+  // 1つのまとまりにして1回だけ確保する。
+  struct State {
+    std::function<double()> deg;  // 目標の向き（空なら区間の開始時の向き）
+    double target {0.0};
+    double startDeg {0.0};
+    double previousDeg {0.0};
+    double turned {0.0};            // 走り出しから曲がった角度（+が左まわり）
+    double previousByEncoder {0.0};
+    int32_t startRight {0};
+    int32_t startLeft {0};
+  };
+  auto st = std::make_shared<State>();
+  st->deg = std::move(deg);
 
-  step.onStart([target, deg, startDeg, startRight, startLeft, previousDeg, turned,
-                previousByEncoder] {
-    *startDeg = robot().headingDeg;
-    *target = deg ? normalizeDeg(deg()) : *startDeg;
-    *startRight = robot().motor.getRightEncoder();
-    *startLeft = robot().motor.getLeftEncoder();
-    *previousDeg = *startDeg;
-    *turned = 0.0;
-    *previousByEncoder = 0.0;
-    robot().print("  直進: 向き %d度を保つ\n", static_cast<int>(*target));
+  // 目標の向きは区間の開始時に1回だけ決める（turnTo と同じ。走る直前まで決まらないことがある）
+  step.onStart([st] {
+    st->startDeg = robot().headingDeg;
+    st->target = st->deg ? normalizeDeg(st->deg()) : st->startDeg;
+    st->startRight = robot().motor.getRightEncoder();
+    st->startLeft = robot().motor.getLeftEncoder();
+    st->previousDeg = st->startDeg;
+    st->turned = 0.0;
+    st->previousByEncoder = 0.0;
+    robot().print("  直進: 向き %d度を保つ\n", static_cast<int>(st->target));
   });
 
-  return step.move([power, target, startDeg, startRight, startLeft, previousDeg, turned,
-                    previousByEncoder, follow] {
+  return step.move([st, power, follow] {
     // エンコーダの左右差から、この1周期で曲がったぶんを足す（細かくて滑らか）
-    const double countDiff = (robot().motor.getLeftEncoder() - *startLeft) -
-                             (robot().motor.getRightEncoder() - *startRight);
+    const double countDiff = (robot().motor.getLeftEncoder() - st->startLeft) -
+                             (robot().motor.getRightEncoder() - st->startRight);
     const double byEncoder = countDiff / kStraightCountPerDeg;  // 左が進みすぎなら左へ曲がっている
-    *turned += byEncoder - *previousByEncoder;
-    *previousByEncoder = byEncoder;
+    st->turned += byEncoder - st->previousByEncoder;
+    st->previousByEncoder = byEncoder;
 
     // ジャイロの向き（車輪がすべっても本当のことを言う）へ、follow のぶんだけ寄せる
-    const double byGyro = normalizeDeg(robot().headingDeg - *startDeg);
-    *turned += follow * (byGyro - *turned);
+    const double byGyro = normalizeDeg(robot().headingDeg - st->startDeg);
+    st->turned += follow * (byGyro - st->turned);
 
-    const double now = normalizeDeg(*startDeg + *turned);
-    const double diff = normalizeDeg(*target - now);  // +なら目標は左
-    const double rate = normalizeDeg(now - *previousDeg) / robot().deltaSec;
-    *previousDeg = now;
+    const double now = normalizeDeg(st->startDeg + st->turned);
+    const double diff = normalizeDeg(st->target - now);  // +なら目標は左
+    const double rate = normalizeDeg(now - st->previousDeg) / robot().deltaSec;
+    st->previousDeg = now;
 
     // 目標が左にあるぶんだけ左へ曲げ、回りすぎは回っている速さで抑える
     driveWithFix(power, kStraightKp * diff - kStraightKd * rate);
@@ -426,32 +438,38 @@ Step& Step::turnTo(double deg, int power, double toleranceDeg) {
 }
 
 Step& Step::turnTo(std::function<double()> deg, int power, double toleranceDeg) {
+  // 区間ごとの覚え書き（まとめて1回だけ確保する。straightHolding と同じ理由）。
+  struct State {
+    std::function<double()> deg;
+    double target {0.0};
+    double previousDeg {0.0};
+    int turnSign {0};
+    SpinCenter center;  // 回転中心の前後のズレを戻す
+  };
+  auto st = std::make_shared<State>();
+  st->deg = std::move(deg);
+
   // 目標の向きは区間の開始時に1回だけ決める（探索の結果など、走る直前まで決まらないことがある）。
   // 走り方と終了条件が同じ値を見るよう、1つの実体を両方から参照する。
-  auto target = std::make_shared<double>(0.0);
-  auto turnSign = std::make_shared<int>(0);
-  auto previousDeg = std::make_shared<double>(0.0);
-  auto center = std::make_shared<SpinCenter>();  // 回転中心の前後のズレを戻す
-
-  onStart([target, deg, turnSign, previousDeg, center] {
-    *target = normalizeDeg(deg());
-    *turnSign = 0;
-    *previousDeg = robot().headingDeg;
-    center->start();
-    robot().print("  向き直り: 目標 %d度\n", static_cast<int>(*target));
+  onStart([st] {
+    st->target = normalizeDeg(st->deg());
+    st->turnSign = 0;
+    st->previousDeg = robot().headingDeg;
+    st->center.start();
+    robot().print("  向き直り: 目標 %d度\n", static_cast<int>(st->target));
   });
 
-  move([target, power, turnSign, previousDeg, center] {
-    const double diff = normalizeDeg(*target - robot().headingDeg);
-    const double rate = normalizeDeg(robot().headingDeg - *previousDeg) / robot().deltaSec;
-    *previousDeg = robot().headingDeg;
+  move([st, power] {
+    const double diff = normalizeDeg(st->target - robot().headingDeg);
+    const double rate = normalizeDeg(robot().headingDeg - st->previousDeg) / robot().deltaSec;
+    st->previousDeg = robot().headingDeg;
 
     // 真後ろ付近は左右どちらに回っても同じ距離なので、一度決めた向きを守る
     int sign = (diff >= 0.0) ? 1 : -1;
-    if (std::abs(diff) > kTurnFixDeg && *turnSign != 0) {
-      sign = *turnSign;
+    if (std::abs(diff) > kTurnFixDeg && st->turnSign != 0) {
+      sign = st->turnSign;
     }
-    *turnSign = sign;
+    st->turnSign = sign;
 
     double command = pdCommand(diff, rate, power, kTurnFullPowerDeg, kTurnBrake, kMinTurnPower);
     // 向きを固定しているあいだは、その向きを優先する
@@ -465,13 +483,13 @@ Step& Step::turnTo(std::function<double()> deg, int power, double toleranceDeg) 
     }
     // 正のoutputは headingDeg が増える向き（左まわり）。
     // 左右に同じだけ足すぶん（fix）は、回転中心が前後にずれたのを戻すためのもの
-    const int fix = center->fix();
+    const int fix = st->center.fix();
     robot().motor.setPower(-output + fix, output + fix);
   });
 
   until(
-      [target, toleranceDeg] {
-        return std::abs(normalizeDeg(*target - robot().headingDeg)) <= toleranceDeg;
+      [st, toleranceDeg] {
+        return std::abs(normalizeDeg(st->target - robot().headingDeg)) <= toleranceDeg;
       },
       "目標の向きに到達");
   return until([] { return robot().stepSec >= kTurnMaxSec; }, "向き直りの時間切れ");
@@ -479,20 +497,23 @@ Step& Step::turnTo(std::function<double()> deg, int power, double toleranceDeg) 
 
 Step& Step::armTo(double deg, int power, double toleranceDeg) {
   // turnTo() と同じ形のP制御。目標角度は区間の開始時に1回だけ決める。
-  auto target = std::make_shared<double>(0.0);
-  auto previousDeg = std::make_shared<double>(0.0);
+  struct State {
+    double target {0.0};
+    double previousDeg {0.0};
+  };
+  auto st = std::make_shared<State>();
 
-  onStart([target, deg, previousDeg] {
-    *target = deg;
-    *previousDeg = robot().motor.getArmEncoder();
-    robot().print("  アーム: 目標 %d度\n", static_cast<int>(*target));
+  onStart([st, deg] {
+    st->target = deg;
+    st->previousDeg = robot().motor.getArmEncoder();
+    robot().print("  アーム: 目標 %d度\n", static_cast<int>(st->target));
   });
 
-  move([target, power, previousDeg] {
+  move([st, power] {
     const double current = robot().motor.getArmEncoder();
-    const double diff = *target - current;
-    const double rate = (current - *previousDeg) / robot().deltaSec;
-    *previousDeg = current;
+    const double diff = st->target - current;
+    const double rate = (current - st->previousDeg) / robot().deltaSec;
+    st->previousDeg = current;
 
     // 上げる（diff>0）か下げる（diff<0）かで、底上げする最低出力を変える
     const int minPower = (diff > 0.0) ? kArmMinPowerUp : kArmMinPowerDown;
@@ -503,8 +524,8 @@ Step& Step::armTo(double deg, int power, double toleranceDeg) {
   // 区間が終わると robot().stop() がアームをその角度で保持するので、
   // 次の区間で走ってもアームは下がらない（台本側で保持の出力を書かなくてよい）。
   return until(
-      [target, toleranceDeg] {
-        return std::abs(*target - robot().motor.getArmEncoder()) <= toleranceDeg;
+      [st, toleranceDeg] {
+        return std::abs(st->target - robot().motor.getArmEncoder()) <= toleranceDeg;
       },
       "アームが目標角度に到達");
 }
@@ -512,23 +533,26 @@ Step& Step::armTo(double deg, int power, double toleranceDeg) {
 // 押し当てで止まったことを、エンコーダの動きの小ささで見る。1周期の読み違いや
 // 動き出しの前で成立しないよう、開始直後は見ず、遅い状態が続いたときだけ成立させる。
 Step& Step::untilArmStall() {
-  auto previousDeg = std::make_shared<double>(0.0);
-  auto hits = std::make_shared<int>(0);
-  onStart([previousDeg, hits] {
-    *previousDeg = robot().motor.getArmEncoder();
-    *hits = 0;
+  struct State {
+    double previousDeg {0.0};
+    int hits {0};
+  };
+  auto st = std::make_shared<State>();
+  onStart([st] {
+    st->previousDeg = robot().motor.getArmEncoder();
+    st->hits = 0;
   });
 
   return until(
-      [previousDeg, hits]() {
+      [st]() {
         const double current = robot().motor.getArmEncoder();
-        const double rate = std::abs(current - *previousDeg) / robot().deltaSec;
-        *previousDeg = current;
+        const double rate = std::abs(current - st->previousDeg) / robot().deltaSec;
+        st->previousDeg = current;
         if (robot().stepSec < kArmStallIgnoreSec) {
           return false;
         }
-        *hits = (rate <= kArmStallDegPerSec) ? *hits + 1 : 0;
-        if (*hits < kArmStallHits) {
+        st->hits = (rate <= kArmStallDegPerSec) ? st->hits + 1 : 0;
+        if (st->hits < kArmStallHits) {
           return false;
         }
         robot().print("  アーム: 押し当てて停止（%d度）\n", static_cast<int>(current));
@@ -558,42 +582,49 @@ Step& Step::untilColorCount(Color color, int count) {
 
 Step& Step::untilColorCount(Color color, std::function<int()> count) {
   // 本数は区間の開始時に1回だけ決める（手前の区間で読んだ色で決まる、など）
-  auto target = std::make_shared<int>(0);
-  auto crossed = std::make_shared<int>(0);
-  auto hits = std::make_shared<int>(0);
-  auto gap = std::make_shared<int>(0);
-  auto onMarker = std::make_shared<bool>(false);  // 立ち上がり検出。マーカーの上を走り続けても1本と数える
-  onStart([target, count, crossed, hits, gap, onMarker] {
-    *target = count();
-    *crossed = 0;
-    *hits = 0;
-    *gap = 0;
-    *onMarker = false;
+  // 区間ごとの覚え書き（まとめて1回だけ確保する。straightHolding と同じ理由）。
+  struct State {
+    std::function<int()> count;
+    int target {0};
+    int crossed {0};
+    int hits {0};
+    int gap {0};
+    bool onMarker {false};  // 立ち上がり検出。マーカーの上を走り続けても1本と数える
+  };
+  auto st = std::make_shared<State>();
+  st->count = std::move(count);
+
+  onStart([st] {
+    st->target = st->count();
+    st->crossed = 0;
+    st->hits = 0;
+    st->gap = 0;
+    st->onMarker = false;
   });
 
   return until(
-      [color, target, crossed, hits, gap, onMarker]() {
+      [st, color]() {
         if (seenColor() == color) {
-          *gap = 0;
-          ++*hits;
+          st->gap = 0;
+          ++st->hits;
           // マーカーに乗ってからkColorHits回目の周期で、立ち上がりとして1本数える
-          if (!*onMarker && *hits >= kColorHits) {
-            *onMarker = true;
-            ++*crossed;
-            robot().print("  %s（%d本目）\n", colorReason(color), *crossed);
+          if (!st->onMarker && st->hits >= kColorHits) {
+            st->onMarker = true;
+            ++st->crossed;
+            robot().print("  %s（%d本目）\n", colorReason(color), st->crossed);
           }
         } else {
-          *hits = 0;
-          if (*onMarker) {
+          st->hits = 0;
+          if (st->onMarker) {
             // マーカーの上にいる間の一瞬の途切れで「離れた」と誤判定しないよう、
             // 一定周期連続で見えなくなってから初めて離れたとみなす
-            if (++*gap >= kColorGapHits) {
-              *onMarker = false;
-              *gap = 0;
+            if (++st->gap >= kColorGapHits) {
+              st->onMarker = false;
+              st->gap = 0;
             }
           }
         }
-        return *crossed >= *target;
+        return st->crossed >= st->target;
       },
       "指定の本数に到達");
 }
@@ -611,48 +642,55 @@ Step& Step::untilColorCount(Color color, std::function<int()> count) {
 // あるので、その色を見なくなった状態が長く（kPastColorGapHits）続いたときも抜けたとみなす。
 Step& Step::untilPastColor(Color color, std::function<int()> count) {
   // 本数は区間の開始時に1回だけ決める（手前の区間で読んだ色で決まる、など）
-  auto target = std::make_shared<int>(0);
-  auto passed = std::make_shared<int>(0);
-  auto hits = std::make_shared<int>(0);       // その色を続けて見た回数
-  auto blackHits = std::make_shared<int>(0);  // 黒を続けて見た回数
-  auto gap = std::make_shared<int>(0);        // その色を見なくなってからの回数
-  auto onMarker = std::make_shared<bool>(false);
-  onStart([target, count, passed, hits, blackHits, gap, onMarker] {
-    *target = count();
-    *passed = 0;
-    *hits = 0;
-    *blackHits = 0;
-    *gap = 0;
-    *onMarker = false;
+  // 区間ごとの覚え書き（まとめて1回だけ確保する。straightHolding と同じ理由）。
+  struct State {
+    std::function<int()> count;
+    int target {0};
+    int passed {0};
+    int hits {0};       // その色を続けて見た回数
+    int blackHits {0};  // 黒を続けて見た回数
+    int gap {0};        // その色を見なくなってからの回数
+    bool onMarker {false};
+  };
+  auto st = std::make_shared<State>();
+  st->count = std::move(count);
+
+  onStart([st] {
+    st->target = st->count();
+    st->passed = 0;
+    st->hits = 0;
+    st->blackHits = 0;
+    st->gap = 0;
+    st->onMarker = false;
   });
 
   return until(
-      [color, target, passed, hits, blackHits, gap, onMarker]() {
+      [st, color]() {
         const Color seen = seenColor();
-        if (!*onMarker) {
+        if (!st->onMarker) {
           // 乗るまで：その色を続けてkColorHits回見たら「乗った」。間に別の色が入ったら数え直す。
-          *hits = (seen == color) ? *hits + 1 : 0;
-          if (*hits >= kColorHits) {
-            *onMarker = true;
-            *blackHits = 0;
-            *gap = 0;
+          st->hits = (seen == color) ? st->hits + 1 : 0;
+          if (st->hits >= kColorHits) {
+            st->onMarker = true;
+            st->blackHits = 0;
+            st->gap = 0;
           }
         } else {
           // 乗ってから：黒を続けてkPastColorBlackHits回見たら「抜けた」。白（線の外）が
           // 入ったら数え直すので、マーカーの上での一瞬の白では成立しない。
           // 黒がまとまって見えないときの保険として、その色を見なくなった状態が
           // kPastColorGapHits回続いたときも抜けたとみなす。
-          *blackHits = (seen == Color::Black) ? *blackHits + 1 : 0;
-          *gap = (seen == color) ? 0 : *gap + 1;
-          if (*blackHits >= kPastColorBlackHits || *gap >= kPastColorGapHits) {
-            *onMarker = false;
-            *hits = 0;
-            *gap = 0;
-            ++*passed;
-            robot().print("  %s（%d本目を抜けた）\n", colorReason(color), *passed);
+          st->blackHits = (seen == Color::Black) ? st->blackHits + 1 : 0;
+          st->gap = (seen == color) ? 0 : st->gap + 1;
+          if (st->blackHits >= kPastColorBlackHits || st->gap >= kPastColorGapHits) {
+            st->onMarker = false;
+            st->hits = 0;
+            st->gap = 0;
+            ++st->passed;
+            robot().print("  %s（%d本目を抜けた）\n", colorReason(color), st->passed);
           }
         }
-        return *passed >= *target;
+        return st->passed >= st->target;
       },
       "指定の本数を抜けた");
 }
