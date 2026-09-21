@@ -127,6 +127,15 @@ constexpr double kDepartureBackExtraMm = 300.0;
 // ここが足りないと、向き直ったときセンサが線の横の白に居てなぞれない。
 constexpr double kRideOnLineMm = 70.0;
 constexpr double kHandoverMaxSec = 20.0;   // 5.団子の青へ の保険
+
+// アーム。下げたままだとゲートの脚に当たるので、周回のあいだは上げておく。
+// 角度の決まりはデリバリー（src/Plans/BottleCarry.cpp）と同じで、0度が下限
+// （電源投入時の位置）、180度が上げきり。
+constexpr double kArmRaisedDeg = 180.0;
+constexpr double kArmLoweredDeg = 0.0;
+constexpr int kArmPower = 80;
+constexpr double kArmRaiseTimeoutSec = 8.0;  // 上げの保険（目標角度に届けば早く抜ける）
+constexpr double kArmLowerTimeoutSec = 2.0;  // 下げの保険（押し当て検知で早く抜ける）
 // ═════════════════════════════════════════════════════════════════
 
 // 区間名の置き場。Step は名前を const char* のまま持つ（src/Plan.hpp）ので、
@@ -153,6 +162,15 @@ void makeRallyPlan(Plan& plan) {
 //       .lineTrace(kDrivePower)
 //       .untilColor(Color::Blue)
 //       .untilSec(kRecoverMaxSec);
+
+  // 1-b. アームを上げる。下げたままだとゲートの脚に当たるので、周回のあいだは上げたままにする。
+  // 上げるとカラーセンサが前を向いて線は見えなくなるが、周回(3)はデッドレコニングだけで
+  // 走るので困らない（線を見るのはアームを下げ直したあとの4・5だけ）。
+  // 上げる動きで機体が揺れるので、基準方位(2)はアームが上がりきってから記録する。
+  plan.step("1-b_アーム上げ")
+      .armTo(kArmRaisedDeg, kArmPower)
+      .untilArmStall()  // 上げきり（機械的な上限）で止まったら、目標角度に届かなくても次へ
+      .untilSec(kArmRaiseTimeoutSec);
 
   // 2. 基準方位の記録。turnTo は起動時からの絶対角度なので、ここでの向きを
   // 「縦(Y)方向=0度」として、以降の目標角はここからの相対で与える。
@@ -226,6 +244,15 @@ void makeRallyPlan(Plan& plan) {
       .untilMm(d)
       .untilSec(insuranceSec(d));
   }
+
+  // 3-b. 周回が終わったのでアームを下げる。ここから先（4の黒線復帰・5のライントレース）は
+  // カラーセンサで床を見るので、下げて元の向きに戻しておく必要がある。
+  // 下限（原点）へ押し当てる形なので、目標角度まで届かないことがある。
+  // 押し当たって止まったら（.untilArmStall）、時間切れを待たずに次へ進む。
+  plan.step("3-b_アーム下げ")
+      .armTo(kArmLoweredDeg, kArmPower)
+      .untilArmStall()
+      .untilSec(kArmLowerTimeoutSec);
 
   // 4. 離脱。ET相撲の右ライン（Lコースならコース図の左）へ向き直り、黒線に復帰する。
   // ここで積もったオドメトリ誤差がリセットされる。期限を過ぎていても必ず走る。
