@@ -1,19 +1,20 @@
 {
   "venue": "",
-  "treadMm": 120,
   "straight": [],
   "spin": [
     {
       "trial": 1,
       "cmdDeg": 720,
       "shownDeg": 724.9,
-      "actualDeg": 740
+      "actualDeg": 740,
+      "scale": 1.0
     },
     {
       "trial": 2,
       "cmdDeg": 720,
       "shownDeg": 725.5,
-      "actualDeg": 740
+      "actualDeg": 740,
+      "scale": 1.0
     }
   ],
   "sonar": [],

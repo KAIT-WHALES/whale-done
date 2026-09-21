@@ -2,12 +2,13 @@
 //
 // 走らせると「指示した値」と「走行体が表示した値」が並んだ行が出る。その行を
 // `make calib` の画面に貼り、メジャーで測った実際の値を入れると、補正値
-// （kDistanceScale / kHeadingScale / kStraightTrimPercent / kSonarBiasMm）を計算して
-// src へ書き戻す。手順は doc/calibration.md。
+// （kDistanceScale / kHeadingScale / kSonarBiasMm）を計算して src へ書き戻す。
+// 手順は doc/calibration.md。
 //
 // 測るのは4つ。
 //   1. 直進  … 1m進むよう指示して止まり、実際に進んだ距離をメジャーで測る
-//   2. 曲がり … 1の最中に向きが何度ずれたか（走行体が自分で測って出す）
+//   2. 曲がり … 1の最中に向きが何度ずれたか（走行体が自分で測って出す）。
+//              straight() が向きを保てているかの確認で、補正値にはしない
 //   3. 回転  … その場で2回転するよう指示して止まり、実際の向きを測る
 //   4. 距離センサ … 決めた距離に置いた物を何度も読み、ばらつきを出す
 //
@@ -124,8 +125,10 @@ void makeCalibPlan(Plan& plan) {
       const double shownMm = robot().travelledMm - startTravelledMm;
       const double veerDeg = normalizeDeg(robot().headingDeg - startHeadingDeg);
       // この1行を make calib の画面に貼る（実際に進んだ距離はメジャーで測って画面に入れる）
-      robot().print("CALIB dist trial=%d cmdMm=%.1f shownMm=%.1f veerDeg=%.1f\n", trial,
-                    kCalibStraightMm, shownMm, veerDeg);
+      // scale は測ったときに入っていた補正倍率。これが無いと、補正を入れたあとに
+      // 同じログを計算し直したとき、倍率を二重に掛けてしまう。
+      robot().print("CALIB dist trial=%d cmdMm=%.1f shownMm=%.1f veerDeg=%.1f scale=%.6f\n", trial,
+                    kCalibStraightMm, shownMm, veerDeg, robot().distanceScale());
       robot().print("  メジャーで実際に進んだ距離を測ってください。\n");
     }).untilSec(0.1);
     addButtonWait(plan, "_直進の実測待ち");
@@ -144,8 +147,8 @@ void makeCalibPlan(Plan& plan) {
     std::snprintf(name, sizeof(name), "%d_回転の結果", trial);
     plan.step(name).stay().onStart([trial] {
       const double shownDeg = std::abs(robot().rotatedDeg - startRotatedDeg);
-      robot().print("CALIB spin trial=%d cmdDeg=%.1f shownDeg=%.1f\n", trial, kCalibSpinDeg,
-                    shownDeg);
+      robot().print("CALIB spin trial=%d cmdDeg=%.1f shownDeg=%.1f scale=%.6f\n", trial,
+                    kCalibSpinDeg, shownDeg, robot().headingScale());
       robot().print("  実際に回った角度（床の印との差）を測ってください。\n");
     }).untilSec(0.1);
     addButtonWait(plan, "_回転の実測待ち");

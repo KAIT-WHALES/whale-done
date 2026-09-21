@@ -55,6 +55,14 @@ double normalizeDeg(double deg) {
   return deg;
 }
 
+double Robot::distanceScale() const {
+  return kDistanceScale;
+}
+
+double Robot::headingScale() const {
+  return kHeadingScale;
+}
+
 void Robot::update() {
   elapsedSec = clock.now();
 
@@ -82,6 +90,7 @@ void Robot::update() {
     const double movedMm =
         ((leftCount - prevLeftCount_) + (rightCount - prevRightCount_)) * 0.5 * kMmPerCount;
     travelledMm += std::abs(movedMm) * kDistanceScale;
+    forwardMm += movedMm * kDistanceScale;
     prevLeftCount_ = leftCount;
     prevRightCount_ = rightCount;
   }
