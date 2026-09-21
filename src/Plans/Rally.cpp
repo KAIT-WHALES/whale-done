@@ -214,7 +214,10 @@ void makeRallyPlan(Plan& plan) {
   // 直角のままなぞり始めると線を跨いで白へ出てしまい、その場で回り続ける。
   // ここがラリーの終了位置で、ET相撲の開始位置（makeSumoPlan はここから始まる）。
   plan.step("5_線に沿う")
-      .turnTo([] { return gFieldZeroDeg; }, kTurnPower, kTurnToleranceDeg);
+      // Rコースは同じラインのゴール側が反対向きになる。
+      .turnTo([] {
+        return normalizeDeg(gFieldZeroDeg + (robot().leftCourse ? 0.0 : 180.0));
+      }, kTurnPower, kTurnToleranceDeg);
 
   // なぞる縁はコースで変える。線に乗った時点でカラーセンサは線の右（Rコースは左）に居るので、
   // 線へ寄る向きへ曲がる縁を選ぶ（Lコースは右エッジ。Goal.cpp とは逆なので注意）。
