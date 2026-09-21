@@ -23,66 +23,9 @@ namespace {
 // 通過順（赤→青→黄。kGates の並び順）。ゲートの色名を出す場所（ログ・GateView）で共有する。
 constexpr const char* kColorNames[3] = {"赤", "青", "黄"};
 
-// ══ 実機で合わせる値 ═══════════════════════════════════════════════
-// 3周＝9回の通過ぶん、向き直りのデッドレコニング誤差が積算する（doc/rally.md
-// 「まだ決まっていないこと」）。周回ごとの基準取り直しなど誤差を抑える対策はまだ入れて
-// いないため、まず1周を確実に取ることを優先する（doc自身の優先順位）。誤差対策を
-// 入れた、または試走で1周ぶんのズレが小さいと分かったら増やす。
-constexpr int kLaps = 1;
-
-// ponytail: 走行体規定書が手元に無いための暫定値（全長＋余裕のつもり）。
-// 試走会で走行体の全長を実測し、全長＋数cmの余裕に差し替える。
-// 黒線に近い列/行（G1・G5）のゲートでは、この値が帯（kFieldMarginMm）より大きくても
-// buildRoute() が格子＋帯の中に収めるので、黒線の向こうを目指すことはない。
-constexpr double kRunOutMm = 200.0;
-
-constexpr int kDrivePower = 40;
-
-// 黒線から格子(1列目)までの帯[mm]（コース寸法データで実測。doc/rally.md「座標系と原点」）。
-// 1.基準取り直しは黒線の上（コース右端側のライン）で終わるので、格子の交点にぴったり
-// 乗っているわけではなく、いちばん近い列（Lコースなら黒線に一番近いG5列）からこの帯ぶん外にある。
-constexpr double kBlackLineToGridMm = 180.0;
-constexpr double kStartGridX = 5.0 + kBlackLineToGridMm / kGridPitchMm;
-// ponytail: シミュレータのキャリブレーション済みコース画像上で「1.基準取り直し」が実際に
-// 止まった位置から逆算した値で、実機の値ではない。デリバリーがスタート側を向いて終わるように
-// なった（doc/delivery.md 手順7）ので、1.基準取り直しはスタート側の青線（赤エリアの前）で
-// 止まるようになり、以前の3.6（デリバリーがガレージ側を向いていたころの値）から変わった。
-// デリバリーの終了位置はボトルの色によらず同じなので、この値が色で変わることはない。
-// 0.76 から測り直したのは、直進が向き直りの目標角を保つようになったため。それまでは
-// 直進の狙いが目標から平均3.9度ずれていて、この値のズレをたまたま打ち消していた。
-// いまはズレが0.4度なので、停止位置がそのまま効く（シミュレータの実測はLコース2.04 /
-// Rコース2.03。tools/sim/test_sim.py の test_rally_reaches_the_dango がこのズレを見ている）。
-// 試走会で実測して差し替える。
-constexpr double kStartGridY = 2.03;
-
-// 基準方位を記録するとき走行体が向いている方向。縦の+y（コース図の下＝格子の5行目の側）を
-// 向いていれば 0、上を向いていれば 180。デリバリーは青エリアの前の青線をスタート側（上）へ
-// 抜けて終わるようになった（doc/delivery.md 手順7）ので 180。
-// ponytail: 試走会で実機の向きを見て確かめる。
-constexpr double kEntryHeadingOffsetDeg = 180.0;
-
-// ponytail: 120秒の無料時間から相撲・フィニッシュぶんを引いた目測の暫定値。
-// 試走会で1周にかかる実測時間を見て差し替える。
-constexpr double kRallyDeadlineSec = 90.0;
-
-// ponytail: kDrivePowerでの走行速度の目測。区間の時間切れ保険（untilSec）を
-// 距離から見積もるのに使う。300（当初の目測）は実際よりだいぶ速く見積もっていて、
-// 長い区間（例: R1_3の入口）で本来の距離に届く前に保険が働いて止まってしまっていた。
-// シミュレータで測った速さ（kDrivePower=40で約205mm/秒）をもとに、届く前に止まらない
-// よう少し低めに置く。試走会で実測して差し替える。
-constexpr double kMmPerSec = 180.0;
-constexpr double kInsuranceMarginSec = 1.0;  // 見積り時間に足す余裕
-
-constexpr double kRecoverMaxSec = 10.0;  // 1.基準取り直しの保険
-constexpr double kZeroRecordSec = 0.1;   // 2.基準方位を記録するだけの短い区間
-
-// 離脱時に向く方向（Lコース）。ET相撲の右ラインは格子の x 負側（コース図の左、G1 の側）にあり、
-// 基準方位(+y＝下向き＝0度)から見ると右手側なので -90度（src/Plans/RallyRoute.hpp の headingTo と
-// 同じ規約）。Rコースは鏡像なので、台本の中で符号を反転する。
-constexpr double kDepartureHeadingOffsetDeg = -90.0;
-constexpr double kDepartureMaxSec = 10.0;  // 4.離脱の保険
-constexpr double kHandoverMaxSec = 20.0;   // 5.団子の青へ の保険
-// ═════════════════════════════════════════════════════════════════
+// 実機で合わせる値は params/Rally.yml にある。
+// 編集は make params（ブラウザ）か params/Rally.yml を直接。下のヘッダは make build が作り直す。
+#include "generated/Rally.params.hpp"
 
 double gFieldZeroDeg = 0.0;  // 基準方位。ラリー場に入った直後に記録する
 

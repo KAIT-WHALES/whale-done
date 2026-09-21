@@ -58,17 +58,36 @@ docs: セットアップ手順を doc/setup.md に分離する
 | `src/Device/` | SPIKEAPIのラッパ。壊れたとき以外は触らない |
 | `test/test_plan.cpp` | 区間の実行順序のテスト（`make test`、実機不要） |
 | `src/Plans/Calib.cpp` | 誤差の測定（`doc/calibration.md`）。本番の台本とは混ぜない |
-| `tools/params/` | パラメータ調整GUI（`make params`）。PCで動くだけでファームには入らない |
-| `tools/calib/` | 誤差のキャリブレーション（`make calib`）。実機で測ったずれから補正値を計算して src へ書き戻す |
+| `params/*.yml` | 実機で合わせる値の**正本**。`params/presets/` は試走会ごとの値ひとそろい |
+| `tools/params/` | パラメータ調整GUI（`make params`）と yml → C++ の生成（`gen.py`）。PCで動くだけ |
+| `tools/calib/` | 誤差のキャリブレーション（`make calib`）。実機で測ったずれから補正値を計算して params/*.yml へ書き戻す |
 | `tools/sim/` | 走行シミュレータ（`make sim`・GUIの地図）。`app.cpp` と `src/` をそのままPCでビルドし、SPIKE API（`fake/`）だけ差し替える |
 
 `src/Device/` のラッパが使う SPIKE API を増やしたら、`tools/sim/fake/` の偽物にも足すこと
 （`make test` がシミュレータのビルドを確かめる）。コース画像 `tools/sim/course/` は、公式のコースPDF
 （50%縮尺）を `pdftoppm -r 25.4`（1画素=2mm）で書き出したもの。
 
-実機で合わせる値は、各ファイルの `// ══ 実機で合わせる値 ══` ブロックの中に
-`constexpr int|double|bool kName = 値;` の1行で書くこと。`make params` の画面に出るのは
-この形の値だけである（書き方は `doc/design/plan-guide.md` §12）。
+実機で合わせる値は `params/*.yml` に書くこと。台本（やファイル）ごとに1つの yml があり、
+**そこが値の正本**である。C++ のソースに `constexpr` を直に書き足さない。
+`make build` / `make test` / `make sim` が `params/*.yml` から
+`src/generated/*.params.hpp` を作り直し、各ファイルはそれを include している
+（生成物なので git には入れない）。
+
+値を1つ足すときは、対応する yml の `groups` に次の2〜3行を足すだけでよい。
+
+```yaml
+      - name: "kPushPower"
+        note: 押し当てるときの出力（省いてよい）
+        value: 40
+```
+
+`type`（int/double/bool）は書かない。`value` の書き方（`40`=int、`40.0`=double、`true/false`=bool）
+から決まる。式（`kA * 2` など）は `value` の代わりに `expr: "kA * 2"` と書く（このときだけ
+`type` が要る）。`make params` の画面では式は表示だけされ、編集はできない。
+yml の書き方は `params/README.md`、画面の使い方は `doc/design/plan-guide.md` §12。
+
+試走会ごとの値ひとそろいは `params/presets/*.yml` に保存できる（`make params` の
+「プリセット保存」「プリセット読込」）。
 
 距離・角度・距離センサのずれ（`kDistanceScale` / `kHeadingScale` / `kSonarBiasMm`）は
 手で決めない。実機で測って `make calib` に計算させる。「距離がずれる」「回りすぎる」と

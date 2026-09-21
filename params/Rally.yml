@@ -1,0 +1,76 @@
+# ETラリーの台本（src/Plans/Rally.cpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# src/generated/Rally.params.hpp を作り直し、C++ 側はそれを読む。
+# ブラウザで編集するなら make params。
+title: ETラリーの台本
+file: src/Plans/Rally.cpp
+header: src/generated/Rally.params.hpp
+groups:
+- params:
+  - name: kLaps
+    note: |
+      周回数。デッドレコニングの誤差が積算するため、まず1周を確実に取る方針（誤差対策後や実測で余裕が分かれば増やす）
+    value: 1
+- params:
+  - name: kRunOutMm
+    note: |
+      コース離脱後に直進する距離。走行体全長＋余裕の暫定値。試走会で全長を実測して差し替える
+    value: 200.0
+- params:
+  - name: kDrivePower
+    value: 40
+- params:
+  - name: kBlackLineToGridMm
+    note: |
+      黒線から格子1列目までの帯[mm]（コース寸法から実測）
+    value: 180.0
+  - name: kStartGridX
+    type: double
+    expr: 5.0 + kBlackLineToGridMm / kGridPitchMm
+  - name: kStartGridY
+    note: |
+      基準取り直しの停止位置（格子座標）。シミュレータ実測（Lコース2.04/Rコース2.03）。
+      直進が向き直りの目標角を保つようになり値が変わった（以前は直進のズレを偶然打ち消していた）。試走会で実測して差し替える
+    value: 2.03
+- params:
+  - name: kEntryHeadingOffsetDeg
+    note: |
+      基準方位を記録するときの向き（+y方向=0、逆向きなら180）。デリバリーの終了向きに合わせて180
+    value: 180.0
+- params:
+  - name: kRallyDeadlineSec
+    note: |
+      ラリー全体の時間切れ保険[秒]。120秒の無料時間から相撲・フィニッシュ分を引いた目測。試走会で実測して差し替える
+    value: 90.0
+- params:
+  - name: kMmPerSec
+    note: |
+      kDrivePowerでの走行速度の見積り[mm/秒]（untilSecの時間切れ保険を距離から見積もるのに使う）。シミュレータ実測(約205)を目安に低めに設定。試走会で実測して差し替える
+    value: 180.0
+  - name: kInsuranceMarginSec
+    note: |
+      見積り時間に足す余裕[秒]
+    value: 1.0
+- params:
+  - name: kRecoverMaxSec
+    note: |
+      1.基準取り直しの保険
+    value: 10.0
+  - name: kZeroRecordSec
+    note: |
+      2.基準方位を記録するだけの短い区間
+    value: 0.1
+- params:
+  - name: kDepartureHeadingOffsetDeg
+    note: |
+      離脱時に向く方向（Lコース）。基準方位から見て右手側のため-90度。Rコースは台本内で符号反転
+    value: -90.0
+  - name: kDepartureMaxSec
+    note: |
+      4.離脱の保険
+    value: 10.0
+  - name: kHandoverMaxSec
+    note: |
+      5.団子の青への保険
+    value: 20.0

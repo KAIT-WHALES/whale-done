@@ -14,6 +14,7 @@ SPIKE Prime（Re-HackS）向けの SPIKE-RT アプリケーションです。
 make build    # asp.bin を作る
 make upload   # 実機へ書く（ハブは DFU モード）
 make test     # 台本の実行順序をPCで確認する（実機不要）
+make params   # 実機で合わせる値（params/*.yml）をブラウザで調整する
 make calib    # 実機で測った誤差から補正値を計算して書き戻す（doc/calibration.md）
 make help     # コマンドと実行モードの確認
 ```
@@ -39,6 +40,7 @@ Make や Docker の入れ方、ビルドや書き込みで詰まったときは�
 │   ├── Robot.hpp/.cpp# 走行体（センサと毎周期の計測値）
 │   ├── Calibration.cpp # 明るさ測定とコース選択
 │   └── Device/       # センサ・モータのラッパ
+├── params/           # 実機で合わせる値（*.yml）★ 値を直すのはここ。presets/ は試走会ごとの値
 ├── test/             # PCで動く実行順序のテスト（make test）
 ├── tools/
 │   ├── params/       # パラメータ調整GUI（make params）

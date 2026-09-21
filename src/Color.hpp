@@ -5,29 +5,12 @@ namespace kait {
 // 台本で使う色。カラーセンサのHSV値をしきい値で分類した結果。
 enum class Color { None, Black, White, Red, Yellow, Green, Blue };
 
-// ══ 実機で合わせる値 ═══════════════════════════════════════════════
-// カラーセンサのHSVは h:0-359度（色相）, s:0-100%（鮮やかさ）, v:0-100%（明るさ）。
-//
-// 判定の順番は「暗いか」→「色みが無いか」→「どの色相か」。
-// 色みの薄いところ（灰色）は無理に色を決めず None にする。
-constexpr int kBlackMaxV = 12;   // これより暗ければ黒
-constexpr int kWhiteMaxS = 15;   // 色みがこれ以下で
-constexpr int kWhiteMinV = 60;   // これより明るければ白
-constexpr int kChromaMinS = 30;  // 色みがこれ未満なら灰色とみなし、色を決めない
-
-// 色相の範囲。赤は0度をまたぐので下限と上限が逆に見える。
-constexpr int kRedMinH = 340;    // 340度〜360度、または
-constexpr int kRedMaxH = 20;     // 0度〜20度が赤
-constexpr int kYellowMinH = 40;
-constexpr int kYellowMaxH = 75;
-constexpr int kGreenMinH = 90;
-constexpr int kGreenMaxH = 175;
-constexpr int kBlueMinH = 190;
-constexpr int kBlueMaxH = 260;
-// ═════════════════════════════════════════════════════════════════
+// 実機で合わせる値は params/Color.yml にある。
+// 編集は make params（ブラウザ）か params/Color.yml を直接。下のヘッダは make build が作り直す。
+#include "generated/Color.params.hpp"
 
 // 青の判定窓（h/s/vそれぞれの範囲）。src/Calibration.cpp が起動時に青ライン直上を
-// 測り、境目の見え方（同ファイルの kBlueEdge*）と合わせて埋める。埋まるまでは
+// 測り、境目の見え方（params/Calibration.yml の kBlueEdge*）と合わせて埋める。埋まるまでは
 // 無効（valid=false）で、キャリブで「固定値」を選んだときも無効に戻し、
 // そのときは下の色相帯（kBlueMinH〜kBlueMaxH）だけで判定する。
 //

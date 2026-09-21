@@ -1,0 +1,24 @@
+# ゴール（ガレージ）の台本（src/Plans/Goal.cpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# src/generated/Goal.params.hpp を作り直し、C++ 側はそれを読む。
+# ブラウザで編集するなら make params。
+title: ゴール（ガレージ）の台本
+file: src/Plans/Goal.cpp
+header: src/generated/Goal.params.hpp
+groups:
+- params:
+  - name: kTracePower
+    value: 40
+  - name: kToBlueMaxMm
+    note: |
+      青までの距離。未実測の暫定値。試走会で実測して差し替える
+    value: 1000.0
+  - name: kBlueToGarageMm
+    note: |
+      青からガレージまでの距離（約700mm）。線が手前で切れるなら2区間に分ける
+    value: 700.0
+  - name: kFinishHoldSec
+    note: |
+      3秒完全停止＋余裕
+    value: 5.0

@@ -13,39 +13,9 @@ namespace sim {
 
 namespace {
 
-// ══ 実機で合わせる値 ═══════════════════════════════════════════════
-// シミュレータの走行体。実機を測って合わせるほど、アニメーションが実機に近づく。
-// ponytail: 寸法は未実測の暫定値。試走会で走行体を測って差し替える。
-constexpr double kTreadMm = 120.0;        // 左右の車輪の間隔
-constexpr double kWheelDiameterMm = 56.0;  // 車輪の直径（src/Robot.cpp と同じ実物）
-constexpr double kColorSensorMm = 70.0;    // 車軸からカラーセンサまで（前が正）
-constexpr double kSonarMm = 90.0;          // 車軸から距離センサまで
-constexpr double kBodyFrontMm = 110.0;     // 車軸から車体の前端まで（ボトルを押す面）
-constexpr double kBodyRearMm = 70.0;       // 車軸から車体の後端まで
-constexpr double kBodyWidthMm = 140.0;     // 車体の幅
-
-// 車輪の速さは（パワー − 動き出しに要るパワー）× この値。摩擦のぶんが引かれるので、
-// 動き出しぎりぎりのパワーではゆっくりしか動かない。
-// ponytail: 目測。パワー40でまっすぐ1秒走らせて進んだ距離から合わせる
-// （速さ[mm/秒] = (40 − kDriveDeadband) × この値 × 3.14 × 車輪の直径 / 360）。
-constexpr double kWheelDegPerSecPerPower = 14.0;  // 車輪の回転の速さ [度/秒]
-constexpr int kDriveDeadband = 10;    // 前後に走るとき、これ未満のパワーでは動かない
-constexpr int kSpinDeadband = 25;     // その場旋回はこれ未満だと動かない（実機で確かめた値）
-constexpr double kMotorLagSec = 0.08;  // パワーを変えてから速さが追いつくまで
-
-// アーム
-constexpr double kArmDegPerSecPerPower = 6.0;
-constexpr int kArmMinPowerUp = 20;    // 上げるときは重力に逆らうぶん多く要る
-constexpr int kArmMinPowerDown = 8;
-constexpr double kArmMinDeg = -5.0;   // 下限（ここで機械的に止まる）
-constexpr double kArmMaxDeg = 110.0;
-constexpr double kArmForwardDeg = 45.0;  // これより上げるとカラーセンサが前を向く
-constexpr double kColorReachMm = 30.0;   // 前を向いたカラーセンサがボトルの色を読める距離（車体の前端から）
-
-// 距離センサ
-constexpr double kSonarHalfAngleDeg = 12.0;  // 見える範囲（正面から左右それぞれ）
-constexpr double kSonarMaxMm = 2000.0;
-// ═════════════════════════════════════════════════════════════════
+// 実機で合わせる値は params/World.yml にある。
+// 編集は make params（ブラウザ）か params/World.yml を直接。下のヘッダは make build が作り直す。
+#include "generated/World.params.hpp"
 
 constexpr double kPi = 3.14159265358979;
 constexpr uint8_t kField[3] = {20, 158, 78};  // コースの外（緑）

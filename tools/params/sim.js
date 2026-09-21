@@ -464,7 +464,7 @@ window.Sim = (() => {
   }
 
   function colorBands() {
-    const g = (n) => paramValue("src/Color.hpp", n);
+    const g = (n) => paramValue("params/Color.yml", n);
     return [
       ["赤", g("kRedMinH"), 360, "#e53935"], ["赤", 0, g("kRedMaxH"), "#e53935"],
       ["黄", g("kYellowMinH"), g("kYellowMaxH"), "#f2c200"], ["緑", g("kGreenMinH"), g("kGreenMaxH"), "#2e9d4b"],
@@ -521,7 +521,7 @@ window.Sim = (() => {
     ctx.beginPath();
     for (let i = i0; i <= i1; i++) (i === i0 ? ctx.moveTo : ctx.lineTo).call(ctx, X(fr[i][F.t]), ry(fr[i][F.refl]));
     ctx.stroke();
-    // 2. 色相と色の範囲（src/Color.hpp の値。入力中の値で描く）
+    // 2. 色相と色の範囲（params/Color.yml の値。入力中の値で描く）
     const lb = lanes[1], hy = (v) => lb.y + lb.h - (v / 360) * lb.h;
     for (const [nm, a, b, col] of colorBands()) {
       if (!isFinite(a) || !isFinite(b)) continue;
@@ -529,10 +529,10 @@ window.Sim = (() => {
       ctx.fillRect(L, hy(b), w - L - 8, hy(a) - hy(b));
       ctx.globalAlpha = 1;
     }
-    const chroma = paramValue("src/Color.hpp", "kChromaMinS");
+    const chroma = paramValue("params/Color.yml", "kChromaMinS");
     for (let i = i0; i <= i1; i++) {
       const f = fr[i];
-      ctx.fillStyle = f[F.s] < chroma || f[F.v] <= paramValue("src/Color.hpp", "kBlackMaxV") ? "rgba(128,128,128,.5)" : hsvCss(f[F.h], f[F.s], f[F.v]);
+      ctx.fillStyle = f[F.s] < chroma || f[F.v] <= paramValue("params/Color.yml", "kBlackMaxV") ? "rgba(128,128,128,.5)" : hsvCss(f[F.h], f[F.s], f[F.v]);
       ctx.fillRect(X(f[F.t]) - 1.2, hy(f[F.h]) - 1.2, 2.4, 2.4);
     }
     // 3. 距離センサ（0〜500mm）と、選んだ区間の untilClose のしきい値
@@ -578,8 +578,8 @@ window.Sim = (() => {
     const hl = highlighted();
     const cur = stepIndexAt(S.t);
     S.run.steps.forEach((st, k) => {
-      const planParams = st.source ? st.source.params.filter((p) => p.path.startsWith("src/Plans/")) : [];
-      const shared = st.source ? new Set(st.source.params.filter((p) => !p.path.startsWith("src/Plans/")).map((p) => p.name)).size : 0;
+      const planParams = st.source ? st.source.params.filter((p) => p.plan) : [];
+      const shared = st.source ? new Set(st.source.params.filter((p) => !p.plan).map((p) => p.name)).size : 0;
       const chips = el("div", { class: "sim-chips" },
         ...[...new Map(planParams.map((p) => [p.name, p])).values()].map((p) => el("button", {
           class: "sim-chip" + (S.selParam && S.selParam.name === p.name && S.selParam.path === p.path ? " on" : ""),

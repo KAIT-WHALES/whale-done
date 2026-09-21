@@ -76,7 +76,7 @@ struct Robot {
   // 両コースに対応できる。
   double courseSign() const { return leftCourse ? -1.0 : 1.0; }
 
-  // いま入っている誤差の補正倍率（src/Robot.cpp の「実機で合わせる値」）。
+  // いま入っている誤差の補正倍率（params/Robot.yml の kDistanceScale / kHeadingScale）。
   // 誤差の測定（src/Plans/Calib.cpp）が「どの倍率で測ったログか」を残すのに使う。
   double distanceScale() const;
   double headingScale() const;

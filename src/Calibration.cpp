@@ -19,23 +19,9 @@ namespace kait {
 
 namespace {
 
-// ══ 実機で合わせる値 ═══════════════════════════════════════════════
-// キャリブレーションで「固定値」を選んだときに使う値。
-// 実機で測定した値に合わせて変更する。
-constexpr int kFixedBlackBrightness = 0;
-constexpr int kFixedWhiteBrightness = 60;
-
-// 青と白の境目の見え方（5.測定）。以前は起動のたびに実測していたが、
-// センサを境目に半分ずつかける置き方が毎回ばらついて再現しないため、
-// 一度実機で確かめた値をここに固定で書く。ずれていたらこの3つを直す。
-constexpr int kBlueEdgeHue = 212;
-constexpr int kBlueEdgeSat = 57;
-constexpr int kBlueEdgeVal = 76;
-// 青の判定窓（5.測定）。青ライン直上の実測値と上の境目の値の範囲に、これだけ余裕を足す。
-constexpr int kBlueHueMargin = 3;
-constexpr int kBlueSatMargin = 7;
-constexpr int kBlueValMargin = 7;
-// ═════════════════════════════════════════════════════════════════
+// 実機で合わせる値は params/Calibration.yml にある。
+// 編集は make params（ブラウザ）か params/Calibration.yml を直接。下のヘッダは make build が作り直す。
+#include "generated/Calibration.params.hpp"
 
 void connectBluetooth() {
   if (robot().log != nullptr) {
