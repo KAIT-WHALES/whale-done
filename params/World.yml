@@ -23,8 +23,8 @@ groups:
     value: 70.0
   - name: kSonarMm
     note: |
-      車軸から距離センサまで
-    value: 90.0
+      車軸から距離センサまで（前が正）。距離センサは車軸の真上（高さ約130mm）にあるので0
+    value: 0.0
   - name: kBodyFrontMm
     note: |
       車軸から車体の前端まで（ボトルを押す面）

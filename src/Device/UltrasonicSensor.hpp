@@ -22,7 +22,15 @@ namespace kait {
  */
 class UltrasonicSensor {
 public:
-    /** TRAW[µs] → 距離[mm]。音速 343m/s、往復なので ÷2、µs→s で ÷1000 → まとめて ÷2000 */
+    /**
+     * TRAW[µs] → 距離[mm]。
+     *
+     * ⚠️ 音速から計算した 343/2000（=0.1715、往復の÷2）にすると距離が実際の半分になる。
+     * 実測（壁まで物差しで300mm）で、生値901µs・DISTL295mm。0.3375なら304mm、0.1715なら
+     * 154mm で、0.3375 が合う（生値は往復ではなく片道の時間相当で返ってくるらしい）。
+     * 換算を変えるときは、Sumo.cpp の kSonarCheck で必ず検算すること。
+     * tools/sim/ の偽物も同じ値を使う。
+     */
     static constexpr double kSoundMmPerUs = 0.3375;
     /** これを超える TRAW は測定範囲外とみなす。32767 はエコーなしを表す */
     static constexpr int32_t kRawMaxUs = 30000;

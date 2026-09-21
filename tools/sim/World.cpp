@@ -264,6 +264,13 @@ namespace {
 // 動き（.spin の + が右まわり、turnTo の正の出力が左まわり、Lコースの探索 spin(-30) が
 // 左まわり）はどれも「setPower の1つ目＝PORT_A が左の車輪」のときに成り立つ。
 // シミュレータは実機の動きのほうに合わせる。
+//
+// ponytail: 相撲の枝（test/sumo-sweep）では「PORT_A が右の車輪で、headingDeg は右まわりで
+// 増える」と実機で見えた、という報告がある。ここを入れ替えるとシミュレータの走行体が
+// 左右反転し、コースの座標で走るラリー（R1_..._直進）がラリー場の外へ出てしまうため、
+// この枝では main の割り当てに戻してある。実機がほんとうに逆だったのなら、直す場所は
+// シミュレータではなく実機側（src/Device/MotorController.cpp のポートと
+// src/Robot.cpp の kInvertHeading）で、そのときはラリー・周回の左右も measure し直すこと。
 int portIndex(EPort port) {
   switch (port) {
     case EPort::PORT_A: return 1;  // 左の車輪
@@ -313,8 +320,9 @@ pup_device_t* pup_ultrasonic_sensor_get_device(pbio_port_id_t) {
 
 pbio_error_t pup_device_get_values(pup_device_t*, uint8_t, int32_t* values) {
   const double mm = sim::world().sonarMm();
-  // TRAW は往復時間 [マイクロ秒]。エコーが無ければ 32767（src/Device/UltrasonicSensor.cpp）
-  *values = mm < 0 ? 32767 : static_cast<int32_t>(mm / (343.0 / 2000.0));
+  // TRAW の生値 [マイクロ秒]。1µsあたり0.3375mm（src/Device/UltrasonicSensor.hpp の実測）。
+  // エコーが無ければ 32767（src/Device/UltrasonicSensor.cpp）
+  *values = mm < 0 ? 32767 : static_cast<int32_t>(mm / 0.3375);
   return PBIO_SUCCESS;
 }
 }

@@ -200,11 +200,12 @@ class LinksTest(unittest.TestCase):
 
     def test_through_local_variable(self):
         # const int scanPower = ... kScanPower ...; → .spin(scanPower)
-        self.assertIn(("3_探索_往路", "spin"), self.methods("params/Sumo.yml", "kScanPower"))
+        self.assertIn(("3_探索_%d往復目_往路", "spin"), self.methods("params/Sumo.yml", "kScanPower"))
 
     def test_through_helper_function(self):
         # .until(touchedLine, ...) の中で使う値
-        self.assertIn(("3_探索_往路", "until"), self.methods("params/Sumo.yml", "kLineValidFromDeg"))
+        self.assertIn(("3_探索_%d往復目_往路", "until"),
+                      self.methods("params/Sumo.yml", "kLineValidFromDeg"))
 
     def test_inside_step_method(self):
         # src/Moves.cpp の turnTo の中の値は、turnTo を使う区間につながる
