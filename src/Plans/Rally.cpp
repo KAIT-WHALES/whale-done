@@ -34,16 +34,16 @@ constexpr const char* kColorNames[3] = {"赤", "青", "黄"};
 constexpr Point kOptimizedRoute[] = {
   {2237.3, 1617.3},
   {1932.1, 1617.3},
-  {1932.1, 1369.8},
+  {1932.1, 1244.8},
   {1932.1, 1119.8},
-  {1432.1, 1119.8},
-  {1182.1, 1119.8},
-  {1182.1, 619.8},
-  {1682.1, 619.8},
-  {1682.1, 369.8},
-  {1020.0, 369.8},
-  {1020.0, 1244.8},
-  {1020.0, 1244.8},
+  {1557.1, 1119.8},
+  {1057.1, 1119.8},
+  {1057.1, 744.8},
+  {1682.1, 744.8},
+  {1682.1, 250.0},
+  {1020.0, 250.0},
+  {1020.0, 1309.8},
+  {1020.0, 1309.8},
 };
 constexpr std::size_t kOptimizedRouteCount = sizeof(kOptimizedRoute) / sizeof(kOptimizedRoute[0]);
 
@@ -76,7 +76,10 @@ constexpr Point kStartPointL = {2237.3, 1051.8};
 constexpr double kRightLineXMm = 907.9;
 
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
-constexpr int kDrivePower = 40;
+// 走る速さ。ラリーは周回ぶんの時間が効くので、直進・ライントレースともここで上げる。
+// 上げると1区間あたりの滑りとオーバーランが増える（デッドレコニングの誤差が積もる）ので、
+// 試走会で 50〜60 のあいだで詰める。変えたら kMmPerSec も一緒に直すこと。
+constexpr int kDrivePower = 55;
 constexpr double kMinLegMm = 1.0;  // これより短い区間は作らない（同じ点が続いたとき）
 // 区間開始時に予定値と実測値を1行だけ出す。試走会で誤差を見るとき true にする。
 // true のあいだは区間ごとに .onStart() が1つ増え、捕獲（点・距離・方位で約40バイト）と
@@ -101,11 +104,11 @@ constexpr double kEntryHeadingOffsetDeg = 0.0;
 constexpr double kRallyDeadlineSec = 90.0;
 
 // ponytail: kDrivePowerでの走行速度の目測。区間の時間切れ保険（untilSec）を
-// 距離から見積もるのに使う。300（当初の目測）は実際よりだいぶ速く見積もっていて、
-// 長い区間（例: R1_3の入口）で本来の距離に届く前に保険が働いて止まってしまっていた。
-// シミュレータで測った速さ（kDrivePower=40で約205mm/秒）をもとに、届く前に止まらない
-// よう少し低めに置く。試走会で実測して差し替える。
-constexpr double kMmPerSec = 180.0;
+// 距離から見積もるのに使う。ここを実際より速く見積もると、長い区間で本来の距離に届く前に
+// 保険が働いて止まってしまう。シミュレータで測った速さ（kDrivePower=55で約280mm/秒。
+// 40のときは約205mm/秒だったので、だいたい power に比例する）をもとに、
+// 届く前に止まらないよう低めに置く。kDrivePower を変えたらここも直す。試走会で実測して差し替える。
+constexpr double kMmPerSec = 250.0;
 constexpr double kInsuranceMarginSec = 1.0;  // 見積り時間に足す余裕
 
 constexpr double kRecoverMaxSec = 10.0;  // 1.基準取り直しの保険
@@ -126,7 +129,6 @@ constexpr double kDepartureBackExtraMm = 300.0;
 // 黒線を見つけたあと、回転中心が線に乗るまで進む距離＝カラーセンサと回転中心の距離。
 // ここが足りないと、向き直ったときセンサが線の横の白に居てなぞれない。
 constexpr double kRideOnLineMm = 70.0;
-constexpr double kHandoverMaxSec = 20.0;   // 5.団子の青へ の保険
 
 // アーム。下げたままだとゲートの脚に当たるので、周回のあいだは上げておく。
 // 角度の決まりはデリバリー（src/Plans/BottleCarry.cpp）と同じで、0度が下限
@@ -291,23 +293,17 @@ void makeRallyPlan(Plan& plan) {
       .straightByBoth(kDrivePower, departureTargetDeg)
       .untilMm(kRideOnLineMm);
 
-  // 5. 団子の青まで進んで終わる。団子は相撲の右ラインの丸マーカー4つ（上から青・赤・黄・緑）で、
-  // 青はその一番上にしかないので、下から来ても緑・黄・赤は通り過ぎる。
-  // 線には直角に乗るので、なぞる前に線と平行（＝基準方位。団子の青はスタート側にある）を向く。
-  // 直角のままなぞり始めると線を跨いで白へ出てしまい、その場で回り続ける。
-  // ここがラリーの終了位置で、ET相撲の開始位置（makeSumoPlan はここから始まる）。
+  // 5. 線と平行に向き直って終わる。ラリーの終わりは「4で黒線を見つけたところ」で、
+  // 団子の青を色で探しにはいかない（青の検知は団子以外の青線とも紛らわしく、見つからないと
+  // その場で回り続けるため）。経路の終点(tools/rallyroute の RALLY_FINISH_MM)を団子の青の
+  // すぐ下に置いてあるので、黒線に乗った時点でほぼ相撲の開始位置に居る。
+  // 線には直角に乗っているので、ここで線と平行（＝基準方位。団子の青はスタート側にある）を向く。
+  // 直角のまま渡すと、相撲の最初のライントレースが線を跨いで白へ出てしまう。
   // 団子はコース資料でL/Rとも同じ高さ（上から青1369.8・赤1119.8・黄869.8・緑619.8）。
   // コースの鏡像は左右だけで上下は変わらないので、青はどちらのコースでもスタート側（+y）にある。
+  // ここがラリーの終了位置で、ET相撲の開始位置（makeSumoPlan はここから始まる）。
   plan.step("5_線に沿う")
       .turnTo([] { return normalizeDeg(gFieldZeroDeg); }, kTurnPower, kTurnToleranceDeg);
-
-  // なぞる縁はコースで変える。線に乗った時点でカラーセンサは線の右（Rコースは左）に居るので、
-  // 線へ寄る向きへ曲がる縁を選ぶ（Lコースは右エッジ。Goal.cpp とは逆なので注意）。
-  // 縁を間違えると線から離れる向きへ曲がり、その場で回り続ける。
-  plan.step("5_団子の青へ")
-      .lineTrace(kDrivePower, robot().courseSign() == 1.0 ? Edge::Left : Edge::Right)
-      .untilColor(Color::Blue)
-      .untilSec(kHandoverMaxSec);
 }
 
 std::vector<RallyGateView> rallyGateViews(bool leftCourse) {

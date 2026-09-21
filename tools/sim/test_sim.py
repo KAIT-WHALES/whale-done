@@ -19,11 +19,11 @@ import sim  # noqa: E402
 
 
 class SimTest(unittest.TestCase):
-    def test_rally_reaches_the_dango(self):
-        # ラリー場の右ラインから団子の青まで、L/Rどちらも最後まで走ること。
-        # kStartGridY が実際の停止位置と大きくズレていると、近い側のゲート（黄=行2）の
-        # 目標が印刷された格子の外（黒線の外）まで出てしまい、離脱直後に黒線を誤検知して
-        # 即終了し、団子の青を見つけられず時間切れになる（このテストはそれを検知する）。
+    def test_rally_returns_to_the_black_line(self):
+        # ラリー場の右ラインから相撲の右ラインまで、L/Rどちらも最後まで走ること。
+        # kStartGridY が実際の停止位置と大きくズレていると、近い側のゲートの目標が
+        # 印刷された格子の外（黒線の外）まで出てしまい、黒線に戻れなくなる
+        # （このテストはそれを検知する）。
         for course in ("L", "R"):
             with self.subTest(course=course):
                 result = sim.run(course=course, plans=["Rally"], start="rally", max_sec=90)
@@ -35,7 +35,8 @@ class SimTest(unittest.TestCase):
                 # どちらでも見つけられていなければ、このあと団子の青まで行けない。
                 self.assertIn("黒線を検知",
                               [steps["4_離脱_直進"]["reason"], steps["4_離脱_線を探し直す"]["reason"]])
-                self.assertEqual(steps["5_団子の青へ"]["reason"], "青を検知")
+                # 最後は線と平行に向き直って終わる（団子の青を色では探さない）。
+                self.assertEqual(steps["5_線に沿う"]["reason"], "目標の向きに到達")
                 # kMmPerSec が実際の速さより大きすぎると、長い区間で距離に届く前に
                 # 保険（時間切れ）が働いて止まってしまう。全部の直進区間が「距離に到達」で
                 # 終わっている（保険で打ち切られていない）ことを確かめる。

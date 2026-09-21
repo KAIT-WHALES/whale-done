@@ -1,15 +1,15 @@
 {
   "course": "L",
   "laps": 1,
-  "run_out_mm": 125,
-  "gate_clearance_mm": 25,
+  "run_out_mm": 250,
+  "gate_clearance_mm": 60,
   "robot_radius_mm": 70,
   "start": {
     "point_mm": [2237.3, 1051.8],
     "heading_deg": 0
   },
   "finish": {
-    "point_mm": [1020, 1244.8],
+    "point_mm": [1020, 1309.8],
     "heading_deg": -90
   },
   "gates": [

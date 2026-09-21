@@ -55,6 +55,27 @@ class RallyRouteTest(unittest.TestCase):
         for first, second in zip(points, points[1:]):
             self.assertIsNotNone(route.direction_of(first, second))
 
+    def test_a_point_on_the_black_line_is_snapped_in(self):
+        # 開始・終了位置は「黒線の上」に置く点なので、地図を押すと線の外へ数mm出ることがある。
+        # そのたびに経路が出ないのでは使えないので、黒線の帯ぶんまでは縁へ寄せて受け付ける。
+        data = dict(self.config)
+        data["finish"] = {"point_mm": [890.0, 1369.8], "heading_deg": -90}  # 相撲の右ラインの18mm外
+        rows, _ = route.run_optimizer(data, self.gates)
+        self.assertEqual(rows[-1]["to_mm"], [route.RALLY_FIELD_MM[0], 1369.8])
+        # 離れすぎているのは入力の間違いなので、そのままエラーにする。
+        data["finish"] = {"point_mm": [300.0, 1369.8], "heading_deg": -90}
+        with self.assertRaisesRegex(ValueError, "outside the field bounds"):
+            route.run_optimizer(data, self.gates)
+
+    def test_wide_clearance_still_has_a_route(self):
+        # ゲートの部品（TSチーズ13）ぶん余白を大きく取っても経路が出ること。
+        # くぐるゲート自身にまで gate_clearance_mm を効かせると、黒線に近いゲートで
+        # 入口が自分の矩形の中に入ってしまい、経路が出なくなる。
+        data = dict(self.config, gate_clearance_mm=100.0, run_out_mm=250.0)
+        rows, summary = route.run_optimizer(data, self.gates)
+        self.assertTrue(rows)
+        self.assertGreater(summary["distance_mm"], 0)
+
     def test_corrected_start_points(self):
         self.assertEqual(self.config["start"]["point_mm"], list(route.RALLY_START_MM))
         rows, _ = route.run_optimizer(self.config, self.gates)

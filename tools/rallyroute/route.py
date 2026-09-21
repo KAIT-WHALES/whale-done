@@ -50,10 +50,13 @@ RALLY_START_MM = (2237.3, 1051.8)
 # 逆に離しすぎると置けない：ゲートを避ける矩形は格子の1列目-余裕=1031mmまで来るので、
 # xは 907.9+70+α 〜 1031 の間しか無い。ここが狭いぶん、周回で積もった誤差がそのまま効く
 # （試走会でオドメトリ誤差を測って、足りなければ doc/calibration.md の補正を入れる）。
-# yは団子マーカー（青1369.8・赤1119.8・黄869.8・緑619.8、
-# 直径80mm）に重ならない青と赤の中間にする。マーカーの上で線に乗ると黒を見つけられず、
-# 線を跨いで走り抜けてしまう。xは格子の1列目(1057.1)より左なので、どの配置でもゲートに掛からない。
-RALLY_FINISH_MM = (1020.0, 1244.8)
+# yは相撲の開始位置＝団子の青(1369.8)のできるだけ近くにする。ただし団子マーカー
+# （青1369.8・赤1119.8・黄869.8・緑619.8、直径80mm）の上で線に乗ると、そこは黒ではないので
+# 黒線を見つけられず、線を跨いで走り抜けてしまう。青の半径40mmの外へ20mm逃がした
+# 1309.8 を狙う。ここを青へ寄せるほど相撲の開始位置には近くなるが、周回で積もったyの誤差
+# （シミュレータで100mmほど）でマーカーに乗る危険が増える。迷ったら赤との中間(1244.8)へ戻す。
+# xは格子の1列目(1057.1)より左なので、どの配置でもゲートに掛からない。
+RALLY_FINISH_MM = (1020.0, 1309.8)
 # ラリー場を囲む黒線（course_geometry.json のパスを実測）。値は黒線の中心で、線幅は実寸20mm。
 # Lコースの値で、Rコースはxを鏡像にする（rally_field()）。経路はこの矩形の中に収める。
 #   xmin  907.9  ET相撲の右ライン(L2)
@@ -61,6 +64,12 @@ RALLY_FINISH_MM = (1020.0, 1244.8)
 #   ymin  250.0  ラリー場の下端の黒線(L3)
 #   ymax 1617.3  L2の上端。ここから上は黒線が無く、ボトルデリバリー側へ開いている
 RALLY_FIELD_MM = (907.9, 250.0, 2237.3, 1617.3)
+# 開始・終了位置をラリー場へ吸い寄せる幅[mm]。この2つは「黒線の上」に置く点なので、
+# 地図を押して指定すると線の外側に数mm出ることがある。そのたびに
+# 「outside the field bounds」で経路が出ないのは使いものにならないので、
+# 黒線の帯（右端側180.2 / 相撲側148.9）ぶんまでは縁へ寄せて受け付ける。
+# これより遠いときは入力の間違いとみなしてエラーにする。
+EDGE_SNAP_MM = 200.0
 
 
 @dataclass(frozen=True)
@@ -138,6 +147,18 @@ def rally_field(course: str) -> Rect:
     if course != "L":
         xmin, xmax = FIELD_WIDTH_MM - xmax, FIELD_WIDTH_MM - xmin
     return Rect(xmin, ymin, xmax, ymax)
+
+
+def snap_into_field(point: Point, bounds: Rect, what: str) -> Point:
+    """ラリー場の縁に載っている点（開始・終了位置）を、縁の内側へ寄せる。
+
+    EDGE_SNAP_MM より遠く外れているときだけエラーにする。
+    """
+    if (point.x < bounds.xmin - EDGE_SNAP_MM or point.x > bounds.xmax + EDGE_SNAP_MM
+            or point.y < bounds.ymin - EDGE_SNAP_MM or point.y > bounds.ymax + EDGE_SNAP_MM):
+        raise ValueError(f"{what} is outside the field bounds")
+    return Point(min(bounds.xmax, max(bounds.xmin, point.x)),
+                 min(bounds.ymax, max(bounds.ymin, point.y)))
 
 
 def grid_point(gx: float, gy: float, left_course: bool) -> Point:
@@ -476,13 +497,20 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
     bounds = rally_field(course)
     # 機体中心がゲート柱に接触しないよう、機体半径ぶん障害物を広げる。
     obstacles = [gate_rect(gate, clearance + robot_radius) for gate in gates]
+    # いま出たゲートと、これからくぐるゲートは別扱いで、機体半径ぶんだけ広げる。
+    # gate_clearance_mm は「他のゲートを避ける余裕」なので、出入りするゲート自身にまで
+    # 効かせると、余裕を大きく取ったときに入口・出口が自分のゲートの矩形の中に入ってしまい
+    # （特に黒線に近いゲートは、run_out ぶん外へ出した点が縁で止まるので必ずそうなる）、
+    # 経路が出なくなる。
+    tight = [gate_rect(gate, robot_radius) for gate in gates]
+
+    def leg_obstacles(*relaxed: int) -> list[Rect]:
+        return [tight[i] if i in relaxed else obstacles[i] for i in range(len(gates))]
     start_raw = data.get("start", {"point_mm": list(RALLY_START_MM), "heading_deg": 0})
     if "point_mm" in start_raw:
         # 座標はゲートの格子番号と同じくLコースで書く（gates.json / Rally.cpp の決まり）。
-        start = Point(mirror_for(course, float(start_raw["point_mm"][0])),
-                      float(start_raw["point_mm"][1]))
-        if not point_in_bounds(bounds, start):
-            raise ValueError("start is outside the field bounds")
+        start = snap_into_field(Point(mirror_for(course, float(start_raw["point_mm"][0])),
+                                      float(start_raw["point_mm"][1])), bounds, "start")
     else:
         start = grid_point(float(start_raw["grid"][0]), float(start_raw["grid"][1]), course == "L")
     initial_heading = float(start_raw.get("heading_deg", 0.0))
@@ -493,10 +521,9 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
         finish_point = finish_raw.get("point_mm")
         if not isinstance(finish_point, (list, tuple)) or len(finish_point) != 2:
             raise ValueError("finish.point_mm must contain X and Y")
-        finish = Point(mirror_for(course, float(finish_point[0])), float(finish_point[1]))
+        finish = snap_into_field(Point(mirror_for(course, float(finish_point[0])),
+                                       float(finish_point[1])), bounds, "finish")
         finish_heading = float(finish_raw.get("heading_deg", 0.0))
-        if not point_in_bounds(bounds, finish):
-            raise ValueError("finish is outside the field bounds")
 
     # ゲートごとの入口・出口の候補。どの周回でも同じなので先に出しておく。
     # ゲート中心からrun_out_mm離れた2側を入口候補にする。
@@ -528,6 +555,8 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
         for gate_index, gate in enumerate(gates):
             next_states = []
             for current, current_heading, total, turns, legs in states:
+                approach_obstacles = leg_obstacles(gate_index,
+                                                   legs[-1].gate_index if legs else gate_index)
                 for side, entry, exit in candidate_table[gate_index]:
                     pass_direction = direction_of(entry, exit)
                     if not segment_clear(entry, exit, obstacles[:gate_index] + obstacles[gate_index + 1:]):
@@ -535,7 +564,7 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
                     # 入口までの経路。走り出しは今向いている向き、着いたら通過の向きへ進むので、
                     # その場で180度回らずに済む経路を選ぶ。
                     approach_distance, approach_turns, approach = shortest_path(
-                        current, entry, obstacles, bounds, grid,
+                        current, entry, approach_obstacles, bounds, grid,
                         in_direction=direction_from_heading(current_heading),
                         out_direction=pass_direction)
                     pass_distance = distance(entry, exit)
@@ -565,7 +594,7 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
         # 通過後もゴールへ戻る線分がゲート外周に接触し得るため、
         # 終了位置への経路でも全ゲートを機体半径込みで避ける。
         finish_distance, _, finish_path = shortest_path(
-            best[0], finish, obstacles, bounds, grid,
+            best[0], finish, leg_obstacles(best[4][-1].gate_index if best[4] else 0), bounds, grid,
             in_direction=direction_from_heading(best[1]))
         rows.extend(make_point_rows(best[0], best[1],
                         finish_path, best[4][-1].lap if best[4] else laps, 0,
