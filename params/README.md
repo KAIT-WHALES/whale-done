@@ -66,7 +66,9 @@ groups:                                    # 空行で区切られるまとま�
 - `name` は C++ の名前そのまま。ファイルをまたいで同じ名前があってもよい（別の名前空間に入る）。
 - 1つの yml の中で同じ `name` を二度書くと `make build` が止まる。
 - `value` と `expr` は、どちらか一方だけ書く。
-- 読み書きに PyYAML は使わない（`tools/params/yml.py`。フロー記法 `{a: 1}` やアンカーは読めない）。
+- 読み書きは PyYAML。Docker イメージには入っているので、`make params` や `make build` は
+  そのまま動く（手元の python3 に無ければ自動で Docker の中で動かす）。
+  ホストで直接動かしたいなら `sudo apt install python3-yaml`（または `pip install pyyaml`）。
 
 値を新しく足すときは、`params/*.yml` に足すだけでよい。C++ 側は `#include` 済みなので触らなくてよい。
 新しいファイルの値を足したいときだけ、yml を1つ作り、`file` のソースに

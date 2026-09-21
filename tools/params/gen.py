@@ -18,9 +18,17 @@ import argparse
 import sys
 from pathlib import Path
 
+try:
+    import yaml
+except ImportError:  # 入れ方を出して止める（traceback だけだと何をすればよいか分からない）
+    raise SystemExit(
+        "PyYAML が見つかりません（params/*.yml を読むのに要ります）。\n"
+        "  Ubuntu/Debian: sudo apt install python3-yaml\n"
+        "  それ以外:      pip install pyyaml\n"
+        "  入れずに済ませるなら USE_DOCKER=1 make build（Docker の中には入っている）"
+    ) from None
+
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import yml  # noqa: E402
 
 PARAMS_DIR = ROOT / "params"
 PRESETS_DIR = PARAMS_DIR / "presets"
@@ -70,8 +78,8 @@ def load_doc(path, text=None):
     """params/*.yml を1つ読む。壊れていれば GenError。"""
     rel = rel_of(path)
     try:
-        doc = yml.load(text if text is not None else path.read_text(encoding="utf-8"))
-    except yml.YmlError as e:
+        doc = yaml.safe_load(text if text is not None else path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as e:
         raise GenError(f"{rel}: {e}") from None
     if not isinstance(doc, dict):
         raise GenError(f"{rel}: 中身が「キー: 値」になっていません")
@@ -189,25 +197,46 @@ def stale():
 # ---------------------------------------------------------------- プリセット --
 
 
+class _Dumper(yaml.SafeDumper):
+    """複数行の文字列を | のブロックスカラにする（note: が1行1コメントで読めるように）。"""
+
+
+def _str_representer(dumper, data):
+    style = "|" if "\n" in data else None
+    return dumper.represent_scalar("tag:yaml.org,2002:str", data, style=style)
+
+
+_Dumper.add_representer(str, _str_representer)
+
+
+def dump_yaml(data):
+    """プリセットの中身を yml の文字列にする。
+
+    並びは書いた順のまま（sort_keys=False）、日本語はそのまま（allow_unicode=True）。
+    """
+    return yaml.dump(data, Dumper=_Dumper, allow_unicode=True, sort_keys=False,
+                     default_flow_style=False)
+
+
 def preset_files():
     return sorted(p for p in PRESETS_DIR.glob("*.yml")) if PRESETS_DIR.is_dir() else []
 
 
 def load_preset(path):
-    """プリセット（差分だけを書いた yml）を {相対パス: {名前: 値}} にする。"""
+    """プリセット（値ひとそろいを写した yml）を {yml の名前: {値の名前: 値}} にする。"""
     rel = rel_of(path)
     try:
-        doc = yml.load(path.read_text(encoding="utf-8")) or {}
-    except yml.YmlError as e:
+        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as e:
         raise GenError(f"{rel}: {e}") from None
-    values = doc.get("values")
+    values = doc.get("values") if isinstance(doc, dict) else None
     if not isinstance(values, dict):
         raise GenError(f"{rel}: values がありません")
     out = {}
-    for yml_path, pairs in values.items():
+    for stem, pairs in values.items():
         if not isinstance(pairs, dict):
-            raise GenError(f"{rel}: values の {yml_path} が「名前: 値」になっていません")
-        out[yml_path.replace("__", "/")] = dict(pairs)
+            raise GenError(f"{rel}: values の {stem} が「名前: 値」になっていません")
+        out[str(stem)] = dict(pairs)
     return {"name": path.stem, "note": doc.get("note") or "", "values": out}
 
 

@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen  # noqa: E402
 import params  # noqa: E402
-import yml  # noqa: E402
+import yaml  # noqa: E402
 
 SAMPLE = """\
 # 見本の台本の値。
@@ -46,12 +46,8 @@ TYPES = {"kMovePower": "int", "kMoveMm": "double", "kNegative": "double", "kInve
 
 
 class YmlTest(unittest.TestCase):
-    def test_round_trip(self):
-        data = yml.load(SAMPLE)
-        self.assertEqual(yml.load(yml.dump(data)), data)
-
     def test_reads_scalars(self):
-        data = yml.load(SAMPLE)
+        data = yaml.safe_load(SAMPLE)
         first = data["groups"][0]["params"]
         self.assertEqual(first[0]["value"], 40)
         self.assertEqual(first[1]["value"], 100.0)
@@ -59,10 +55,20 @@ class YmlTest(unittest.TestCase):
         self.assertEqual(first[0]["note"], "1. 移動\n")
         self.assertEqual(data["groups"][1]["note_after"], "この下に足す。\n")
 
-    def test_refuses_what_it_cannot_read(self):
-        for bad in ("a: {b: 1}\n\tc: 2\n", "a: 1\na: 2\n", 'a: "とじていない\n'):
-            with self.assertRaises(yml.YmlError):
-                yml.load(bad)
+    def test_every_yml_in_the_repo_is_readable(self):
+        files = sorted((params.ROOT / "params").rglob("*.yml"))
+        self.assertTrue(files)
+        for path in files:
+            with self.subTest(path=path.name):
+                self.assertIsInstance(yaml.safe_load(path.read_text(encoding="utf-8")), dict)
+
+    def test_dump_round_trip(self):
+        data = {"note": "Lコース\n2周目", "values": {"Lap": {"kA": 520.0, "kB": 0, "kC": True}}}
+        out = gen.dump_yaml(data)
+        self.assertEqual(yaml.safe_load(out), data)
+        self.assertIn("note: |-\n  Lコース\n  2周目\n", out)  # 複数行は | のブロックスカラ
+        self.assertIn("Lコース", out)                          # 日本語をエスケープしない
+        self.assertLess(out.index("kA"), out.index("kB"))      # 書いた順のまま
 
 
 class GenTest(unittest.TestCase):
@@ -134,6 +140,20 @@ class WriteTest(unittest.TestCase):
         out = params.set_values(crlf, {"kInvert": "true"}, TYPES)
         self.assertIn("        value: true\r\n", out)
         self.assertEqual(out.count("\r\n"), crlf.count("\r\n"))
+
+    def test_double_is_always_a_yaml_number(self):
+        # 小数点が無いと PyYAML は数と見なさない（1e-6 が文字列になる）
+        for raw in ("1e-6", "1E3", "+3", "0.00", "40"):
+            value = params.normalize("double", raw)
+            self.assertIsInstance(yaml.safe_load(value), float, raw)
+
+    def test_catches_a_value_that_does_not_take_effect(self):
+        # value: の行が二重にあると、書く行と読む値がずれる。保存の前に止めること
+        broken = SAMPLE.replace("        value: 40\n", "        value: 40\n        value: 41\n")
+        with self.assertRaises(params.ParamError):
+            params.check_written("params/Sample.yml",
+                                 params.set_values(broken, {"kMovePower": "45"}, TYPES),
+                                 {"kMovePower": "45"}, TYPES)
 
     def test_refuses_unknown_name(self):
         with self.assertRaises(params.ParamError):

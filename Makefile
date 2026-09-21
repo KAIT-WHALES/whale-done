@@ -213,13 +213,13 @@ test: params-gen
 	@./build/test_color
 	@g++ -std=gnu++17 -Wall -o build/test_rally test/test_rally.cpp
 	@./build/test_rally
-	@if python3 -c "" >/dev/null 2>&1; then \
+	@if python3 -c "import yaml" >/dev/null 2>&1; then \
 		python3 tools/params/test_params.py 2>build/test_params.log && echo "test_params: OK" || \
 			{ cat build/test_params.log; exit 1; }; \
 		python3 tools/sim/test_sim.py 2>build/test_sim.log && echo "test_sim: OK" || \
 			{ cat build/test_sim.log; exit 1; }; \
 	else \
-		echo "test_params / test_sim: python3 が無いので飛ばした"; \
+		echo "test_params / test_sim: python3 と PyYAML が揃っていないので飛ばした"; \
 	fi
 
 # 台本をPCで走らせる（実機のコードを偽のSPIKE APIでビルドし、コース画像の上で動かす。tools/sim/）
@@ -232,24 +232,24 @@ sim:
 # 実機は起動時にファイルを読めないので、値は constexpr のままコンパイルする。
 # 生成先は src/generated/ と tools/sim/generated/（gitには入れない）。
 params-gen:
-	@if python3 -c "" >/dev/null 2>&1; then \
+	@if python3 -c "import yaml" >/dev/null 2>&1; then \
 		python3 tools/params/gen.py; \
 	elif [ "$(IN_DOCKER)" = "1" ]; then \
-		echo "ERROR: コンテナの中に python3 がありません。" >&2; \
+		echo "ERROR: コンテナの中に python3 と PyYAML がありません。" >&2; \
 		exit 2; \
 	else \
-		echo "python3 が見つからないので Docker の中で params/*.yml を展開します"; \
+		echo "python3 と PyYAML が揃っていないので Docker の中で params/*.yml を展開します"; \
 		$(MAKE) --no-print-directory docker-image USE_DOCKER=1 && \
 		$(DOCKER_EXEC) python3 tools/params/gen.py; \
 	fi
 
 # パラメータ調整GUI（params/*.yml をブラウザで編集する。tools/params/）
-# python3 があればそれで、無ければ Docker の中で起動する（イメージに python3 が入っている）。
+# python3 と PyYAML があればそれで、無ければ Docker の中で起動する（イメージに入っている）。
 params:
-	@if python3 -c "" >/dev/null 2>&1; then \
+	@if python3 -c "import yaml" >/dev/null 2>&1; then \
 		python3 tools/params/params.py --port $(PARAMS_PORT); \
 	else \
-		echo "python3 が見つからないので Docker の中で起動します"; \
+		echo "python3 と PyYAML が揃っていないので Docker の中で起動します"; \
 		$(MAKE) --no-print-directory docker-image USE_DOCKER=1 && \
 		$(DOCKER_COMPOSE) run --rm -p 127.0.0.1:$(PARAMS_PORT):$(PARAMS_PORT) builder \
 			python3 tools/params/params.py --host 0.0.0.0 --port $(PARAMS_PORT) --no-browser; \

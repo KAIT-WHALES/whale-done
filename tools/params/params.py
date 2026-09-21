@@ -10,7 +10,7 @@ params/*.yml にある「実機で合わせる値」をブラウザで編集し�
 
 yml の書き方は params/README.md にある。型は int / double / bool。
 value の代わりに expr を書いた値（kA * 2 など）は表示だけして編集させない。
-使うのは Python の標準ライブラリだけ。
+読み書きは PyYAML（Docker イメージに入っている）。ほかは Python の標準ライブラリだけ。
 
 画面の「走行シミュレーション」は tools/sim/ を呼び、実機のコードをPCで走らせた軌跡を
 コースの上に描く。値がどの区間で使われているかは tools/params/links.py がソースから調べる。
@@ -36,10 +36,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "tools" / "sim"))
-import gen  # noqa: E402
+import gen  # noqa: E402  PyYAML が無ければ、ここで入れ方を出して止まる
 import links  # noqa: E402
 import sim  # noqa: E402
-import yml  # noqa: E402
+import yaml  # noqa: E402
 
 INT_LITERAL = re.compile(r"[+-]?\d+")
 DOUBLE_LITERAL = re.compile(r"[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?")
@@ -98,6 +98,14 @@ def committed_text(rel):
         return None
 
 
+def yml_name(fragment):
+    """yml に書いた値の名前（"kFoo" でも kFoo でもよい）を取り出す。"""
+    try:
+        return yaml.safe_load(fragment)
+    except yaml.YAMLError:
+        return None
+
+
 def value_lines(text):
     """{値の名前: yml の行番号}。画面に「Lap.yml:24」と出すのに使う。"""
     out = {}
@@ -105,7 +113,7 @@ def value_lines(text):
     for lineno, line in enumerate(text.splitlines(), 1):
         m = YML_NAME.match(line)
         if m:
-            name = yml.scalar(m.group("name"), lineno)
+            name = yml_name(m.group("name"))
             out[name] = lineno
     return out
 
@@ -214,9 +222,12 @@ def normalize(type_, raw):
             return str(int(s))
         raise ParamError("整数を入れてください")
     if DOUBLE_LITERAL.fullmatch(s):
-        s = s.lstrip("+")
-        # 40 と書かれたら 40.0 にする（int と見分けがつき、既存の書き方にもそろう）
-        return f"{s}.0" if INT_LITERAL.fullmatch(s) else s
+        # 40 と書かれたら 40.0 にする。小数点が無いと YAML は数と見なさない
+        # （1e-6 は文字列になってしまうので 1.0e-06 の形にそろえる）。
+        text = repr(float(s))
+        if "." in text:
+            return text
+        return text.replace("e", ".0e") if "e" in text else text + ".0"
     raise ParamError("数を入れてください")
 
 
@@ -232,7 +243,7 @@ def set_values(text, changes, types):
         body = raw.rstrip("\r\n")
         m = YML_NAME.match(body)
         if m:
-            name = yml.scalar(m.group("name"), index + 1)
+            name = yml_name(m.group("name"))
             continue
         if name not in remaining:
             continue
@@ -272,7 +283,29 @@ def apply_changes(changes):
             outputs[rel] = set_values(text, file_changes, types)
         except ParamError as e:
             raise ParamError(f"{rel}: {e}") from None
+        check_written(rel, outputs[rel], file_changes, types)
     return outputs
+
+
+def check_written(rel, text, changes, types):
+    """書き戻した中身を読み直して、狙った値になっているか確かめる。
+
+    value: の行が二重にあるような yml だと、書く行（先頭）と読む値（末尾）がずれる。
+    気づかないまま実機へ持っていかないよう、保存の前にここで止める。
+    """
+    try:
+        after = gen.params_of(gen.load_doc(ROOT / rel, text))
+    except gen.GenError as e:
+        raise ParamError(f"{rel}: 書き戻すと読めなくなります（{e}）") from None
+    for name in changes:
+        got = after[name].get("value")
+        want = normalize(types[name], changes[name])
+        ok = (got is (want == "true")) if types[name] == "bool" else (
+            isinstance(got, (int, float)) and not isinstance(got, bool)
+            and float(got) == float(want))
+        if not ok:
+            raise ParamError(
+                f"{rel}: {name} を書き戻せませんでした（value: の行が二重にある？）")
 
 
 def write_files(outputs):
@@ -330,7 +363,7 @@ def preset_save(name, note="", changes=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     head = (f"# {path.stem} の値ひとそろい（{datetime.date.today().isoformat()} に make params から保存）。\n"
             "# 「読み込み」で params/*.yml へ書き戻せる。使い方は params/README.md。\n")
-    body = yml.dump({"note": note.strip(), "values": values}) + "\n"
+    body = gen.dump_yaml({"note": note.strip(), "values": values})
     path.write_text(head + body, encoding="utf-8")
     return path.relative_to(ROOT).as_posix()
 
