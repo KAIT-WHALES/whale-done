@@ -152,7 +152,7 @@ class ComputeTest(unittest.TestCase):
                          left["segments"][0]["from_mm"][0])
 
     def test_unreachable_setting_says_why_in_japanese(self):
-        config = dict(self.config, start={"point_mm": [1431, 496], "heading_deg": 0})
+        config = dict(self.config, start={"point_mm": [1806, 1486], "heading_deg": 0})
         with self.assertRaisesRegex(gui.GuiError, "開始位置"):
             gui.compute(config)
 
@@ -253,7 +253,7 @@ class SaveTest(unittest.TestCase):
             gui.save(broken, ["json", "cpp"])
         self.assertEqual(self.cpp.read_text(encoding="utf-8"), before)
         self.assertEqual(json.loads(self.json.read_text(encoding="utf-8"))["gates"][0]["legs"],
-                         [[2, 5], [3, 5]])
+                         [[4, 1], [5, 1]])
 
     def test_refuses_unknown_target(self):
         with self.assertRaises(gui.GuiError):

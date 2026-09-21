@@ -75,7 +75,7 @@ class RallyRouteTest(unittest.TestCase):
 
     def test_start_inside_gate_has_actionable_error(self):
         data = dict(self.config)
-        data["start"] = {"point_mm": [1431, 496], "heading_deg": 0}
+        data["start"] = {"point_mm": [1806, 1486], "heading_deg": 0}
         with self.assertRaisesRegex(ValueError, "start is inside"):
             route.run_optimizer(data, self.gates)
 
