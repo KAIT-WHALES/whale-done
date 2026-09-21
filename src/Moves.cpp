@@ -37,6 +37,17 @@ constexpr int kMinTurnPower = 35;
 // 以降の区間まで巻き添えになる（skipIf は区間の開始時にしか見ないので、期限でも抜けられない）。
 constexpr double kTurnMaxSec = 5.0;
 
+// その場旋回（spin / turnTo）の回転中心のズレ補正。左右へ同じ大きさの逆向きの出力を出しても、
+// モータの個体差や左右の摩擦差で片輪だけよく回り、機体が前後に流れて回転中心がずれる
+// （その場で回っているつもりが、少し弧を描く）。左右の車輪が進んだ量の平均
+// （＝機体中心の前後の動き。robot().forwardMm）が区間の開始時のままになるよう、
+// 左右の出力に同じ量を足し引きして戻す。足す量は左右で同じなので、回る速さは変わらない。
+constexpr bool kSpinCenterFix = true;      // 補正する（実機で暴れるようなら false にして切る）
+constexpr double kSpinCenterKp = 3.0;      // 前後のズレ[mm]に対する出力
+constexpr double kSpinCenterKd = 0.10;     // 前後の速さ[mm/秒]に対する出力（戻しすぎを抑える）
+constexpr int kSpinCenterMaxPower = 15;    // 補正で足し引きする出力の上限（回る動きを壊さない範囲）
+constexpr double kSpinCenterDeadMm = 1.0;  // これ以下のズレは直さない（エンコーダの粗さで小刻みに揺れないように）
+
 // アームの角度合わせ（armTo）。考え方はturnToと同じ（差と速さから出力を決める）。
 // アームには「向こう側」が無いので、turnToにある±180度の正規化・向き固定は無い。
 constexpr double kArmFullPowerDeg = 40.0;
@@ -99,6 +110,34 @@ double pdCommand(double diff, double rate, int power, double kFullPowerDeg, doub
   }
   return command;
 }
+
+// その場旋回（spin / turnTo）の回転中心のズレを直すための覚え書き。
+// 区間の開始で start() を呼び、毎周期 fix() が返す出力を左右の両方に足す。
+// 左右に同じ量を足すので、回る速さ（左右の差）は変えずに、前後のズレだけ戻せる。
+struct SpinCenter {
+  double startMm {0.0};     // 区間の開始時の前後位置
+  double previousMm {0.0};  // 前の周期の前後位置（前後に流れる速さを出すため）
+
+  void start() { startMm = previousMm = robot().forwardMm; }
+
+  int fix() {
+    const double drift = robot().forwardMm - startMm;  // 前へ流れていれば+
+    const double rate = (robot().forwardMm - previousMm) / robot().deltaSec;
+    previousMm = robot().forwardMm;
+    if (!kSpinCenterFix) {
+      return 0;
+    }
+    // 開始位置へ戻す向き（前へ流れたなら後ろへ）の出力。P+D は turnTo と同じ考え方
+    const double error = (std::abs(drift) <= kSpinCenterDeadMm) ? 0.0 : drift;
+    double command = -(kSpinCenterKp * error + kSpinCenterKd * rate);
+    if (command > kSpinCenterMaxPower) {
+      command = kSpinCenterMaxPower;
+    } else if (command < -kSpinCenterMaxPower) {
+      command = -kSpinCenterMaxPower;
+    }
+    return static_cast<int>(command);
+  }
+};
 
 // いまカラーセンサに見えている色。青は実測した判定窓（robot().blueWindow）が
 // あればそちらを優先する（src/Calibration.cpp・src/Color.hpp を参照）。
@@ -218,8 +257,15 @@ Step& Step::stay() {
 }
 
 Step& Step::spin(int power) {
-  // 左右へ逆向きのパワーを出してその場で回る（+で右まわり）
-  return move([power] { robot().motor.setPower(power, -power); });
+  // 左右へ逆向きのパワーを出してその場で回る（+で右まわり）。
+  // 左右の効きの差で機体が前後に流れる（回転中心がずれる）ぶんは、
+  // 左右に同じ出力を足して開始位置へ戻す。
+  auto center = std::make_shared<SpinCenter>();
+  onStart([center] { center->start(); });
+  return move([power, center] {
+    const int fix = center->fix();
+    robot().motor.setPower(power + fix, -power + fix);
+  });
 }
 
 Step& Step::lineTrace(int power, Edge edge) {
@@ -253,15 +299,17 @@ Step& Step::turnTo(std::function<double()> deg, int power, double toleranceDeg) 
   auto target = std::make_shared<double>(0.0);
   auto turnSign = std::make_shared<int>(0);
   auto previousDeg = std::make_shared<double>(0.0);
+  auto center = std::make_shared<SpinCenter>();  // 回転中心の前後のズレを戻す
 
-  onStart([target, deg, turnSign, previousDeg] {
+  onStart([target, deg, turnSign, previousDeg, center] {
     *target = normalizeDeg(deg());
     *turnSign = 0;
     *previousDeg = robot().headingDeg;
+    center->start();
     robot().print("  向き直り: 目標 %d度\n", static_cast<int>(*target));
   });
 
-  move([target, power, turnSign, previousDeg] {
+  move([target, power, turnSign, previousDeg, center] {
     const double diff = normalizeDeg(*target - robot().headingDeg);
     const double rate = normalizeDeg(robot().headingDeg - *previousDeg) / robot().deltaSec;
     *previousDeg = robot().headingDeg;
@@ -283,8 +331,10 @@ Step& Step::turnTo(std::function<double()> deg, int power, double toleranceDeg) 
     if (output == 0) {
       output = sign * kMinTurnPower;  // 0だと動かないので、最低限の力は残す
     }
-    // 正のoutputは headingDeg が増える向き（左まわり）
-    robot().motor.setPower(-output, output);
+    // 正のoutputは headingDeg が増える向き（左まわり）。
+    // 左右に同じだけ足すぶん（fix）は、回転中心が前後にずれたのを戻すためのもの
+    const int fix = center->fix();
+    robot().motor.setPower(-output + fix, output + fix);
   });
 
   until(
