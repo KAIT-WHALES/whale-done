@@ -44,6 +44,16 @@ constexpr double kStraightCountPerDeg = 4.3;
 // 横ずれは互角、走行中のふらつきだけ .straightByGyro より小さい。
 constexpr double kStraightGyroFollow = 0.50;
 
+// 直進の計測ログ（検証用。走り方は変えず、値を読んでログに出すだけ）。
+// エンコーダとジャイロの食い違いと、衝撃の大きさが実機でどれだけ出るかを測り、
+// 空転・衝撃で follow を切り替える価値があるかを決める材料にする。
+// ログの見方は doc/design/straight-measure.md。測り終えたら false にする。
+constexpr bool kStraightMeasure = true;
+constexpr double kStraightMeasureLogSec = 0.25;   // ここまでの最大値をこの間隔で出す
+constexpr double kStraightMeasureIgnoreSec = 0.3;  // 走り出しの過渡は最大値に入れない
+constexpr double kMeasureGapWindowSec = 0.40;      // 食い違いを何秒ぶん覚えるか（これより前は忘れる）
+constexpr double kMeasureShockWindowSec = 0.30;    // 重力の基準を追う速さ
+
 // ライントレース（黒と白の中間の明るさをなぞる）。.lineTrace(power, edge) の既定値。
 // きついカーブなど、この値のままでは曲がりきれない区間だけ
 // .lineTrace(power, edge, kp, ki, kd) でその区間だけの値を渡す。
@@ -242,6 +252,69 @@ void driveWithFix(int power, double fix) {
   robot().motor.setPower(static_cast<int>(power - fix), static_cast<int>(power + fix));
 }
 
+// 直進の計測（kStraightMeasure）。値を読んでログに出すだけで、走りには一切触れない。
+struct StraightMeasure {
+  double gapSlow {0.0};  // エンコーダ角−ジャイロ角 の一次遅れ
+  double accelSlow[3] {0.0, 0.0, 0.0};  // 加速度の一次遅れ（重力ぶんを吸わせる）
+  double peakGapDeg {0.0};   // 最近つけた食い違い |gap−gapSlow| の最大 [度]
+  double peakJoltRatio {0.0};  // 基準からの加速度のズレ ÷ 基準の大きさ の最大（単位に依らない）
+  double lastLogSec {0.0};
+};
+
+double accelMagnitude(const double v[3]) {
+  return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+}
+
+void readAccel(double out[3]) {
+  GyroSensor::Acceleration a{};
+  robot().gyro.getAcceleration(a);
+  out[0] = a.x;
+  out[1] = a.y;
+  out[2] = a.z;
+}
+
+// 実機のprintfは小数を出せないことがあるので、小数第1位までを整数2つで出す
+void measureStart(StraightMeasure& m) {
+  m = StraightMeasure{};
+  readAccel(m.accelSlow);
+  robot().print("  直進計測: 加速度の大きさ(静止時) %d\n", static_cast<int>(accelMagnitude(m.accelSlow)));
+}
+
+void measureUpdate(StraightMeasure& m, double gapDeg) {
+  const double dt = robot().deltaSec;
+  const double gapK = std::min(1.0, dt / kMeasureGapWindowSec);
+  m.gapSlow += gapK * (gapDeg - m.gapSlow);
+  const double recent = std::abs(gapDeg - m.gapSlow);
+
+  double a[3];
+  readAccel(a);
+  const double shockK = std::min(1.0, dt / kMeasureShockWindowSec);
+  double diff[3];
+  for (int i = 0; i < 3; ++i) {
+    diff[i] = a[i] - m.accelSlow[i];
+    m.accelSlow[i] += shockK * diff[i];
+  }
+  const double base = accelMagnitude(m.accelSlow);
+  const double jolt = base > 0.0 ? accelMagnitude(diff) / base : 0.0;
+
+  if (robot().stepSec >= kStraightMeasureIgnoreSec) {
+    m.peakGapDeg = std::max(m.peakGapDeg, recent);
+    m.peakJoltRatio = std::max(m.peakJoltRatio, jolt);
+  }
+
+  if (robot().stepSec - m.lastLogSec >= kStraightMeasureLogSec) {
+    m.lastLogSec = robot().stepSec;
+    const int gapNow = static_cast<int>(recent * 10.0 + 0.5);
+    const int gapPeak = static_cast<int>(m.peakGapDeg * 10.0 + 0.5);
+    const int joltNow = static_cast<int>(jolt * 100.0 + 0.5);
+    const int joltPeak = static_cast<int>(m.peakJoltRatio * 100.0 + 0.5);
+    robot().print("  直進計測 %d.%02d秒: 食い違い %d.%d度(最大 %d.%d) 衝撃 %d.%02d(最大 %d.%02d)\n",
+                  static_cast<int>(robot().stepSec), static_cast<int>(robot().stepSec * 100.0) % 100,
+                  gapNow / 10, gapNow % 10, gapPeak / 10, gapPeak % 10,
+                  joltNow / 100, joltNow % 100, joltPeak / 100, joltPeak % 100);
+  }
+}
+
 // .straightByEncoder / .straightByGyro / .straightByBoth の中身。
 // 向きを保ったまままっすぐ進む。deg が空なら、区間の開始時の向きをそのまま目標にする。
 //
@@ -264,9 +337,10 @@ Step& straightHolding(Step& step, int power, std::function<double()> deg, double
   auto previousDeg = std::make_shared<double>(0.0);
   auto turned = std::make_shared<double>(0.0);           // 走り出しから曲がった角度（+が左まわり）
   auto previousByEncoder = std::make_shared<double>(0.0);
+  auto measure = std::make_shared<StraightMeasure>();
 
   step.onStart([target, deg, startDeg, startRight, startLeft, previousDeg, turned,
-                previousByEncoder] {
+                previousByEncoder, measure] {
     *startDeg = robot().headingDeg;
     *target = deg ? normalizeDeg(deg()) : *startDeg;
     *startRight = robot().motor.getRightEncoder();
@@ -275,10 +349,13 @@ Step& straightHolding(Step& step, int power, std::function<double()> deg, double
     *turned = 0.0;
     *previousByEncoder = 0.0;
     robot().print("  直進: 向き %d度を保つ\n", static_cast<int>(*target));
+    if (kStraightMeasure) {
+      measureStart(*measure);
+    }
   });
 
   return step.move([power, target, startDeg, startRight, startLeft, previousDeg, turned,
-                    previousByEncoder, follow] {
+                    previousByEncoder, follow, measure] {
     // エンコーダの左右差から、この1周期で曲がったぶんを足す（細かくて滑らか）
     const double countDiff = (robot().motor.getLeftEncoder() - *startLeft) -
                              (robot().motor.getRightEncoder() - *startRight);
@@ -288,6 +365,9 @@ Step& straightHolding(Step& step, int power, std::function<double()> deg, double
 
     // ジャイロの向き（車輪がすべっても本当のことを言う）へ、follow のぶんだけ寄せる
     const double byGyro = normalizeDeg(robot().headingDeg - *startDeg);
+    if (kStraightMeasure) {
+      measureUpdate(*measure, byEncoder - byGyro);
+    }
     *turned += follow * (byGyro - *turned);
 
     const double now = normalizeDeg(*startDeg + *turned);
