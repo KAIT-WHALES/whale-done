@@ -1,0 +1,44 @@
+# 色の判定（src/Color.hpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# src/generated/Color.params.hpp を作り直し、C++ 側はそれを読む。
+# HSV(色相/彩度/明度)のしきい値で色を判定する。
+# ブラウザで編集するなら make params。
+title: 色の判定
+file: src/Color.hpp
+header: src/generated/Color.params.hpp
+groups:
+- params:
+  - name: kBlackMaxV
+    note: |
+      明度がこれ以下なら黒
+    value: 12
+  - name: kWhiteMaxS
+    note: |
+      白。彩度がこれ以下 かつ 明度がkWhiteMinV以上
+    value: 15
+  - name: kWhiteMinV
+    value: 60
+  - name: kChromaMinS
+    note: |
+      彩度がこれ未満なら色を判定せずNoneにする（灰色）
+    value: 30
+- params:
+  - name: kRedMinH
+    note: |
+      赤は0度をまたぐ範囲（340〜360、または0〜kRedMaxH）
+    value: 340
+  - name: kRedMaxH
+    value: 20
+  - name: kYellowMinH
+    value: 40
+  - name: kYellowMaxH
+    value: 75
+  - name: kGreenMinH
+    value: 90
+  - name: kGreenMaxH
+    value: 175
+  - name: kBlueMinH
+    value: 190
+  - name: kBlueMaxH
+    value: 260

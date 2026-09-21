@@ -1,0 +1,226 @@
+# ET相撲の台本（src/Plans/Sumo.cpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# src/generated/Sumo.params.hpp を作り直し、C++ 側はそれを読む。
+# ブラウザで編集するなら make params。
+title: ET相撲の台本
+file: src/Plans/Sumo.cpp
+header: src/generated/Sumo.params.hpp
+groups:
+- params:
+  - name: kMovePower
+    note: |
+      1. 移動（ライントレース）
+    value: 30
+  - name: kMoveMm
+    value: 190.0
+- params:
+  - name: kScanPower
+    note: |
+      3. ボトル探索の旋回出力。遅いほどソナーがボトルに滞在する時間が延びて凹みが厚く出る。
+      25はその場旋回の動き出しの不感帯（実機値）ちょうどなので、その少し上にする
+    value: 30
+  - name: kMaxScanDeg
+    note: |
+      片道の上限。黒線が来なければここで折り返す／終える
+    value: 180.0
+  - name: kScanRoundTrips
+    note: |
+      何往復ぶん見渡すか。往路と復路が同じ目盛りに重なるので、増やすほど1角度あたりの
+      サンプルが増えて、薄くしか見えなかった角度が埋まる。そのぶん時間は伸びる（片道およそ5秒）
+    value: 2
+  - name: kDetectMaxMm
+    note: |
+      探索中はTRAW(getRawDistance)で距離を読み、同じ往復内の相対比較にのみ使う。これより遠いエコーは土俵の外として捨てる
+    value: 1000.0
+  - name: kLineValidFromDeg
+    note: |
+      黒線を「片道回りきった合図」として認め始める角度（出だしの誤検知を避けるため片道180度の手前から）
+    value: 120.0
+- params:
+  - name: kDropOutsideCourse
+    note: |
+      3. 土俵（灰色の円）の外のエコーを捨てる。緑エリアには装飾品が不定に置かれる
+      （doc/detail/02_競技規約.md 5.2.1）ので、拾うとボトルのない方向へ突っ込む。
+      探索の角度θ・ソナーの距離dのエコーは、車軸から見て「向きθ・距離 d + kSonarFromAxleMm」の
+      点にある。その点が円（＋余裕）の外なら記録に入れない。
+      角度は探索の目盛り（scanBearing）で持つので、フィールドが線対称なL/Rどちらでも同じ値が使える
+    value: true
+  - name: kCircleCenterFwdMm
+    note: |
+      車軸から円の中心まで、走行体の前方向 [mm]。
+      コース画像に当てはめた円（中心 (659,1938)mm・半径184mm）を、探索の原点
+      （青の中心から190mm先にカラーセンサ、その40mm後ろが車軸）から見た値。
+      車軸から円の中心まで307mm・向き53.8度。探索の原点や走行体の寸法が変わったら測り直す
+    value: 181.0
+  - name: kCircleCenterSideMm
+    note: |
+      同じく、探索でまわる側（円のある側）へ [mm]。黒線の中心に車軸がある場合
+    value: 248.0
+  - name: kLineEdgeOffsetMm
+    note: |
+      線の中心より車軸が円の側へずれている量 [mm]。1_移動は円のある側の縁をなぞる
+      （Lコースは Edge::Right が左縁。Rコースはその反対）ので、車軸は線幅の半分ほどずれる。L・Rで同じ値
+    value: 10.0
+  - name: kCircleRadiusMm
+    note: |
+      円の半径（線の中心）[mm]
+    value: 184.0
+  - name: kCircleMarginMm
+    note: |
+      円のこれだけ外までを「土俵の中」とみなす。探索の原点と走行体の寸法の誤差を見込んだ余裕。
+      円の遠い縁と緑エリアの隙間が30〜40度で30mmほどしかないので、大きくするとそこの障害物を通す
+    value: 20.0
+  - name: kSonarFromAxleMm
+    note: |
+      車軸からソナーまでの前後の距離 [mm]（真上なら0）
+    value: 0.0
+- params:
+  - name: kKeepStuckEcho
+    note: |
+      3. 測距失敗の固定値だけは、緑エリアとして捨てずにボトル候補として残す。
+      ソナーは測距に失敗すると真の距離と無関係な固定の生値を返す
+      （doc/team/引き継ぎ_距離の信頼性判定.md §2.3。1563/1564µs と 846/847µs）。
+      距離は当てにならないが、エコーが返ったこと自体は「そこに何かある」合図なので、
+      捨てると土俵の上のボトルを見落とす（実機ログでは24〜40度が全部1563µsで全部捨てられていた）。
+      これで決まった凹みは方位しか信用できない（4の接近はDISTLの実測で止まるので影響しない）。
+      ログの stuck 列でその角度の記録が固定値から来たか分かる
+    value: true
+  - name: kStuckRawUs
+    note: |
+      その固定値[µs]（1564も同じ扱いになる）
+    value: 1563
+  - name: kStuckTolMm
+    note: |
+      換算mmでこの差までを固定値とみなす
+    value: 1.5
+- params:
+  - name: kDumpScanLog
+    note: |
+      3. 探索の記録（角度ごとに何回見たか・エコーが返ったか・どの門で捨てたか）をCSVでログに出す。
+      Bluetoothへ数十行出すぶん（実測で百数十ミリ秒）次の区間が遅れるので、タイムを詰める本番では false
+    value: true
+- params:
+  - name: kSonarCheck
+    note: |
+      3. TRAW換算の検算（実機でだけ使う）。true にすると相撲の台本のかわりに距離センサの確認だけを
+      走らせる（走行体は動かさない）。平らな壁に正面を向けて置き、物差しの値と見比べる。
+      実測（壁まで300mm）では生値901µs・DISTL295mmで1µsあたり0.327mm。換算0.3375が合う
+    value: false
+  - name: kSonarCheckSamples
+    note: |
+      TRAW・DISTLそれぞれの読み取り回数（最大64）
+    value: 30
+- params:
+  - name: kDentTolMm
+    note: |
+      3. 凹み(=ボトル)の切り出し。最短距離からこの差までを凹みの底とみなす（sumo-probe-detectのfindDentCenterと同じ手順）。
+      最小値の角度をそのまま採ると平らな底では手前の端が選ばれて中心からずれる。実機で30に広げてある
+    value: 30.0
+  - name: kDentGapDeg
+    note: |
+      これ未満の切れ目は同じ凹みとして繋ぐ
+    value: 10
+- params:
+  - name: kBearingOffsetDeg
+    note: |
+      3. 向き直る角度の補正[度]（+左/-右。headingDegと同じ向き）。ソナー取付角と正面のずれを吸収する。
+      機体に固定のずれなので探索の向き・L/Rによらず同じだけ効く（L/Rで逆にズレるなら原因は別）。
+      いまは補正なし。行き過ぎる向きが実機で見えたらその分だけ入れる（以前は-5）
+    value: 0.0
+- params:
+  - name: kApproachPower
+    note: |
+      4. ボトルへの接近
+    value: 60
+  - name: kApproachStopMm
+    note: |
+      距離センサでここまで近づいたら止まる（目標50mm+余裕10mm）
+    value: 60.0
+  - name: kApproachMaxMm
+    note: |
+      距離センサが不安定なときの保険
+    value: 400.0
+- params:
+  - name: kPushPower
+    note: |
+      6. 押し出し
+    value: 50
+- params:
+  - name: kSweepFallback
+    note: |
+      6'. 代替フロー（ソナーでボトルが見つからなかったとき）: 土俵を kSweepLanes 本のレーンで掃いて押し出す。
+      false なら掃かずに左ラインへ渡るだけ。
+      レーンは黒線に垂直で、外向き（円のある側へ）→ 戻り → 外向き … と交互に並ぶ。
+      位置は探索の原点（車軸）から見て、前＝黒線の進行方向、側＝円のある側で表す
+    value: true
+  - name: kSweepOnly
+    note: |
+      ソナー探索を飛ばし、土俵全体を掃引して押し出す
+    value: true
+  - name: kSweepPower
+    value: 50
+  - name: kSweepLanes
+    note: |
+      レーンの本数。最後が外向きで終わるように奇数にする（src/Plans/Sumo.cpp の static_assert）。
+      アームの掃く幅（アーム幅70mm + ボトル直径66mm = 136mm）で、円の中のボトル（中心は前31〜331mm）を覆う。
+      3本（141〜271mm）だとアーム先端が車軸より前にあるぶん円の手前側が掃き残しになりうるので、後ろへ2本足してある
+    value: 5
+  - name: kSweepLaneMm
+    note: |
+      レーンの間隔（前端から後ろへ）。前端は固定なので、この値が後端の位置を決める。
+      掃引はバックしないので、後端が探索の原点より後ろへ出ない範囲にすること
+      （出る値にするとビルドが止まる。src/Plans/Sumo.cpp の static_assert）。
+      実機で下がり過ぎたため 90.0 から下げて後端を約100mm前へ寄せてある
+      （5本なら 11 / 76 / 141 / 206 / 271mm）
+    value: 65.0
+  - name: kSweepTopLaneMm
+    note: |
+      前端のレーンの位置（車軸の前方向[mm]）。アーム先端（車軸の前 約105mm）が緑エリア（前389mm）に
+      入らない上限。ここは固定で、レーンを増やしたぶんは後ろへ伸びる（間隔65mmで5本なら
+      11 / 76 / 141 / 206 / 271mm）。掃引はバックしないので、いちばん後ろのレーンは
+      探索の原点より前に収める（kSweepLaneMm の注記を見ること）
+    value: 271.0
+  - name: kSweepOutMm
+    note: |
+      外向きのレーンで、車体全体が土俵の外へ出るまで車軸が進む距離。円の遠い縁は側425mm、
+      左の黒線の右縁は側569mmなので、黒線に入らない範囲で旋回できる長さにする
+    value: 530.0
+  - name: kSweepBackMm
+    note: |
+      2本目から先のレーン（戻り・外向きとも）で、車軸が進む距離。戻りは側 -46mm（右ラインの少し向こう）まで
+      進んで、次の外向きで円の近い縁のボトルもアーム先端より先に置く
+    value: 576.0
+  - name: kSweepToLineMaxMm
+    note: |
+      最後のレーンのあと、左ラインを探して進む距離の上限
+    value: 150.0
+  - name: kSweepCoastMm
+    note: |
+      出力を切ってから止まるまでに転がる距離。直進の距離からこの分を引く。見込まないと前進のたびに
+      積み重なってレーンが前へずれる（20mmで上のレーンが約70mmずれる）。20はシミュレータの値。
+      実機は直進のあとの停止位置を測って合わせる
+    value: 20.0
+- params:
+  - name: kCrossFieldPower
+    note: |
+      7〜9. ライン復帰（左ラインの右エッジに乗ってゴールへ向かう）
+    value: 40
+  - name: kLeaveRightLineMm
+    note: |
+      未発見時、右ラインから離れるまでは黒線を見ない
+    value: 50.0
+  - name: kCrossFieldMaxMm
+    note: |
+      右ラインから左ラインまでの距離。未実測の暫定値。試走会で実測して差し替える
+    value: 590.0
+  - name: kCrossLinePower
+    value: 30
+  - name: kCrossLineMm
+    note: |
+      カラーセンサと回転中心の距離＋線幅＋余裕の暫定値。短すぎると右エッジを拾えないので迷ったら長めに
+    value: 50.0
+  - name: kDownstreamDeg
+    note: |
+      下流（ガレージ側）＝基準の真後ろ
+    value: 180.0
