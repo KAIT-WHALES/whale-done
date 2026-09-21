@@ -26,9 +26,27 @@ constexpr const char* kColorNames[3] = {"赤", "青", "黄"};
 // tools/rallyroute の出力をコース左下原点の座標[mm]で貼り付ける（Y上向き）。
 // 開始位置（kStartPointL）は書かず、その次の点から並べる。台本は「前の点→次の点」で
 // 向きと距離を出すので、ツール側の開始位置が kStartPointL と違うと1区間目だけ狂う。
-// 座標はLコース基準で保存する。Rコースでは走行直前にXを鏡像化する。
+// L/Rそれぞれのコース座標をそのまま使う。走行時にXを鏡像化しない。
 // ゲート配置を変更したら、ツール（make rally）を再実行して更新する。
 constexpr Point kOptimizedRoute[] = {
+  {1711.0, 1581.0},
+  {1931.0, 1611.0},
+  {1931.0, 1361.0},
+  {1431.0, 1111.0},
+  {1181.0, 1111.0},
+  {1211.0, 891.0},
+  {1461.0, 391.0},
+  {1681.0, 361.0},
+  {1681.0, 611.0},
+  {1931.0, 1361.0},
+  {1931.0, 1611.0},
+  {1711.0, 1581.0},
+  {1431.0, 1111.0},
+  {1181.0, 1111.0},
+  {1211.0, 891.0},
+  {1461.0, 391.0},
+  {1681.0, 361.0},
+  {1681.0, 611.0},
   {1931.0, 1361.0},
   {1931.0, 1611.0},
   {1711.0, 1581.0},
@@ -37,9 +55,10 @@ constexpr Point kOptimizedRoute[] = {
   {1211.0, 891.0},
   {1681.0, 611.0},
   {1681.0, 361.0},
-  {1461.0, 391.0},
-  {1020.0, 1244.8},
-  {1020.0, 1244.8},
+  {1901.0, 391.0},
+  {1901.0, 581.0},
+  {1823.7, 1359.8},
+  {1823.7, 1359.8},
 };
 constexpr std::size_t kOptimizedRouteCount = sizeof(kOptimizedRoute) / sizeof(kOptimizedRoute[0]);
 
@@ -132,15 +151,11 @@ void makeRallyPlan(Plan& plan) {
       .untilSec(kZeroRecordSec);
 
   // 3. 周回。経路は kGates から机上で組み立てるだけで、走行中の経路探索はしない。
-  const Point start = robot().leftCourse
-                          ? kStartPointL
-                          : Point{kFieldWidthMm - kStartPointL.x, kStartPointL.y};
+  const Point start = kStartPointL;
 
   Point prev = start;
   for (std::size_t i = 0; i < kOptimizedRouteCount; ++i) {
-    const Point routePoint = robot().leftCourse
-                                 ? kOptimizedRoute[i]
-                                 : Point{kFieldWidthMm - kOptimizedRoute[i].x, kOptimizedRoute[i].y};
+    const Point routePoint = kOptimizedRoute[i];
     const double h = headingTo(prev, routePoint);
     const double d = distanceTo(prev, routePoint);
     // 同じ点が続くとき（ツールが終点の向きぶんに出す重複など）は区間を作らない。
