@@ -36,6 +36,11 @@ constexpr int kMinTurnPower = 35;
 // 以降の区間まで巻き添えになる（skipIf は区間の開始時にしか見ないので、期限でも抜けられない）。
 constexpr double kTurnMaxSec = 5.0;
 
+// 向きを保つ直進（straightHold）。ジャイロの向きが目標からずれた分（度）に比例して、左右の差を付ける。
+// ぶつかって機体が回されても、元の向きに戻す。
+constexpr double kHoldKp = 1.0;       // 1度のズレにつき、左右の出力にこの値ぶんの差を付ける
+constexpr double kHoldMaxTurn = 30.0;  // 左右の差の上限（旋回が暴れないように）
+
 // アームの角度合わせ（armTo）。考え方はturnToと同じ（差と速さから出力を決める）。
 // アームには「向こう側」が無いので、turnToにある±180度の正規化・向き固定は無い。
 constexpr double kArmFullPowerDeg = 40.0;
@@ -193,6 +198,19 @@ Step& untilCloseBy(Step& step, double mm) {
 
 Step& Step::straight(int power) {
   return move([power] { robot().motor.setPower(power, power); });
+}
+
+Step& Step::straightHold(int power, std::function<double()> deg) {
+  // 目標の向きは区間の開始時に1回だけ決める（turnTo と同じ）。
+  auto target = std::make_shared<double>(0.0);
+  onStart([target, deg] { *target = normalizeDeg(deg()); });
+
+  return move([target, power] {
+    const double diff = normalizeDeg(*target - robot().headingDeg);
+    const double turn = std::clamp(kHoldKp * diff, -kHoldMaxTurn, kHoldMaxTurn);
+    // 正のdiffは headingDeg を増やす向きへ曲がる（lineTrace・turnTo と同じ向き）
+    robot().motor.setPower(static_cast<int>(power - turn), static_cast<int>(power + turn));
+  });
 }
 
 Step& Step::stay() {

@@ -25,6 +25,7 @@ namespace kait {
 //
 // ---- どう走るか（1区間に1つ） ------------------------------------------
 //   .straight(power)              まっすぐ進む
+//   .straightHold(power, []{ 向き })  ジャイロで向きを保って進む（ぶつかって回されても戻る）
 //   .lineTrace(power)             黒線をなぞって進む（既定：右エッジ）
 //   .lineTrace(power, Edge::Left) 黒線の反対側（左エッジ）をなぞって進む
 //   .lineTrace(power, edge, kp, ki, kd)  PID（src/Moves.cppの既定値）をこの区間だけ変える
@@ -93,6 +94,8 @@ class Step {
 
   // ── どう走るか（中身は src/Moves.cpp） ──
   Step& straight(int power);
+  // ジャイロで向きを保つ直進（ぶつかって回されても戻る）。向きは区間の開始時に決まる。
+  Step& straightHold(int power, std::function<double()> deg);
   Step& lineTrace(int power, Edge edge = Edge::Right);
   Step& lineTrace(int power, Edge edge, double kp, double ki, double kd);  // PIDをその区間だけ変える
   Step& spin(int power);
