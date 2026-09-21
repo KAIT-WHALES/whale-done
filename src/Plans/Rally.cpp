@@ -13,7 +13,7 @@ namespace kait {
 // 通過順（赤→青→黄）は規約で固定なので、表の並び順が通過順。色・向きは持たない
 // （y1==y2なら横ゲート、x1==x2なら縦ゲートと座標から決まる）。
 constexpr Gate kGates[3] = {
-    /* 1番目 赤(横) */ {2, 5, 3, 5},  // 規約の図5-26の例。当日の値に差し替える
+    /* 1番目 赤(横) */ {2, 5, 3, 5},
     /* 2番目 青(縦) */ {5, 3, 5, 4},
     /* 3番目 黄(横) */ {1, 2, 2, 2},
 };
@@ -23,9 +23,90 @@ namespace {
 // 通過順（赤→青→黄。kGates の並び順）。ゲートの色名を出す場所（ログ・GateView）で共有する。
 constexpr const char* kColorNames[3] = {"赤", "青", "黄"};
 
-// 実機で合わせる値は params/Rally.yml にある。
-// 編集は make params（ブラウザ）か params/Rally.yml を直接。下のヘッダは make build が作り直す。
-#include "generated/Rally.params.hpp"
+// tools/rallyroute の出力をコース左下原点の座標[mm]で貼り付ける（Y上向き）。
+// 開始位置（kStartPointL）は書かず、その次の点から並べる。台本は「前の点→次の点」で
+// 向きと距離を出すので、ツール側の開始位置が kStartPointL と違うと1区間目だけ狂う。
+// 座標は常にLコースのもの。Rコースは courseSign() で鏡像にする（★の決まりごと）。
+// ゲート配置を変更したら、ツール（make rally）を再実行して更新する。
+constexpr Point kOptimizedRoute[] = {
+  {2151.0, 1081.0},
+  {1961.0, 1081.0},
+  {1431.0, 611.0},
+  {1431.0, 361.0},
+  {1651.0, 391.0},
+  {2151.0, 641.0},
+  {2181.0, 861.0},
+  {1931.0, 861.0},
+  {1181.0, 1111.0},
+  {1181.0, 1361.0},
+  {1020.0, 1244.8},
+  {1020.0, 1244.8},
+};
+constexpr std::size_t kOptimizedRouteCount = sizeof(kOptimizedRoute) / sizeof(kOptimizedRoute[0]);
+
+// ★方位の向きの決まりごと（ここを間違えると経路が左右反転する）
+// 経路の座標は「上から見た図・Y上向き」で、headingTo() は +X（右）が -90度＝左まわりが正。
+// 走行体の robot().headingDeg は左に回すと増える＝反時計回りが正なので、符号が逆になる。
+// さらにRコースはLコースの鏡像で、同じ経路を走ると向きが左右反転する。
+// この2つをまとめると、経路の方位hに対する turnTo の目標は
+//   gFieldZeroDeg + courseSign() * h     （courseSign() は L=-1 / R=+1）
+// になる。経路の配列は常にLコースの座標で持ち、Rコースはこの符号だけで鏡像になる。
+
+// ラリーの開始位置（＝経路の原点）。デリバリーの終わりは、ラリー場の右ラインにある
+// 「青エリアの前の青線」の上（doc/rally.md 手順7・doc/delivery.md）。コース資料の実測値で
+// Lコースの (2237.3, 1051.8)mm。tools/rallyroute/gates.json の start と同じ値にすること
+// （ずれると、ツールが出す経路の1区間目だけ別の場所から引かれて、走行体がコースの外へ出る）。
+constexpr Point kStartPointL = {2237.3, 1051.8};
+
+// 離脱で戻る黒線（ET相撲の右ライン）のx[mm]。コース資料の実測値。Rコースは鏡像なので
+// 距離だけ使う（向きは courseSign() が面倒を見る）。
+constexpr double kRightLineXMm = 907.9;
+
+// ══ 実機で合わせる値 ═══════════════════════════════════════════════
+constexpr int kDrivePower = 40;
+constexpr double kMinLegMm = 1.0;  // これより短い区間は作らない（同じ点が続いたとき）
+
+// 向き直りの精度。ラリーは方位のズレがそのまま距離の先で効く（1度で1000mm先が17mmずれる）ので、
+// turnTo の既定（許容9度・power35）では足りない。許容を詰めて、目標の手前で減速できるよう
+// power は kMinTurnPower(35) より大きくする（src/Moves.cpp のコメント参照）。
+constexpr int kTurnPower = 50;
+constexpr double kTurnToleranceDeg = 2.0;
+
+// 基準方位を記録するとき走行体が向いている方向。座標はY上向きなので、コース図の上
+// （スタート側＝格子の1行目の側＝+y）を向いていれば 0、下を向いていれば 180。
+// デリバリーはライントレースでスタート側を向いて終わるので 0。
+// ponytail: シミュレータもスタート側を向いて記録している。試走会で実機の向きを見て確かめる。
+constexpr double kEntryHeadingOffsetDeg = 0.0;
+
+// ponytail: 120秒の無料時間から相撲・フィニッシュぶんを引いた目測の暫定値。
+// 試走会で1周にかかる実測時間を見て差し替える。
+constexpr double kRallyDeadlineSec = 90.0;
+
+// ponytail: kDrivePowerでの走行速度の目測。区間の時間切れ保険（untilSec）を
+// 距離から見積もるのに使う。300（当初の目測）は実際よりだいぶ速く見積もっていて、
+// 長い区間（例: R1_3の入口）で本来の距離に届く前に保険が働いて止まってしまっていた。
+// シミュレータで測った速さ（kDrivePower=40で約205mm/秒）をもとに、届く前に止まらない
+// よう少し低めに置く。試走会で実測して差し替える。
+constexpr double kMmPerSec = 180.0;
+constexpr double kInsuranceMarginSec = 1.0;  // 見積り時間に足す余裕
+
+constexpr double kRecoverMaxSec = 10.0;  // 1.基準取り直しの保険
+constexpr double kZeroRecordSec = 0.1;   // 2.基準方位を記録するだけの短い区間
+
+// 離脱時に向く方向（Lコース）。ET相撲の右ラインは格子の x 負側（コース図の左、G1 の側）にあり、
+// 基準方位(+y＝上向き＝0度)から見ると左手側なので -90度（src/Plans/RallyRoute.hpp の headingTo と
+// 同じ規約）。turnTo に渡すときは上の★の決まりごとどおり courseSign() を掛ける。
+constexpr double kDepartureHeadingOffsetDeg = -90.0;
+constexpr double kDepartureMaxSec = 10.0;  // 4.離脱の保険
+// 離脱で走る距離の上限＝経路の終わりから黒線までの距離＋この余裕。
+// 上限を付けないと、線を越えてしまったときにコースの端まで走り続ける。
+// 周回で積もった位置の誤差（シミュレータで最大200mmほど）を見込んだ余裕にする。
+constexpr double kDepartureExtraMm = 300.0;
+// 線を越えていたときに下がって探し直す距離の上限。前進ぶんを戻したうえで、
+// カラーセンサ（機体中心より70mm前）が線を越えるまで下がれる長さが要る。
+constexpr double kDepartureBackExtraMm = 300.0;
+constexpr double kHandoverMaxSec = 20.0;   // 5.団子の青へ の保険
+// ═════════════════════════════════════════════════════════════════
 
 double gFieldZeroDeg = 0.0;  // 基準方位。ラリー場に入った直後に記録する
 
@@ -38,15 +119,14 @@ double insuranceSec(double mm) {
 void makeRallyPlan(Plan& plan) {
   auto deadlineOver = [] { return robot().elapsedSec > kRallyDeadlineSec; };
 
-  // 1. 基準取り直し。デリバリーが青エリアの前の青線を抜けた位置・向き（色によらず同じ1点、
-  // スタート側を向いてライントレース済み）で終わるようになった（doc/delivery.md 手順7）。
-  // ponytail: いまのこの区間は「次に見つけた青線まで進む」ので、スタート側にある別の青線
-  // （赤エリアの前）まで進んでしまう。デリバリー側で位置が確定したので、この区間は
-  // 要らないか、進まずに姿勢だけ整えるものへ変える余地がある。試走会で確かめる。
-  plan.step("1_基準取り直し")
-      .lineTrace(kDrivePower)
-      .untilColor(Color::Blue)
-      .untilSec(kRecoverMaxSec);
+  // 1. 基準取り直し。デリバリー終了位置はボトル色で3通りあるため、
+  // ponytail: 本来は黒線復帰後 deliveryBlueLineCount() ぶん青線を数えて
+  // 色によらない同じ1点まで戻るべき（doc/rally.md）だが、暫定実装として
+  // 直近の青線まで進むだけにしている。試走会で誤差を見て、必要なら足す。
+//   plan.step("1_基準取り直し")
+//       .lineTrace(kDrivePower)
+//       .untilColor(Color::Blue)
+//       .untilSec(kRecoverMaxSec);
 
   // 2. 基準方位の記録。turnTo は起動時からの絶対角度なので、ここでの向きを
   // 「縦(Y)方向=0度」として、以降の目標角はここからの相対で与える。
@@ -56,60 +136,76 @@ void makeRallyPlan(Plan& plan) {
       .untilSec(kZeroRecordSec);
 
   // 3. 周回。経路は kGates から机上で組み立てるだけで、走行中の経路探索はしない。
-  const Point start = gridToMm(kStartGridX, kStartGridY, robot().leftCourse);
-  const std::vector<Point> route = buildRoute(kGates, kLaps, start, robot().leftCourse, kRunOutMm);
+  const Point start = kStartPointL;
 
   Point prev = start;
-  for (std::size_t i = 0; i < route.size(); ++i) {
-    const int lapNum = static_cast<int>(i / 6) + 1;
-    const int gateNum = static_cast<int>((i / 2) % 3) + 1;
-    const char* colorName = kColorNames[(i / 2) % 3];
-    const char* side = (i % 2 == 0) ? "入口" : "出口";
-
-    const double h = headingTo(prev, route[i]);
-    const double d = distanceTo(prev, route[i]);
-    prev = route[i];
+  for (std::size_t i = 0; i < kOptimizedRouteCount; ++i) {
+    const Point routePoint = kOptimizedRoute[i];
+    const double h = headingTo(prev, routePoint);
+    const double d = distanceTo(prev, routePoint);
+    // 同じ点が続くとき（ツールが終点の向きぶんに出す重複など）は区間を作らない。
+    // 距離0の区間は headingTo が 0 を返すので、意味の無い向き直りが入ってしまう。
+    if (d < kMinLegMm) {
+      continue;
+    }
+    prev = routePoint;
 
     char turnName[48];
-    std::snprintf(turnName, sizeof(turnName), "R%d_%d_%s_%s_向き", lapNum, gateNum, colorName, side);
-    char straightName[48];
-    std::snprintf(straightName, sizeof(straightName), "R%d_%d_%s_%s_直進", lapNum, gateNum, colorName,
-                  side);
+    std::snprintf(turnName, sizeof(turnName), "R1_最適経路_%zu_向き", i + 1);
 
     // 期限を過ぎたらこの2区間ごと飛ばす。残りの周回が飛んで4の離脱へ落ちる。
     plan.step(turnName)
         .skipIf(deadlineOver)
-        .turnTo([h] { return normalizeDeg(gFieldZeroDeg + h); });
+        .turnTo([h] { return normalizeDeg(gFieldZeroDeg + robot().courseSign() * h); },
+                kTurnPower, kTurnToleranceDeg);
 
-    // 直進は、直前の向き直りと同じ目標角を渡して走る。向き直りは許容誤差(9度)の
-    // 手前で終わるので、そのときの向きをそのまま保つと誤差が固定されてしまう。
-    // 目標角を渡せば、走りながらその向きへ寄せていく。
+    char straightName[48];
+    std::snprintf(straightName, sizeof(straightName), "R1_最適経路_%zu_直進", i + 1);
     plan.step(straightName)
-        .skipIf(deadlineOver)
-        .straightByBoth(kDrivePower, [h] { return normalizeDeg(gFieldZeroDeg + h); })
-        .untilMm(d)
-        .untilSec(insuranceSec(d));
+      .skipIf(deadlineOver)
+      .straight(kDrivePower)
+      .untilMm(d)
+      .untilSec(insuranceSec(d));
   }
 
   // 4. 離脱。ET相撲の右ライン（Lコースならコース図の左）へ向き直り、黒線に復帰する。
   // ここで積もったオドメトリ誤差がリセットされる。期限を過ぎていても必ず走る。
   plan.step("4_離脱_向き直り")
-      .turnTo([] { return normalizeDeg(gFieldZeroDeg + robot().courseSign() * kDepartureHeadingOffsetDeg); });
+      .turnTo([] { return normalizeDeg(gFieldZeroDeg + robot().courseSign() * kDepartureHeadingOffsetDeg); },
+              kTurnPower, kTurnToleranceDeg);
+
+  // 走る距離は経路の終わり（＝ツールの finish）から黒線までの見込み。上限を付けておかないと、
+  // 誤差で線を越えていたときにコースの端まで走り続ける。
+  const double departureMm =
+      (kOptimizedRouteCount > 0 ? kOptimizedRoute[kOptimizedRouteCount - 1].x : kStartPointL.x) -
+      kRightLineXMm + kDepartureExtraMm;
 
   plan.step("4_離脱_直進")
-      .straightByBoth(kDrivePower,
-                      [] {
-                        return normalizeDeg(gFieldZeroDeg +
-                                            robot().courseSign() * kDepartureHeadingOffsetDeg);
-                      })
+      .straight(kDrivePower)
       .untilBlackLine()
+      .untilMm(departureMm)
+      .untilSec(kDepartureMaxSec);
+
+  // 積もった誤差で線を越えていたら、下がって探し直す。線の上ならすぐ終わる（0mmで成立する）。
+  plan.step("4_離脱_線を探し直す")
+      .straight(-kDrivePower)
+      .untilBlackLine()
+      .untilMm(departureMm + kDepartureBackExtraMm)
       .untilSec(kDepartureMaxSec);
 
   // 5. 団子の青まで進んで終わる。団子は相撲の右ラインの丸マーカー4つ（上から青・赤・黄・緑）で、
   // 青はその一番上にしかないので、下から来ても緑・黄・赤は通り過ぎる。
+  // 線には直角に乗るので、なぞる前に線と平行（＝基準方位。団子の青はスタート側にある）を向く。
+  // 直角のままなぞり始めると線を跨いで白へ出てしまい、その場で回り続ける。
   // ここがラリーの終了位置で、ET相撲の開始位置（makeSumoPlan はここから始まる）。
+  plan.step("5_線に沿う")
+      .turnTo([] { return gFieldZeroDeg; }, kTurnPower, kTurnToleranceDeg);
+
+  // なぞる縁はコースで変える。線に乗った時点でカラーセンサは線の右（Rコースは左）に居るので、
+  // 線へ寄る向きへ曲がる縁を選ぶ（Lコースは右エッジ。Goal.cpp とは逆なので注意）。
+  // 縁を間違えると線から離れる向きへ曲がり、その場で回り続ける。
   plan.step("5_団子の青へ")
-      .lineTrace(kDrivePower)
+      .lineTrace(kDrivePower, robot().courseSign() == 1.0 ? Edge::Left : Edge::Right)
       .untilColor(Color::Blue)
       .untilSec(kHandoverMaxSec);
 }

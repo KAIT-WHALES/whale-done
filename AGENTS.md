@@ -60,6 +60,7 @@ docs: セットアップ手順を doc/setup.md に分離する
 | `src/Plans/Calib.cpp` | 誤差の測定（`doc/calibration.md`）。本番の台本とは混ぜない |
 | `params/*.yml` | 実機で合わせる値の**正本**。`params/presets/` は試走会ごとの値ひとそろい |
 | `tools/params/` | パラメータ調整GUI（`make params`）と yml → C++ の生成（`gen.py`）。PCで動くだけ |
+| `tools/rallyroute/` | ETラリーのゲート配置と経路計算（`make rally` のGUI、`route.py` のCLI）。決めた配置は `src/Plans/Rally.cpp` へ書き戻す |
 | `tools/calib/` | 誤差のキャリブレーション（`make calib`）。実機で測ったずれから補正値を計算して params/*.yml へ書き戻す |
 | `tools/sim/` | 走行シミュレータ（`make sim`・GUIの地図）。`app.cpp` と `src/` をそのままPCでビルドし、SPIKE API（`fake/`）だけ差し替える |
 

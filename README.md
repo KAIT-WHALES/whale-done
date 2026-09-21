@@ -45,6 +45,7 @@ Make や Docker の入れ方、ビルドや書き込みで詰まったときは�
 ├── tools/
 │   ├── params/       # パラメータ調整GUI（make params）
 │   ├── calib/        # 誤差のキャリブレーション（make calib）
+│   ├── rallyroute/   # ETラリーのゲート配置と経路計算（make rally）
 │   └── sim/          # 走行シミュレータ（make sim）
 └── doc/
     ├── setup.md      # Make / Docker の導入

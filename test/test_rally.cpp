@@ -28,39 +28,39 @@ int main() {
   using kait::headingTo;
   using kait::distanceTo;
   using kait::buildRoute;
-  using kait::kFieldMaxMm;
+  using kait::kFieldMaxXMm;
+  using kait::kFieldMaxYMm;
 
-  // 格子番号 → mm。G1-1が原点
-  assert(nearlyPoint(gridToMm(1, 1, true), {0, 0}));
-  assert(nearlyPoint(gridToMm(5, 5, true), {1000, 1000}));
+  // 格子番号 → コース左下原点のmm座標（G1-1=(1056,1486)）。
+  assert(nearlyPoint(gridToMm(1, 1, true), {1056, 1486}));
+  assert(nearlyPoint(gridToMm(1, 5, true), {1056, 486}));
+  assert(nearlyPoint(gridToMm(5, 5, true), {2056, 486}));
 
-  // Rコースは鏡像（xを6-xで反転）
-  assert(nearlyPoint(gridToMm(1, 1, false), {1000, 0}));
-  assert(nearlyPoint(gridToMm(5, 1, false), {0, 0}));
+  // Rコースもコース左下原点（G1-1=(674,1486)）。
+  assert(nearlyPoint(gridToMm(1, 1, false), {674, 1486}));
+  assert(nearlyPoint(gridToMm(5, 1, false), {1674, 1486}));
 
   // 斜め隣は250√2 ≈ 353.55mm
   assert(nearly(distanceTo(gridToMm(1, 1, true), gridToMm(2, 2, true)), 353.55, 0.01));
 
-  // headingTo: 縦(+y)が0度、左まわりが正。格子は x=右・y=下（コース図と同じ）なので、
-  // 下(+y)を向いて立つと右(+x)は左手側＝+90度、左(-x)は右手側＝-90度
+  // headingTo: 方位0が上（+Y）、左まわりが正。右（+X）は-90度。
   assert(nearly(headingTo({0, 0}, {0, 100}), 0.0));
-  assert(nearly(headingTo({0, 0}, {100, 0}), 90.0));
-  assert(nearly(headingTo({0, 0}, {-100, 0}), -90.0));
-  // 真後ろは+180/-180のどちらでもよい
-  assert(nearly(std::fabs(headingTo({0, 0}, {0, -100})), 180.0));
+  assert(nearly(headingTo({0, 0}, {100, 0}), -90.0));
+  assert(nearly(headingTo({0, 0}, {-100, 0}), 90.0));
+  assert(nearly(headingTo({0, 0}, {0, -100}), 180.0));
 
   // passAxis: 横ゲート(y1==y2)は縦方向、縦ゲート(x1==x2)は横方向
   assert(nearlyPoint(passAxis({2, 5, 3, 5}), {0, 1}));
   assert(nearlyPoint(passAxis({5, 3, 5, 4}), {1, 0}));
 
   // ゲート中心
-  assert(nearlyPoint(gateCenter({2, 5, 3, 5}, true), {375, 1000}));
+  assert(nearlyPoint(gateCenter({2, 5, 3, 5}, true), {1431, 486}));
 
-  // clampToField: 格子＋帯（-180〜1180）の中はそのまま、外は縁に収める
+  // clampToField: 走行領域（0〜2730, 0〜3630）の外は縁に収める
   using kait::clampToField;
   assert(nearlyPoint(clampToField({375, 800}), {375, 800}));
-  assert(nearlyPoint(clampToField({375, 1200}), {375, 1180}));
-  assert(nearlyPoint(clampToField({-300, 1300}), {-180, 1180}));
+  assert(nearlyPoint(clampToField({375, 3700}), {375, 3630}));
+  assert(nearlyPoint(clampToField({-300, 3700}), {0, 3630}));
 
   // buildRoute
   const Gate gates[3] = {
@@ -76,24 +76,21 @@ int main() {
   const std::vector<Point> route = buildRoute(gates, kLaps, start, /*leftCourse=*/true, kRunOutMm);
   assert(static_cast<int>(route.size()) == kLaps * 6);
 
-  // 同じゲートの入口と出口の距離は、外側の点が格子＋帯（0〜1180）に収まっていれば 2*runOutMm。
-  // gates[2]{1,2,2,2}は中心y=250で、候補{50,450}はどちらも収まる。
+  // 同じゲートの入口と出口の距離は、外側の点が走行領域に収まっていれば 2*runOutMm。
+  // gates[2]{1,2,2,2}は中心{1181,1236}で、候補{1181,1036}と{1181,1436}はどちらも収まる。
   assert(nearly(distanceTo(route[4], route[5]), 2 * kRunOutMm, 1e-6));
 
-  // gates[0]{2,5,3,5}は行5（末尾の行）のゲートで、中心{375,1000}に対しy方向の通過軸なので
-  // 候補は{375,800}と{375,1200}。1200は格子＋帯の外（最大1180）なのでクランプされ、
-  // 入口・出口の距離は 2*runOutMm より短くなる。
-  assert(nearly(distanceTo(route[0], route[1]), kFieldMaxMm - 800.0, 1e-6));
+  // gates[0]{2,5,3,5}は中心{1431,486}で、y方向の通過軸なので候補は{1431,286}と{1431,686}。
+  // どちらも走行領域（0〜3630）の中なので、入口・出口の距離は 2*runOutMm のまま。
+  assert(nearly(distanceTo(route[0], route[1]), 2 * kRunOutMm, 1e-6));
 
-  // 入口(route[0])は現在地(start)から近い側。startは(0,0)なので近いのは{375,800}
-  // （こちらは格子＋帯の中なのでクランプされない）。
-  assert(nearlyPoint(route[0], {375, 800}));
-  assert(nearlyPoint(route[1], {375, kFieldMaxMm}));
+  // 入口(route[0])は現在地(start)から近い側。startは(0,0)なので近いのは{1431,286}。
+  assert(nearlyPoint(route[0], {1431, 286}));
+  assert(nearlyPoint(route[1], {1431, 686}));
 
-  // LコースとRコースでxが鏡像になっている
+  // Rコースは格子の原点が変わる（G1-1のxが1056→674）。ゲート1の中心xは1431→1049。
   const std::vector<Point> routeR = buildRoute(gates, kLaps, start, /*leftCourse=*/false, kRunOutMm);
-  // Rコースはxが反転する（6-x）。ゲート1中心のxは 375 → 1000-375=625
-  assert(nearlyPoint(routeR[0], {625, 800}));
+  assert(nearlyPoint(routeR[0], {1049, 286}));
 
   std::printf("test_rally: OK\n");
   return 0;

@@ -9,6 +9,7 @@ FORCE ?= 0
 UPLOAD_DO_BUILD ?= 0
 SKIP_USB_SETUP ?= 0
 PARAMS_PORT ?= 8765
+RALLY_PORT ?= 8766
 # 8766 は ETラリーのゲート配置GUI（別ブランチの make rally）が使う予定なので空けてある
 CALIB_PORT ?= 8767
 
@@ -100,7 +101,7 @@ RUN_DIRECT = [ "$(IN_DOCKER)" = "1" ] || [ "$(USE_DOCKER)" = "0" ]
 # 失敗時はコンパイラ行を出さず、error / fatal / No rule だけ（ヒットしなければ末尾）
 SHOW_BUILD_ERRORS = echo "build failed. 全文: build.log"; grep -E 'fatal error:|: error:|undefined reference|No rule to make target' build.log || tail -n 20 build.log
 
-.PHONY: help detail docker-image native-setup usb-setup build test params params-gen calib sim clean clean-cache upload sync-drivers
+.PHONY: help detail docker-image native-setup usb-setup build test params params-gen calib rally sim clean clean-cache upload sync-drivers
 
 help:
 	@echo "コマンド一覧:"
@@ -135,6 +136,7 @@ detail:
 	@echo "  APP_IMG=<name>            SPIKE-RT のプロジェクト名（既定: このディレクトリ名）"
 	@echo "  SKIP_USB_SETUP=1          make upload 時の usb-setup.bat 自動実行を省略する"
 	@echo "  PARAMS_PORT=<port>        make params のポート（既定: 8765）"
+	@echo "  RALLY_PORT=<port>         make rally のポート（既定: 8766）"
 	@echo "  CALIB_PORT=<port>         make calib のポート（既定: 8767）"
 	@echo ""
 	@echo "使い方:"
@@ -189,6 +191,7 @@ build: docker-image native-setup params-gen
 	@if [ "$(IN_DOCKER)" = "1" ]; then \
 		mkdir -p "$(FAST_DIR)"; \
 		rm -rf "$(FAST_DIR)/src"; \
+		rm -rf "$(FAST_DIR)/build"; \
 		cp -a "$(PROJECT_SRC)/app.cpp" "$(PROJECT_SRC)/app.cdl" "$(PROJECT_SRC)/app.cfg" "$(PROJECT_SRC)/app.h" "$(PROJECT_SRC)/Makefile.inc" "$(FAST_DIR)/"; \
 		cp -a "$(PROJECT_SRC)/src" "$(FAST_DIR)/"; \
 		for d in $$(find "$(FAST_DIR)/build" -name '*.d' 2>/dev/null); do \
@@ -259,6 +262,17 @@ params:
 		$(MAKE) --no-print-directory docker-image USE_DOCKER=1 && \
 		$(DOCKER_COMPOSE) run --rm -p 127.0.0.1:$(PARAMS_PORT):$(PARAMS_PORT) builder \
 			python3 tools/params/params.py --host 0.0.0.0 --port $(PARAMS_PORT) --no-browser; \
+	fi
+
+# ETラリーのゲート配置GUI（格子を押してゲートを置き、経路を計算する）
+rally:
+	@if python3 -c "" >/dev/null 2>&1; then \
+		python3 tools/rallyroute/gui.py --port $(RALLY_PORT); \
+	else \
+		echo "python3 が見つからないので Docker の中で起動します"; \
+		$(MAKE) --no-print-directory docker-image USE_DOCKER=1 && \
+		$(DOCKER_COMPOSE) run --rm -p 127.0.0.1:$(RALLY_PORT):$(RALLY_PORT) builder \
+			python3 tools/rallyroute/gui.py --host 0.0.0.0 --port $(RALLY_PORT) --no-browser; \
 	fi
 
 # 誤差のキャリブレーション（実機で測ったずれから補正値を計算して src へ書き戻す。tools/calib/）
