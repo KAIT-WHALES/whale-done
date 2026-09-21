@@ -9,6 +9,7 @@ FORCE ?= 0
 UPLOAD_DO_BUILD ?= 0
 SKIP_USB_SETUP ?= 0
 PARAMS_PORT ?= 8765
+RALLY_PORT ?= 8766
 # 8766 は ETラリーのゲート配置GUI（別ブランチの make rally）が使う予定なので空けてある
 CALIB_PORT ?= 8767
 
@@ -135,6 +136,7 @@ detail:
 	@echo "  APP_IMG=<name>            SPIKE-RT のプロジェクト名（既定: このディレクトリ名）"
 	@echo "  SKIP_USB_SETUP=1          make upload 時の usb-setup.bat 自動実行を省略する"
 	@echo "  PARAMS_PORT=<port>        make params のポート（既定: 8765）"
+	@echo "  RALLY_PORT=<port>         make rally のポート（既定: 8766）"
 	@echo "  CALIB_PORT=<port>         make calib のポート（既定: 8767）"
 	@echo ""
 	@echo "使い方:"
