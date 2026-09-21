@@ -100,16 +100,16 @@ class LinksTest(unittest.TestCase):
 
     def test_through_local_variable(self):
         # const int scanPower = ... kScanPower ...; → .spin(scanPower)
-        self.assertIn(("3_探索", "spin"), self.methods("src/Plans/Sumo.cpp", "kScanPower"))
+        self.assertIn(("3_探索_往路", "spin"), self.methods("src/Plans/Sumo.cpp", "kScanPower"))
 
     def test_through_helper_function(self):
         # .until(touchedLine, ...) の中で使う値
-        self.assertIn(("3_探索", "until"), self.methods("src/Plans/Sumo.cpp", "kIgnoreLineBelowDeg"))
+        self.assertIn(("3_探索_往路", "until"), self.methods("src/Plans/Sumo.cpp", "kLineValidFromDeg"))
 
     def test_inside_step_method(self):
         # src/Moves.cpp の turnTo の中の値は、turnTo を使う区間につながる
         self.assertIn(("2_姿勢補正", "turnTo"), self.methods("src/Moves.cpp", "kTurnBrake"))
-        self.assertIn(("1_ライントレース", "untilColor"), self.methods("src/Color.hpp", "kBlueMinH"))
+        self.assertIn(("8_直線_500mm", "untilColor"), self.methods("src/Color.hpp", "kBlueMinH"))
 
     def test_generated_step_names(self):
         steps = {u["step"] for u in self.uses[("src/Plans/Rally.cpp", "kStartGridX")]}

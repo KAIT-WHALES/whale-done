@@ -3,9 +3,20 @@
 #include <cstdarg>
 #include <cmath>
 
+extern "C" {
+#include <kernel.h>
+}
+
 namespace kait {
 
 namespace {
+
+// ギアを傷めないよう、アーム原点合わせは低出力で行う。
+constexpr int kArmHomingPower = 15;
+constexpr int kArmHomingSampleMs = 20;
+constexpr int kArmHomingStableMs = 200;
+constexpr int kArmHomingTimeoutMs = 3000;
+constexpr int kArmHomingMovementThresholdDeg = 1;
 
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
 constexpr double kWheelDiameterMm = 56.0;  // 車輪の直径 [mm]
@@ -20,9 +31,9 @@ constexpr bool kInvertHeading = false;
 // 試走会のたびに測り直す。測り方と計算は `make calib`（doc/calibration.md）。
 // 車輪が滑る・空転するぶん、同じカウント数でも実際に進む距離は毎回少しずれる。
 // メジャーの実測距離 ÷ 走行体が表示した距離 を入れる（滑っていれば1.0未満になる）。
-constexpr double kDistanceScale = 1.0;
+constexpr double kDistanceScale = 0.979092;
 // ジャイロの角度も同じようにずれる。実測の回転角 ÷ 走行体が表示した回転量 を入れる。
-constexpr double kHeadingScale = 1.0;
+constexpr double kHeadingScale =  1.018577;
 // ═════════════════════════════════════════════════════════════════
 
 Robot* g_robot = nullptr;
@@ -42,6 +53,14 @@ double normalizeDeg(double deg) {
   while (deg >= 180.0) deg -= 360.0;
   while (deg < -180.0) deg += 360.0;
   return deg;
+}
+
+double Robot::distanceScale() const {
+  return kDistanceScale;
+}
+
+double Robot::headingScale() const {
+  return kHeadingScale;
 }
 
 void Robot::update() {
@@ -71,6 +90,7 @@ void Robot::update() {
     const double movedMm =
         ((leftCount - prevLeftCount_) + (rightCount - prevRightCount_)) * 0.5 * kMmPerCount;
     travelledMm += std::abs(movedMm) * kDistanceScale;
+    forwardMm += movedMm * kDistanceScale;
     prevLeftCount_ = leftCount;
     prevRightCount_ = rightCount;
   }
@@ -78,6 +98,54 @@ void Robot::update() {
   stepMm = travelledMm - stepStartMm_;
   stepDeg = rotatedDeg - stepStartDeg_;
   stepSec = elapsedSec - stepStartSec_;
+}
+
+bool Robot::prepareForRun() {
+  if (preparationState_ == PreparationState::Ready) {
+    return true;
+  }
+  if (preparationState_ == PreparationState::Failed) {
+    return false;
+  }
+
+  print(
+      "アーム原点合わせ開始: 出力=-%d、最大時間=%dms\n",
+      kArmHomingPower,
+      kArmHomingTimeoutMs);
+
+  int previousEncoder = motor.getArmEncoder();
+  int stableMs = 0;
+  motor.setArmPower(-kArmHomingPower);
+
+  for (int elapsedMs = 0;
+       elapsedMs < kArmHomingTimeoutMs;
+       elapsedMs += kArmHomingSampleMs) {
+    dly_tsk(kArmHomingSampleMs * 1000);
+
+    const int currentEncoder = motor.getArmEncoder();
+    const int movement = std::abs(currentEncoder - previousEncoder);
+    if (movement <= kArmHomingMovementThresholdDeg) {
+      stableMs += kArmHomingSampleMs;
+    } else {
+      stableMs = 0;
+    }
+
+    if (stableMs >= kArmHomingStableMs) {
+      motor.setArmPower(0);
+      motor.resetArmEncoder();
+      preparationState_ = PreparationState::Ready;
+      print(
+          "アーム原点合わせ完了: 到達前=%d度、リセット後=0度\n",
+          currentEncoder);
+      return true;
+    }
+    previousEncoder = currentEncoder;
+  }
+
+  motor.setArmPower(0);
+  preparationState_ = PreparationState::Failed;
+  print("アーム原点合わせ失敗: 下限を検出できず走行を中止します。\n");
+  return false;
 }
 
 void Robot::startStep() {

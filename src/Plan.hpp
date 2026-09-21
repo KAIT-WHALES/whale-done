@@ -24,12 +24,19 @@ namespace kait {
 // 単位は「度(deg)」と「ミリメートル(mm)」と「秒」。ラジアンは出てこない。
 //
 // ---- どう走るか（1区間に1つ） ------------------------------------------
-//   .straight(power)              まっすぐ進む
+//   .straight(power)              まっすぐ進む（.straightByBoth と同じ。走り出しの向きを保つ）
+//   .straightByEncoder(power)     左右のエンコーダが同じだけ回るように直しながら進む
+//   .straightByGyro(power)        走り出しの向きをジャイロで保ちながら進む
+//   .straightByGyro(power, deg)   決めた向き（turnToと同じ絶対角）を保ちながら進む
+//   .straightByGyro(power, []{ ... })  向きが走る直前まで決まらないとき
+//   .straightByBoth(power)        合わせわざ。エンコーダとジャイロの両方で向きを見ながら進む
+//   .straightByBoth(power, deg)   同上。保つ向きを渡す（[]{ ... } でも渡せる）
 //   .lineTrace(power)             黒線をなぞって進む（既定：右エッジ）
 //   .lineTrace(power, Edge::Left) 黒線の反対側（左エッジ）をなぞって進む
 //   .lineTrace(power, edge, kp, ki, kd)  PID（src/Moves.cppの既定値）をこの区間だけ変える
 //                                        （きついカーブでpowerを下げるだけでは曲がりきれないときに使う）
 //   .spin(power)          その場で回る（+で右まわり / -で左まわり）
+//                         （回っている間に回転中心が前後へずれたぶんは自動で戻す。.turnTo も同じ）
 //   .turnTo(deg)          決めた向きに向き直る（0度＝前方）
 //   .turnTo([]{ ... })    向きが走る直前まで決まらないとき（探索の結果など）
 //   .armTo(deg)           アームを指定角度まで動かす（走行はしない。電源投入時が0度）
@@ -47,9 +54,16 @@ namespace kait {
 //   .untilColor({色, 色}, 変数)  並べたどれかの色を見つけた。見つけた色を変数に書く
 //   .untilColorCount(色, 本数)   指定した色の線をその本数だけ横切った
 //   .untilColorCount(色, []{ ... })  本数が走る直前まで決まらないとき
+//   .untilPastColor(色)          指定した色の線を抜けた（その色を続けて見たあと、黒を続けて見た。
+//                                黒がまとまって見えないときは、その色を見なくなって少し経ったら成立）
+//   .untilPastColor(色, 本数)    その本数だけ抜けた。線の手前ではなく「抜けた先」で
+//                                止めたいときに使う（マーカーの上をライントレースで
+//                                走り切るので、線と機体が平行になった状態で終われる）
+//   .untilPastColor(色, []{ ... })   本数が走る直前まで決まらないとき
 //   .untilNear()          距離センサに何か見えた（存在判定。距離のmm値は見ない。角度が定まらない探索向き）
 //   .untilNear(変数)      同上。見えたら変数を true にする（見えなければ false）
 //   .untilClose(mm)       距離センサの実測距離がその距離以下になった（正面から近づく接近向き）
+//   .untilArmStall()      アームが押し当たって止まった（目標角度に届かない押し当て向き）
 //   .until([]{ ... })     自作の終了条件（trueを返したら次の区間へ）
 //   ※ .turnTo() と .armTo() は「目標に着いたら止まる」が自動でつく。
 //     .turnTo() には「5秒たっても着かなければあきらめる」保険も自動でつく。
@@ -59,10 +73,13 @@ namespace kait {
 //   .onStart([]{ ... })   区間の開始時に1回だけ実行する
 //   .watch([]{ ... })     毎周期実行する（センサの記録など）
 //   .skipIf([]{ ... })    条件が真なら、この区間を飛ばす
+//   .keepMoving()         区間終了時に停止せず、次の走行区間へ連続する
+//                         （次の区間も走行動作を持つ場合だけ使う）
 //
 // ---- 走行体を触る -------------------------------------------------------
 //   自作の走り方・終了条件の中では robot() で走行体に触る。
 //     robot().stepMm / stepDeg / stepSec   この区間が始まってからの進み具合
+//     robot().forwardMm                    起動からの前後の移動量（前が+。バックすると減る）
 //     robot().headingDeg                   いまの向き（前が0度、左まわりで増える）
 //     robot().sonar.getRawDistance()       距離センサ [mm]（取れないと-1。getDistance と混ぜない）
 //     robot().color.getReflection()        カラーセンサの反射光
@@ -92,7 +109,14 @@ class Step {
   explicit Step(const char* name) : name_(name) {}
 
   // ── どう走るか（中身は src/Moves.cpp） ──
-  Step& straight(int power);
+  Step& straight(int power);           // まっすぐ進む（中身は .straightByBoth）
+  Step& straightByEncoder(int power);  // 左右のエンコーダをそろえて進む
+  Step& straightByGyro(int power);     // 走り出しの向きを保って進む
+  Step& straightByGyro(int power, double deg);                 // 決めた向きを保って進む
+  Step& straightByGyro(int power, std::function<double()> deg);  // 向きが走る直前まで決まらないとき
+  Step& straightByBoth(int power);     // 両方で向きを見て進む（合わせわざ）
+  Step& straightByBoth(int power, double deg);
+  Step& straightByBoth(int power, std::function<double()> deg);
   Step& lineTrace(int power, Edge edge = Edge::Right);
   Step& lineTrace(int power, Edge edge, double kp, double ki, double kd);  // PIDをその区間だけ変える
   Step& spin(int power);
@@ -111,20 +135,25 @@ class Step {
   Step& untilColor(std::vector<Color> colors, Color& found);
   Step& untilColorCount(Color color, int count);
   Step& untilColorCount(Color color, std::function<int()> count);
+  Step& untilPastColor(Color color, int count = 1);
+  Step& untilPastColor(Color color, std::function<int()> count);
   Step& untilNear();
   Step& untilNear(bool& found);
   Step& untilClose(double mm);
+  Step& untilArmStall();
   Step& until(Until condition, const char* reason = "自作の条件");
 
   // ── そのほか ──
   Step& onStart(std::function<void()> action);
   Step& watch(std::function<void()> action);
   Step& skipIf(Until condition);
+  Step& keepMoving();  // 区間終了時にモータを止めず、次の区間へ進む
 
   // ── ここから下は実行の仕組み（台本を書くだけなら読まなくてよい） ──
   const char* name() const { return name_.c_str(); }
   bool hasCondition() const { return !conditions_.empty(); }
   bool shouldSkip() const { return skip_ && skip_(); }
+  bool stopAtEnd() const { return stopAtEnd_; }
   void begin();
   // 1周期ぶん実行する。終わったなら、その理由を返す（続くなら nullptr）。
   const char* run();
@@ -141,6 +170,7 @@ class Step {
   std::vector<std::function<void()>> onStarts_;
   std::vector<std::function<void()>> watches_;
   Until skip_;
+  bool stopAtEnd_ {true};
 };
 
 // 区間を並べたもの。難所ひとつぶんの攻略手順にあたる。

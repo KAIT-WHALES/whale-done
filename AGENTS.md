@@ -71,10 +71,11 @@ docs: セットアップ手順を doc/setup.md に分離する
 `constexpr int|double|bool kName = 値;` の1行で書くこと。`make params` の画面に出るのは
 この形の値だけである（書き方は `doc/design/plan-guide.md` §12）。
 
-距離・角度・距離センサのずれ（`kDistanceScale` / `kHeadingScale` /
-`kStraightTrimPercent` / `kSonarBiasMm`）は手で決めない。実機で測って `make calib` に
-計算させる。「距離がずれる」「まっすぐ走らない」と相談されたら、まず
-`doc/calibration.md` の手順を示すこと。
+距離・角度・距離センサのずれ（`kDistanceScale` / `kHeadingScale` / `kSonarBiasMm`）は
+手で決めない。実機で測って `make calib` に計算させる。「距離がずれる」「回りすぎる」と
+相談されたら、まず `doc/calibration.md` の手順を示すこと。
+まっすぐ走らないという相談は別で、`straight()`（`.straightByBoth`）が向きを保つ側の話なので、
+固定の左右差を足す補正は作らないこと。
 
 ### 用語
 

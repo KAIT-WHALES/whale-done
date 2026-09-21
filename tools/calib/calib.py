@@ -19,8 +19,11 @@ src の「実機で合わせる値」へ書き戻す。
 
     kDistanceScale       (src/Robot.cpp) … 走った距離の倍率。車輪の滑りぶん
     kHeadingScale        (src/Robot.cpp) … 回った角度の倍率
-    kStraightTrimPercent (src/Moves.cpp) … まっすぐ走ったつもりで曲がっていくぶんの左右差
     kSonarBiasMm         (src/Moves.cpp) … untilClose が見る距離センサの読みのずれ
+
+まっすぐさ（走っている間に曲がるぶん）は補正値を書かない。straight() が
+.straightByBoth でジャイロを見ながら向きを保つので、左右差は走りながら直っている。
+測った曲がりは「保ててるか」の確認として画面に出すだけ。
 
 実機で読む値（回った角度・止まった位置）を測るための A4 の型紙は tools/calib/sheet.html。
 この画面の「型紙を印刷」から開ける（http://localhost:8767/sheet）。等倍で印刷して使う。
@@ -52,12 +55,11 @@ STORE = HERE / "measurements.json"
 TARGETS = {
     "distanceScale": ("src/Robot.cpp", "kDistanceScale"),
     "headingScale": ("src/Robot.cpp", "kHeadingScale"),
-    "trimPercent": ("src/Moves.cpp", "kStraightTrimPercent"),
     "sonarBiasMm": ("src/Moves.cpp", "kSonarBiasMm"),
 }
 
-# 走行体の寸法の既定値。トレッド（左右の車輪の間隔）は曲がりから左右差を出すのに使う。
-DEFAULT_TREAD_MM = 120.0  # tools/sim/World.cpp の kTreadMm と同じ暫定値
+# 1m走るあいだにこれだけ曲がっていたら、向きを保ちきれていないとみなす [度/m]
+STRAIGHT_VEER_LIMIT_DEG = 2.0
 
 # これより読みがばらつく距離センサは、固定のずれを足しても直らない
 # （doc/team/引き継ぎ_距離の信頼性判定.md）
@@ -96,6 +98,7 @@ def parse_log(text):
                     "cmdMm": float(fields["cmdMm"]),
                     "shownMm": float(fields["shownMm"]),
                     "veerDeg": float(fields.get("veerDeg", 0.0)),
+                    "scale": float(fields["scale"]) if "scale" in fields else None,
                     "actualMm": None,
                 })
             elif kind == "spin":
@@ -103,6 +106,7 @@ def parse_log(text):
                     "trial": int(fields["trial"]),
                     "cmdDeg": float(fields["cmdDeg"]),
                     "shownDeg": float(fields["shownDeg"]),
+                    "scale": float(fields["scale"]) if "scale" in fields else None,
                     "actualDeg": None,
                 })
             elif kind == "sonar":
@@ -192,18 +196,58 @@ def scatter_warnings(fit, what):
     return warnings
 
 
+def raw_pairs(rows, shown_key, actual_key, current_scale):
+    """（補正を外した表示, 実測）の並び。
+
+    走行体が表示する値には、そのとき入っていた倍率がすでに掛かっている。ログに scale が
+    あればそれで割って生の値に戻す（無ければ、いまの倍率で測ったものとみなす）。
+    こうしないと、補正を入れたあとに同じログを計算し直したとき、倍率を二重に掛けてしまう。
+    """
+    pairs = []
+    for row in rows:
+        shown, actual = row.get(shown_key), row.get(actual_key)
+        scale = row.get("scale")
+        if scale in (None, 0):
+            scale = current_scale or 1.0
+        if shown is None or actual is None:
+            continue
+        pairs.append((shown / scale, actual))
+    return pairs
+
+
+def measured_ratios(rows, shown_key, actual_key):
+    """実測 ÷ 表示（画面に出す説明用。補正を外す前の、そのとき見えていた比）。"""
+    return [row[actual_key] / row[shown_key] for row in rows
+            if row.get(shown_key) and row.get(actual_key)]
+
+
+def scale_detail(rows, fit, shown_key, actual_key, current_scale):
+    ratios = measured_ratios(rows, shown_key, actual_key)
+    measured = mean(ratios) if ratios else 1.0
+    scales = {row.get("scale") for row in rows if row.get(shown_key) and row.get(actual_key)}
+    known = {s for s in scales if s is not None}
+    if known and known != {current_scale}:
+        measured_at = "、".join(f"{s:.4f}" for s in sorted(known))
+        note = f"（倍率 {measured_at} のときに測ったログ）"
+    else:
+        note = ""
+    return (f"実測÷表示 = {measured:.4f}{note}"
+            f"（試行ごとのばらつき σ={sd(ratios) * 100:.2f}%）" if ratios else
+            f"倍率 {fit['ratio']:.4f}")
+
+
 def distance_result(rows, current_scale):
     """走った距離の倍率。表示はいまの kDistanceScale が掛かった後の値なので、掛け合わせる。"""
-    fit = fit_scale([(r.get("shownMm"), r.get("actualMm")) for r in rows])
+    fit = fit_scale(raw_pairs(rows, "shownMm", "actualMm", current_scale))
     if fit is None:
         return None
     return {
         "name": "kDistanceScale",
         "current": current_scale,
-        "value": current_scale * fit["ratio"],
+        "value": fit["ratio"],
         "unit": "倍",
         "n": fit["n"],
-        "detail": f"実測÷表示 = {fit['ratio']:.4f}（試行ごとのばらつき σ={fit['ratioSd'] * 100:.2f}%）",
+        "detail": scale_detail(rows, fit, "shownMm", "actualMm", current_scale),
         "residual": f"補正しても残る誤差は 1m あたり ±{fit['ratioSd'] * 1000:.0f}mm 程度",
         "warnings": scatter_warnings(fit, "距離"),
     }
@@ -211,75 +255,46 @@ def distance_result(rows, current_scale):
 
 def heading_result(rows, current_scale):
     """回った角度の倍率。距離と同じ考え方。"""
-    fit = fit_scale([(r.get("shownDeg"), r.get("actualDeg")) for r in rows])
+    fit = fit_scale(raw_pairs(rows, "shownDeg", "actualDeg", current_scale))
     if fit is None:
         return None
     return {
         "name": "kHeadingScale",
         "current": current_scale,
-        "value": current_scale * fit["ratio"],
+        "value": fit["ratio"],
         "unit": "倍",
         "n": fit["n"],
-        "detail": f"実測÷表示 = {fit['ratio']:.4f}（試行ごとのばらつき σ={fit['ratioSd'] * 100:.2f}%）",
+        "detail": scale_detail(rows, fit, "shownDeg", "actualDeg", current_scale),
         "residual": f"補正しても残る誤差は 90度あたり ±{fit['ratioSd'] * 90:.1f}度 程度",
         "warnings": scatter_warnings(fit, "角度"),
     }
 
 
-def trim_result(rows, current_trim, tread_mm, straight_power):
-    """まっすぐ走ったのに曲がっていくぶんを、左右のパワーの差[%]にする。
+def straightness_note(rows):
+    """まっすぐ走れているかの確認。補正値は出さない（走りながら直しているので）。
 
-    差動2輪なので、右を (1+t) 倍・左を (1-t) 倍にすると、距離 d 走る間に
-    Δθ = 2·t·d / トレッド だけ向きが変わる（Δθ はラジアン）。
-    測った曲がり Δθ はいまの左右差そのものなので、t = Δθ·トレッド/(2d) を引けば打ち消せる。
+    straight() は .straightByBoth（src/Moves.cpp）で走り出しの向きを保つ。左右のモータの
+    差は走りながら打ち消されるので、ここで測るのは「保ててるか」だけ。保ててないなら
+    出力で補うのではなく、ハードの取り付けか src/Moves.cpp の kStraightKp などを見る。
     """
-    usable = [r for r in rows if r.get("veerDeg") is not None]
-    if not usable or tread_mm <= 0.0:
-        return None
-    fractions = []
     veers = []
-    for r in usable:
+    for r in rows:
         distance = r.get("actualMm") or r.get("shownMm") or r.get("cmdMm")
-        if not distance:
+        if r.get("veerDeg") is None or not distance:
             continue
-        fractions.append(math.radians(r["veerDeg"]) * tread_mm / (2.0 * distance))
         veers.append(r["veerDeg"] * 1000.0 / distance)  # 1mあたりの曲がり [度]
-    if not fractions:
+    if not veers:
         return None
 
-    delta_percent = -100.0 * mean(fractions)
-    value = current_trim + delta_percent
-    warnings = []
-    if len(fractions) < 2:
-        warnings.append("曲がりの試行が1回しかありません。向きは揺れるので2回以上測ってください。")
-    if sd(veers) > max(1.0, abs(mean(veers))):
-        warnings.append(
-            f"曲がり方が試行ごとにばらついています（1mあたり {', '.join(f'{v:+.1f}度' for v in veers)}）。"
-            "左右のモータの差ではなく、床やスタートのぶれかもしれません。"
-        )
-    if abs(mean(veers)) < 0.5:
-        warnings.append(
-            f"曲がりが1mで {mean(veers):+.1f}度 しかありません。測り方のぶれと区別できないので、"
-            "いまの値のままにしておくほうが安全です。"
-        )
-    if abs(value) > 5.0:
-        warnings.append(
-            f"左右差が {value:+.1f}% になります。ここまで大きいならモータ・タイヤ・車軸の"
-            "取り付けを先に見てください（出力で補うと、まっすぐの速さが左右で食い違ったままになります）。"
-        )
-    return {
-        "name": "kStraightTrimPercent",
-        "current": current_trim,
-        "value": value,
-        "unit": "%",
-        "n": len(fractions),
-        "detail": (f"1m走るごとに {mean(veers):+.1f}度 曲がっている"
-                   f"（トレッド{tread_mm:.0f}mm として左右差 {delta_percent:+.2f}%）"),
-        "residual": (f"パワー{straight_power}では平均で出力±{abs(straight_power * value / 100.0):.2f}"
-                     "ぶんの差になる（1未満のぶんは周期をまたいでためて効かせる）。"
-                     "1回で0にはならないので、書き戻して走らせ、また測って詰める"),
-        "warnings": warnings,
-    }
+    average = mean(veers)
+    text = (f"まっすぐさ: 1m走るごとに {average:+.1f}度 曲がっている"
+            f"（{len(veers)}回ぶん。ばらつき σ={sd(veers):.1f}度）")
+    if abs(average) < STRAIGHT_VEER_LIMIT_DEG:
+        return text + "。straight() が向きを保てているので、直すところはない。"
+    return (text + f"。1mで{STRAIGHT_VEER_LIMIT_DEG:.0f}度を超えているので、"
+            "straight()（.straightByBoth）が向きを保ちきれていない。"
+            "車輪やモータの取り付け、タイヤのへたり、src/Moves.cpp の kStraightKp を見直す"
+            "（左右のパワーを固定でずらす補正は入れない。走りながら直すほうが確実）。")
 
 
 def sonar_result(rows, current_bias):
@@ -364,15 +379,11 @@ def firmware_value(rel, name, default=None):
 
 
 def results(data):
-    """測定値 data から、補正値の提案を並べる。"""
+    """測定値 data から、補正値の提案と、補正値にしない確認（notes）を並べる。"""
     current = current_values()
-    tread = float(data.get("treadMm") or DEFAULT_TREAD_MM)
-    power = int(data.get("straightPower")
-                or firmware_value("src/Plans/Calib.cpp", "kCalibStraightPower", 40))
     found = [
         ("distanceScale", distance_result(data.get("straight", []), current["distanceScale"])),
         ("headingScale", heading_result(data.get("spin", []), current["headingScale"])),
-        ("trimPercent", trim_result(data.get("straight", []), current["trimPercent"], tread, power)),
         ("sonarBiasMm", sonar_result(data.get("sonar", []), current["sonarBiasMm"])),
     ]
     out = []
@@ -384,7 +395,8 @@ def results(data):
         result["path"] = rel
         result["changed"] = abs(result["value"] - result["current"]) > 1e-9
         out.append(result)
-    return {"results": out, "current": current, "treadMm": tread, "straightPower": power}
+    notes = [note for note in [straightness_note(data.get("straight", []))] if note]
+    return {"results": out, "notes": notes, "current": current}
 
 
 # ---------------------------------------------------------------- 保存 --
@@ -392,8 +404,7 @@ def results(data):
 
 def load_measurements():
     if not STORE.exists():
-        return {"venue": "", "treadMm": DEFAULT_TREAD_MM, "straight": [], "spin": [], "sonar": [],
-                "history": []}
+        return {"venue": "", "straight": [], "spin": [], "sonar": [], "history": []}
     try:
         data = json.loads(STORE.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -401,7 +412,6 @@ def load_measurements():
     for key in ("straight", "spin", "sonar", "history"):
         data.setdefault(key, [])
     data.setdefault("venue", "")
-    data.setdefault("treadMm", DEFAULT_TREAD_MM)
     return data
 
 
@@ -417,6 +427,7 @@ def save_measurements(data):
 def apply_to_source(keys, data):
     """提案値のうち keys にあるものを src へ書き戻し、何をしたかを measurements.json に残す。"""
     computed = {r["key"]: r for r in results(data)["results"]}
+    current = current_values()
     unknown = [k for k in keys if k not in computed]
     if unknown:
         raise CalibError(f"計算できていない値は書き戻せません: {', '.join(unknown)}")
@@ -430,6 +441,17 @@ def apply_to_source(keys, data):
         changes.append({"path": rel, "name": name, "value": f"{value}"})
         applied[name] = value
     saved = params.save(changes)
+
+    # 測定したときの倍率を行に書き込んでおく（ログに scale が無い古い行のため）。
+    # これが無いと、書き戻したあとに同じ行を計算し直したとき倍率を二重に掛けてしまう。
+    before = {"distanceScale": ("straight", current["distanceScale"]),
+              "headingScale": ("spin", current["headingScale"])}
+    for key in keys:
+        if key in before:
+            table, was = before[key]
+            for row in data.get(table, []):
+                if row.get("scale") is None:
+                    row["scale"] = was
 
     store = save_measurements(data)
     store["history"].append({
@@ -448,10 +470,12 @@ def report(data=None):
     """端末に計算結果を出す（--report）。"""
     data = data or load_measurements()
     model = results(data)
-    if not model["results"]:
+    if not model["results"] and not model["notes"]:
         print("測定値がありません。make calib の画面で走行体のログを貼ってください"
               f"（測定値の置き場所: {STORE.relative_to(ROOT)}）。")
         return
+    for note in model["notes"]:
+        print(note)
     for r in model["results"]:
         mark = "→" if r["changed"] else "＝"
         print(f"{r['name']:<22} {r['current']:.4f} {mark} {r['value']:.4f} {r['unit']}"

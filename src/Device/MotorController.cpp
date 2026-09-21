@@ -23,6 +23,10 @@ void MotorController::holdArm() {
     ArmMotor.hold();
 }
 
+void MotorController::resetArmEncoder() {
+    ArmMotor.resetCount();
+}
+
 int32_t MotorController::getRightEncoder() {
     return rightMotor.getCount();
 }
@@ -37,4 +41,3 @@ int32_t MotorController::getArmEncoder() {
 
 
 }
-
