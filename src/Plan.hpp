@@ -24,7 +24,7 @@ namespace kait {
 // 単位は「度(deg)」と「ミリメートル(mm)」と「秒」。ラジアンは出てこない。
 //
 // ---- どう走るか（1区間に1つ） ------------------------------------------
-//   .straight(power)              まっすぐ進む（補正なし。左右のモータに同じ出力を出すだけ）
+//   .straight(power)              まっすぐ進む（.straightByBoth と同じ。走り出しの向きを保つ）
 //   .straightByEncoder(power)     左右のエンコーダが同じだけ回るように直しながら進む
 //   .straightByGyro(power)        走り出しの向きをジャイロで保ちながら進む
 //   .straightByGyro(power, deg)   決めた向き（turnToと同じ絶対角）を保ちながら進む
@@ -109,7 +109,7 @@ class Step {
   explicit Step(const char* name) : name_(name) {}
 
   // ── どう走るか（中身は src/Moves.cpp） ──
-  Step& straight(int power);
+  Step& straight(int power);           // まっすぐ進む（中身は .straightByBoth）
   Step& straightByEncoder(int power);  // 左右のエンコーダをそろえて進む
   Step& straightByGyro(int power);     // 走り出しの向きを保って進む
   Step& straightByGyro(int power, double deg);                 // 決めた向きを保って進む

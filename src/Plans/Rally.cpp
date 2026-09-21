@@ -48,8 +48,12 @@ constexpr double kStartGridX = 5.0 + kBlackLineToGridMm / kGridPitchMm;
 // なった（doc/delivery.md 手順7）ので、1.基準取り直しはスタート側の青線（赤エリアの前）で
 // 止まるようになり、以前の3.6（デリバリーがガレージ側を向いていたころの値）から変わった。
 // デリバリーの終了位置はボトルの色によらず同じなので、この値が色で変わることはない。
+// 0.76 から測り直したのは、直進が向き直りの目標角を保つようになったため。それまでは
+// 直進の狙いが目標から平均3.9度ずれていて、この値のズレをたまたま打ち消していた。
+// いまはズレが0.4度なので、停止位置がそのまま効く（シミュレータの実測はLコース2.04 /
+// Rコース2.03。tools/sim/test_sim.py の test_rally_reaches_the_dango がこのズレを見ている）。
 // 試走会で実測して差し替える。
-constexpr double kStartGridY = 0.76;
+constexpr double kStartGridY = 2.03;
 
 // 基準方位を記録するとき走行体が向いている方向。縦の+y（コース図の下＝格子の5行目の側）を
 // 向いていれば 0、上を向いていれば 180。デリバリーは青エリアの前の青線をスタート側（上）へ
@@ -134,9 +138,12 @@ void makeRallyPlan(Plan& plan) {
         .skipIf(deadlineOver)
         .turnTo([h] { return normalizeDeg(gFieldZeroDeg + h); });
 
+    // 直進は、直前の向き直りと同じ目標角を渡して走る。向き直りは許容誤差(9度)の
+    // 手前で終わるので、そのときの向きをそのまま保つと誤差が固定されてしまう。
+    // 目標角を渡せば、走りながらその向きへ寄せていく。
     plan.step(straightName)
         .skipIf(deadlineOver)
-        .straight(kDrivePower)
+        .straightByBoth(kDrivePower, [h] { return normalizeDeg(gFieldZeroDeg + h); })
         .untilMm(d)
         .untilSec(insuranceSec(d));
   }
@@ -147,7 +154,11 @@ void makeRallyPlan(Plan& plan) {
       .turnTo([] { return normalizeDeg(gFieldZeroDeg + robot().courseSign() * kDepartureHeadingOffsetDeg); });
 
   plan.step("4_離脱_直進")
-      .straight(kDrivePower)
+      .straightByBoth(kDrivePower,
+                      [] {
+                        return normalizeDeg(gFieldZeroDeg +
+                                            robot().courseSign() * kDepartureHeadingOffsetDeg);
+                      })
       .untilBlackLine()
       .untilSec(kDepartureMaxSec);
 

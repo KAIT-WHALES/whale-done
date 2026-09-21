@@ -342,7 +342,10 @@ Step& straightHolding(Step& step, int power, std::function<double()> deg, double
 }  // namespace
 
 Step& Step::straight(int power) {
-  return move([power] { robot().motor.setPower(power, power); });
+  // 合わせわざ（.straightByBoth）で走る。左右に同じ出力を出すだけだと、モータの個体差や
+  // 床のすべりで少しずつ曲がっていくため、走り出しの向きを保ちながら進む。
+  // 向きを指定したい／測り方を選びたいときだけ .straightByGyro などを名指しで使う。
+  return straightByBoth(power);
 }
 
 Step& Step::straightByEncoder(int power) {
