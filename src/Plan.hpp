@@ -159,9 +159,11 @@ class Step {
   const char* run();
 
  private:
+  // reason は台本の中に書いた文字列（const char*）をそのまま指す。std::string で
+  // 持つと区間ごとにヒープを食う（実機のヒープは32KBしかない。doc/design/memory.md）。
   struct Condition {
     Until check;
-    std::string reason;
+    const char* reason;
   };
 
   std::string name_;

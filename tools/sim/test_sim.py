@@ -78,6 +78,29 @@ class SimTest(unittest.TestCase):
                     self.assertTrue(lo - 100 <= end[1] <= hi + 100,
                                     f"{s['name']} がラリー場の外（x={end[1]:.0f}）で終わった")
 
+    def test_plan_fits_in_the_hub_heap(self):
+        # app.cpp の台本ぜんぶが、実機のヒープ（32KB）に収まること。
+        #
+        # 台本の組み立ては区間の名前・std::function・std::shared_ptr をヒープから取る。
+        # SPIKE-RT のヒープは drivers/newlib_stub.c の `#define HEAP_AREA_SIZE 32*1024`
+        # で固定されていて増やせない。足りなくなると組み立ての途中で落ちるので、
+        # 症状は「キャリブレーションが終わった直後に落ちる」になる（doc/design/memory.md）。
+        #
+        # ここで測れるのはPC（64ビット）での使用量なので、実機（32ビットARM）に直す。
+        #   ・ポインタが半分になるぶん、同じものが約0.55倍の大きさになる
+        #     （sizeof(Step) が x86-64 で176、Cortex-M4 で96）
+        #   ・確保1回ごとに、tlsfの管理領域と8バイト境界へのそろえで10バイトほど増える
+        result = sim.run(max_sec=1)
+        pc_bytes = result["meta"]["planHeapBytes"]
+        blocks = result["meta"]["planHeapCount"]
+        hub_bytes = 0.55 * pc_bytes + 10 * blocks
+        # 32KBぎりぎりまで使うと、Bluetoothシリアルなど他がヒープを取れなくなる。
+        # 区間を足していける余裕を残して、26KBを超えたらここで気づけるようにする。
+        self.assertLess(hub_bytes, 26 * 1024,
+                        f"台本の組み立てが実機のヒープ(32KB)に対して大きすぎる"
+                        f"（PCで{pc_bytes}バイト/{blocks}回 → 実機で約{hub_bytes / 1024:.1f}KB）。"
+                        f"doc/design/memory.md の減らし方を見ること")
+
     def test_only_plans_keeps_other_lines(self):
         app = "  kait::makeLapPlan(plan);\n  // kait::makeSamplePlan(plan);\n  kait::makeSumoPlan(plan);\n"
         out = sim.only_plans(app, {"Sumo"})
