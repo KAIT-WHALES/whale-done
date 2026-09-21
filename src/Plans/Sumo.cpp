@@ -133,18 +133,19 @@ constexpr int kPushPower = 50;
 //   アームの掃く幅（アーム幅70mm + ボトル直径66mm = 136mm）で、円の中のボトル（中心は円の中心
 //   ＝前181mmから150mm以内＝前31〜331mm）を覆う。3本（91〜271mm）だと、アーム先端が車軸より
 //   前にあるぶん、円の手前側が掃き残しになりうるので、後ろへ2本足して5本にしてある。
-//   外向きは、車軸が側 kSweepOutMm まで進む。円の遠い縁は側 425mm、左の黒線の右縁は側 569mm
-//   なので、アーム先端が黒線の手前に収まる長さにしてある。
+//   外向きは、車軸が側 kSweepOutMm まで進む。円の遠い縁は側 425mm なので、
+//   車体全体が土俵の外へ出てから旋回する。左の黒線の右縁は側 569mm なので、
+//   黒線に入らない範囲で止める。
 //   戻りは、外向きの終点から、側 -46mm（右ラインの少し向こう）まで進む。次の外向きのレーンで、
 //   円の近い縁のボトルもアーム先端より先に置くため。
 constexpr bool kSweepFallback = true;      // 見つからなかったとき代替フローを走る（false なら掃かずに左ラインへ渡るだけ）
-constexpr bool kSweepOnly = false;          // true: ソナー探索を飛ばして、往復走行だけを走る（単体テスト用。通常は false）
+constexpr bool kSweepOnly = true;          // ソナー探索を飛ばし、土俵全体を掃引して押し出す
 constexpr int kSweepPower = 50;
 constexpr int kSweepLanes = 5;             // レーンの本数。最後が外向きで終わるように奇数にする
 constexpr double kSweepLaneMm = 90.0;      // レーンの間隔（前端から後ろへ）
 constexpr double kSweepTopLaneMm = 271.0;  // 前端のレーンの位置（車軸の前方向[mm]。アーム先端が緑エリアに入らない上限）
-constexpr double kSweepOutMm = 430.0;      // 外向きのレーンで、車軸が進む距離
-constexpr double kSweepBackMm = 476.0;     // 2本目から先のレーン（戻り・外向きとも）で、車軸が進む距離
+constexpr double kSweepOutMm = 530.0;      // 外向きのレーンで、車体全体が土俵外へ出るまで車軸が進む距離
+constexpr double kSweepBackMm = 576.0;     // 2本目から先のレーン（戻り・外向きとも）で、車軸が進む距離
 constexpr double kSweepToLineMaxMm = 150.0;  // 最後のレーンのあと、左ラインを探して進む距離の上限
 // 出力を切ってから止まるまでに転がる距離。直進の距離からこの分を引く。これを見込まないと、
 // 前進のたびに転がった分が積み重なって、レーンが前へずれる（20mmで、上のレーンが約70mmずれる）。
