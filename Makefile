@@ -191,6 +191,7 @@ build: docker-image native-setup
 	@if [ "$(IN_DOCKER)" = "1" ]; then \
 		mkdir -p "$(FAST_DIR)"; \
 		rm -rf "$(FAST_DIR)/src"; \
+		rm -rf "$(FAST_DIR)/build"; \
 		cp -a "$(PROJECT_SRC)/app.cpp" "$(PROJECT_SRC)/app.cdl" "$(PROJECT_SRC)/app.cfg" "$(PROJECT_SRC)/app.h" "$(PROJECT_SRC)/Makefile.inc" "$(FAST_DIR)/"; \
 		cp -a "$(PROJECT_SRC)/src" "$(FAST_DIR)/"; \
 		for d in $$(find "$(FAST_DIR)/build" -name '*.d' 2>/dev/null); do \
