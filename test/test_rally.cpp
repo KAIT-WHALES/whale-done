@@ -88,9 +88,10 @@ int main() {
   assert(nearlyPoint(route[0], {1431, 286}));
   assert(nearlyPoint(route[1], {1431, 686}));
 
-  // Rコースは格子の原点が変わる（G1-1のxが1056→674）。ゲート1の中心xは1431→1049。
+  // Rコースは格子番号の原点をLと同じにして、xだけコース幅で折り返す（gridToMm）。
+  // ゲート1の中心xは 1431 → 2730-1431 = 1299。yは折り返さないので入口は同じ286。
   const std::vector<Point> routeR = buildRoute(gates, kLaps, start, /*leftCourse=*/false, kRunOutMm);
-  assert(nearlyPoint(routeR[0], {1049, 286}));
+  assert(nearlyPoint(routeR[0], {kait::kFieldWidthMm - 1431, 286}));
 
   std::printf("test_rally: OK\n");
   return 0;
