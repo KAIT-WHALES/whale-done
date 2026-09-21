@@ -31,9 +31,9 @@ constexpr bool kInvertHeading = false;
 // 試走会のたびに測り直す。測り方と計算は `make calib`（doc/calibration.md）。
 // 車輪が滑る・空転するぶん、同じカウント数でも実際に進む距離は毎回少しずれる。
 // メジャーの実測距離 ÷ 走行体が表示した距離 を入れる（滑っていれば1.0未満になる）。
-constexpr double kDistanceScale = 1.0;
+constexpr double kDistanceScale = 0.979092;
 // ジャイロの角度も同じようにずれる。実測の回転角 ÷ 走行体が表示した回転量 を入れる。
-constexpr double kHeadingScale =  1.020408;
+constexpr double kHeadingScale =  1.018577;
 // ═════════════════════════════════════════════════════════════════
 
 Robot* g_robot = nullptr;
