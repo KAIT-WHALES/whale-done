@@ -10,63 +10,9 @@ namespace kait {
 
 namespace {
 
-// ══ 実機で合わせる値 ═══════════════════════════════════════════════
-// 1. 移動（ライントレース）
-constexpr int kMovePower = 30;
-constexpr double kMoveMm = 190.0;
-
-// 3. ボトル探索（黒線に挟まれた180度を、止まらず旋回しながら1往復する）
-// 旋回は遅いほどソナーがボトルに滞在する時間が延びて、凹みが厚く出る。
-// ただし25はその場旋回の動き出し（実機で確かめた不感帯）ちょうどで、
-// 下げすぎると片輪だけ動く／まったく回らない。30はその少し上。
-constexpr int kScanPower = 30;
-constexpr double kMaxScanDeg = 180.0;   // 片道の上限。黒線が来なければここで折り返す／終える
-// 探索中の距離はTRAW（getRawDistance）で読む。DISTLは弱いエコーを-1に落とすので、
-// 曲面で黒ラベルのボトルが見えないことがある。
-// TRAW換算のmmは実測とのずれが大きいので、絶対値のしきい値で「近い／遠い」を判定しない。
-// ここで使うのは、同じ往復のサンプルどうしの比較（いちばん近い帯はどこか）だけ。
-constexpr double kDetectMaxMm = 1000.0;  // これより遠いエコーは土俵の外（壁など）とみなして捨てる
-// 黒線を「片道ぶん回りきった合図」として認めはじめる角度。
-// 探索を始める時点で走行体は黒線の上にいて、その場旋回でカラーセンサが描くのは
-// 回転中心のまわりの小さな円なので、少し回ったくらいではまだ線の上＝黒のまま。
-// ここが小さいと出だしで即座に成立してしまう。片道は180度なので、
-// その手前まで回ってからでないと合図として受け付けない。
-constexpr double kLineValidFromDeg = 120.0;
-
-// 3. 凹み（＝ボトル）の切り出し。sumo-probe-detect の findDentCenter と同じ手順。
-// ソナーのビームには幅があるので、ボトルは角度方向に幅のある「凹み」として現れる。
-// 最小値の角度をそのまま採ると、平らな凹みの底では最初に当たったサンプル（＝手前の端）が
-// 選ばれて中心から大きくずれる（あちらの実測で40度に置いたボトルが23度と出ていた）。
-constexpr double kDentTolMm = 5.0;  // 最短距離からこの差までを「凹みの底」とみなす
-constexpr int kDentGapDeg = 8;      // これ未満の切れ目は同じ凹みとして繋ぐ
-
-// 3. 向き直る角度の補正[度]。プラスで左へ、マイナスで右へ寄せる（headingDeg と同じ向き）。
-// ソナーの取付角と走行体の正面のずれを吸収する。実機で左へ5度行き過ぎたので -5。
-// 機体に固定のずれなので、探索を左右どちらにまわしても、L/Rコースどちらでも同じだけ効く。
-// （L/Rで逆にズレるなら原因は取付角ではなく探索方向がらみなので、
-//   scanDirSign を掛けて反転させる形に変えること）
-constexpr double kBearingOffsetDeg = -5.0;
-
-// 4. ボトルへの接近
-constexpr int kApproachPower = 60;
-constexpr double kApproachStopMm = 60.0;  // 距離センサでここまで近づいたら止まる（目標50mm+余裕10mm）
-constexpr double kApproachMaxMm = 400.0;  // 距離センサが不安定なときの保険
-
-// 6. 押し出し
-constexpr int kPushPower = 40;
-
-// 7〜9. ライン復帰（ゴールへ向かうため、左ラインの右エッジに乗る）
-constexpr int kCrossFieldPower = 40;
-constexpr double kLeaveRightLineMm = 50.0;  // 未発見時、右ラインから離れるまでは黒線を見ない
-// ponytail: 右ラインから左ラインまでの距離が未実測のための保険。試走会で実測して差し替える。
-constexpr double kCrossFieldMaxMm = 590.0;
-constexpr int kCrossLinePower = 30;
-// ponytail: カラーセンサと回転中心の距離が未実測のための暫定値（その距離＋線幅＋余裕のつもり）。
-// 下流へ向き直ったときセンサが線の向こう側（白）に来る長さにする。短すぎると手前側に落ちて
-// 右エッジを拾えない（なぞると線から離れていく）ので、迷ったら長めにする。
-constexpr double kCrossLineMm = 50.0;
-constexpr double kDownstreamDeg = 180.0;  // 下流（ガレージ側）＝基準の真後ろ
-// ═════════════════════════════════════════════════════════════════
+// 実機で合わせる値は params/Sumo.yml にある。
+// 編集は make params（ブラウザ）か params/Sumo.yml を直接。下のヘッダは make build が作り直す。
+#include "generated/Sumo.params.hpp"
 
 // 区間をまたいで使う値はここに置く。
 double sumoZeroDeg = 0.0;  // 相撲の基準の向き（団子の青の上で、黒ラインに沿って前を向いた向き）

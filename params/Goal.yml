@@ -1,0 +1,30 @@
+# ゴール（ガレージ）の台本（src/Plans/Goal.cpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# src/generated/Goal.params.hpp を作り直し、C++ 側はそれを読む。
+# ブラウザで編集するなら make params。
+title: "ゴール（ガレージ）の台本"
+file: "src/Plans/Goal.cpp"
+header: "src/generated/Goal.params.hpp"
+groups:
+  - params:
+      - name: "kTracePower"
+        type: "int"
+        value: 40
+      - name: "kToBlueMaxMm"
+        type: "double"
+        note: |
+          ponytail: 相撲で左ラインに着く位置から、ラップの終わりの青までの距離が未実測のための保険。
+          試走会で実測して差し替える。
+        value: 1000.0
+      - name: "kBlueToGarageMm"
+        type: "double"
+        note: |
+          ラップの終わりの青からガレージまで（およそ700mm）。
+          ponytail: 線がガレージの手前で終わっていて、なぞり続けると曲がってしまうなら、
+          線の終わりまでのライントレースと、残りの直進の2区間に分ける。
+        value: 700.0
+      - name: "kFinishHoldSec"
+        type: "double"
+        value: 5.0
+        comment: "3秒完全停止＋余裕"

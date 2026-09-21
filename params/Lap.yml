@@ -1,0 +1,137 @@
+# 周回の台本（src/Plans/Lap.cpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# src/generated/Lap.params.hpp を作り直し、C++ 側はそれを読む。
+# ブラウザで編集するなら make params。
+title: "周回の台本"
+file: "src/Plans/Lap.cpp"
+header: "src/generated/Lap.params.hpp"
+groups:
+  - params:
+      - name: "kLapTuneMode"
+        type: "int"
+        note: |
+          調整モードの切り替え。app.cppは変えず、この3つだけでB/A/本番を切り替える。
+          B(mode=1): 1区間ごとに3秒停止して距離と軽いPID確認。停止発進なので切り分け向き。
+          A(mode=2): 1〜N区間は本番通り連続走行し、N終了で停止。進入速度が本番と同じなので仕上げ向き。
+          本番(mode=0): 8区間を連続走行。調整が終わったらここに戻す。
+        value: 0
+        comment: "0:本番 / 1:B(3秒停止あり) / 2:A(Nまで連続)"
+      - name: "kLapTuneSteps"
+        type: "int"
+        value: 8
+        comment: "B・Aで走る区間数 1〜8"
+      - name: "kLapTunePauseSec"
+        type: "double"
+        value: 3.0
+        comment: "Bの区間間停止 [秒]"
+  - params:
+      - name: "kLapEnd1Mm"
+        type: "double"
+        note: |
+          区間の終了位置 [mm]。スタート地点からの走行距離（travelledMm）で見る。
+          前の区間を縮めても後の終了位置は動かない（間の区間が自動で伸びる）。
+          調整するのは kLapEnd* だけ。kSeg* は区間長の確認用表示（式なので編集不可）。
+        value: 520.0
+        comment: "1_直線の終了位置"
+      - name: "kLapEnd2Mm"
+        type: "double"
+        value: 990.0
+        comment: "2_厳しいカーブの終了位置"
+      - name: "kLapEnd3Mm"
+        type: "double"
+        value: 1350.0
+        comment: "3_直線の終了位置"
+      - name: "kLapEnd4Mm"
+        type: "double"
+        value: 1850.0
+        comment: "4_厳しいカーブの終了位置"
+      - name: "kLapEnd5Mm"
+        type: "double"
+        value: 2100.0
+        comment: "5_直線の終了位置"
+      - name: "kLapEnd6Mm"
+        type: "double"
+        value: 2550.0
+        comment: "6_厳しいカーブの終了位置"
+      - name: "kLapEnd7Mm"
+        type: "double"
+        value: 4500.0
+        comment: "7_緩いカーブの終了位置"
+      - name: "kLapEnd8Mm"
+        type: "double"
+        value: 5500.0
+        comment: "8_直線の終了位置（青未検知時の保険）"
+      - name: "kSeg1Mm"
+        type: "double"
+        expr: "kLapEnd1Mm"
+      - name: "kSeg2Mm"
+        type: "double"
+        expr: "kLapEnd2Mm - kLapEnd1Mm"
+      - name: "kSeg3Mm"
+        type: "double"
+        expr: "kLapEnd3Mm - kLapEnd2Mm"
+      - name: "kSeg4Mm"
+        type: "double"
+        expr: "kLapEnd4Mm - kLapEnd3Mm"
+      - name: "kSeg5Mm"
+        type: "double"
+        expr: "kLapEnd5Mm - kLapEnd4Mm"
+      - name: "kSeg6Mm"
+        type: "double"
+        expr: "kLapEnd6Mm - kLapEnd5Mm"
+      - name: "kSeg7Mm"
+        type: "double"
+        expr: "kLapEnd7Mm - kLapEnd6Mm"
+      - name: "kSeg8Mm"
+        type: "double"
+        expr: "kLapEnd8Mm - kLapEnd7Mm"
+  - params:
+      - name: "kStraightPower"
+        type: "int"
+        note: |
+          区間ごとのモータ出力（0〜100）。
+          元の出力50を基準に、直線は速く、緩いカーブは中間、厳しいカーブは遅くする。
+        value: 85
+      - name: "kGentleCurvePower"
+        type: "int"
+        value: 80
+      - name: "kSharpCurvePower"
+        type: "int"
+        value: 60
+  - params:
+      - name: "kStraightKp"
+        type: "double"
+        note: |
+          区間ごとのライントレースPID。
+          Kp: 現在のズレ、Ki: ズレの累積、Kd: ズレの変化への補正。
+        value: 0.25
+      - name: "kStraightKi"
+        type: "double"
+        value: 0.0
+      - name: "kStraightKd"
+        type: "double"
+        value: 0.01
+      - name: "kGentleCurveKp"
+        type: "double"
+        value: 0.3
+      - name: "kGentleCurveKi"
+        type: "double"
+        value: 0.0
+      - name: "kGentleCurveKd"
+        type: "double"
+        value: 0.01
+      - name: "kSharpCurveKp"
+        type: "double"
+        value: 0.45
+      - name: "kSharpCurveKi"
+        type: "double"
+        value: 0.0
+      - name: "kSharpCurveKd"
+        type: "double"
+        value: 0.01
+  - params:
+      - name: "kLapMaxSec"
+        type: "double"
+        value: 60.0
+        comment: "LAP全体の時間切れ保険 [秒]"

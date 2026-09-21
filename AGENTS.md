@@ -57,16 +57,37 @@ docs: セットアップ手順を doc/setup.md に分離する
 | `src/Calibration.cpp` | 走る前の明るさ測定とコース選択 |
 | `src/Device/` | SPIKEAPIのラッパ。壊れたとき以外は触らない |
 | `test/test_plan.cpp` | 区間の実行順序のテスト（`make test`、実機不要） |
-| `tools/params/` | パラメータ調整GUI（`make params`）。PCで動くだけでファームには入らない |
+| `params/*.yml` | 実機で合わせる値の**正本**。`params/presets/` は試走会ごとの値ひとそろい |
+| `tools/params/` | パラメータ調整GUI（`make params`）と yml → C++ の生成（`gen.py`）。PCで動くだけ |
 | `tools/sim/` | 走行シミュレータ（`make sim`・GUIの地図）。`app.cpp` と `src/` をそのままPCでビルドし、SPIKE API（`fake/`）だけ差し替える |
 
 `src/Device/` のラッパが使う SPIKE API を増やしたら、`tools/sim/fake/` の偽物にも足すこと
 （`make test` がシミュレータのビルドを確かめる）。コース画像 `tools/sim/course/` は、公式のコースPDF
 （50%縮尺）を `pdftoppm -r 25.4`（1画素=2mm）で書き出したもの。
 
-実機で合わせる値は、各ファイルの `// ══ 実機で合わせる値 ══` ブロックの中に
-`constexpr int|double|bool kName = 値;` の1行で書くこと。`make params` の画面に出るのは
-この形の値だけである（書き方は `doc/design/plan-guide.md` §12）。
+実機で合わせる値は `params/*.yml` に書くこと。台本（やファイル）ごとに1つの yml があり、
+**そこが値の正本**である。C++ のソースに `constexpr` を直に書き足さない。
+`make build` / `make test` / `make sim` が `params/*.yml` から
+`src/generated/*.params.hpp` を作り直し、各ファイルはそれを include している
+（生成物なので git には入れない）。
+
+値を1つ足すときは、対応する yml の `groups` に次の3〜5行を足すだけでよい。
+
+```yaml
+      - name: "kPushPower"
+        type: "int"          # int / double / bool
+        note: |              # 上の説明コメント（省いてよい）
+          押し当てるときの出力。
+        value: 40
+        comment: "0〜100"    # 行末コメント（省いてよい）
+```
+
+式（`kA * 2` など）は `value` の代わりに `expr: "kA * 2"` と書く。`make params` の画面では
+表示だけされ、編集はできない。yml の書き方は `params/README.md`、画面の使い方は
+`doc/design/plan-guide.md` §12。
+
+試走会ごとの値ひとそろいは `params/presets/*.yml` に保存できる（`make params` の
+「プリセット保存」「プリセット読込」）。
 
 ### 用語
 

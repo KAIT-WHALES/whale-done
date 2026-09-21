@@ -87,6 +87,7 @@
   .btn:disabled { opacity: .45; cursor: default; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   .btn.primary:hover:not(:disabled) { filter: brightness(1.08); }
+  select.btn { font: inherit; color: inherit; max-width: 220px; }
 
   /* ── 左の一覧と本文 ── */
   .layout { flex: 1; display: grid; grid-template-columns: 250px 1fr; min-height: 0; }
@@ -361,9 +362,13 @@
   <label class="toggle"><input id="onlyChanged" type="checkbox"> コミットから変えた値だけ</label>
   <span class="spacer"></span>
   <span id="status"></span>
-  <button id="reload" class="btn" title="エディタで書き換えたときなど、ファイルから読み直す">再読み込み</button>
+  <button id="reload" class="btn" title="エディタで params/*.yml を書き換えたときなど、ファイルから読み直す">再読み込み</button>
   <button id="discard" class="btn" disabled>元に戻す</button>
   <button id="save" class="btn primary" disabled title="Ctrl+S">保存</button>
+  <button id="presetSave" class="btn" title="いまの値ひとそろいを params/presets/ に保存する（試走会ごとに残せる）">プリセット保存</button>
+  <select id="presetLoad" class="btn" title="params/presets/ の値ひとそろいを読み込む">
+    <option value="">プリセット読込…</option>
+  </select>
   <button id="simToggle" class="btn" title="台本をPCで走らせて、コースの上で動きを見る">走行シミュレーション</button>
 </header>
 <div class="layout">
@@ -488,7 +493,7 @@ function renderNav() {
       },
         el("span", { class: "names" },
           el("span", { class: "t" }, file.title),
-          el("span", { class: "p" }, file.path.replace(/^src\//, ""))),
+          el("span", { class: "p" }, file.path.replace(/^params\//, ""))),
         unsaved ? el("span", { class: "badge unsaved", title: "保存していない変更" }, `未保存 ${unsaved}`) : null,
         fromHead ? el("span", { class: "badge fromhead", title: "コミットから変えた値の数" }, `±${fromHead}`) : null,
       ));
@@ -643,7 +648,19 @@ function renderStatus() {
   $("discard").disabled = !list.length;
 }
 
-function render() { renderNav(); renderMain(); renderStatus(); }
+function renderPresets() {
+  const sel = $("presetLoad");
+  const list = (model && model.presets) || [];
+  sel.replaceChildren(el("option", { value: "" }, list.length ? "プリセット読込…" : "プリセットなし"));
+  for (const p of list) {
+    const label = p.broken ? `${p.name}（読めません）` : (p.note ? `${p.name} — ${p.note}` : p.name);
+    const attrs = p.broken ? { value: p.name, disabled: "disabled" } : { value: p.name };
+    sel.append(el("option", attrs, label));
+  }
+  sel.value = "";
+}
+
+function render() { renderNav(); renderMain(); renderStatus(); renderPresets(); }
 
 // ── サーバとのやりとり ──
 let toastTimer = 0;
@@ -692,6 +709,59 @@ async function save() {
     renderStatus();
   }
 }
+
+// ── プリセット（試走会ごとの値ひとそろい） ──
+async function postJson(path, body) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Params-Token": TOKEN },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+function adopt(data) {
+  edits.clear();
+  model = data.model;
+  load.last = null;
+  render();
+  Sim.onModel();
+  Sim.onEdit();
+}
+
+$("presetSave").addEventListener("click", async () => {
+  const name = prompt("プリセットの名前（例: 2026-03-15_試走会L）");
+  if (!name) return;
+  const note = prompt("覚え書き（空でよい）") || "";
+  try {
+    const list = unsavedList();
+    const data = await postJson("/api/preset/save", {
+      name, note, changes: list.map(({ path, name, value }) => ({ path, name, value })),
+    });
+    adopt(data);
+    toast([`${data.preset} に保存しました。`], false, 7000);
+  } catch (e) {
+    toast([`プリセットを保存できませんでした: ${e.message}`], true, 9000);
+  }
+});
+
+$("presetLoad").addEventListener("change", async (e) => {
+  const name = e.target.value;
+  if (!name) return;
+  e.target.value = "";
+  if (!confirm(`プリセット「${name}」の値を params/*.yml へ書き戻します。よろしいですか？`)) return;
+  try {
+    const data = await postJson("/api/preset/apply", { name });
+    adopt(data);
+    const skipped = data.skipped.length ? `（今は無い値は飛ばしました: ${data.skipped.join(", ")}）` : "";
+    toast([`プリセット「${name}」を読み込みました${skipped}。実機へは `,
+      el("code", {}, "make build"), " → ", el("code", {}, "make upload"), " で。"], false, 9000);
+  } catch (e2) {
+    toast([`プリセットを読み込めませんでした: ${e2.message}`], true, 9000);
+  }
+});
 
 $("save").addEventListener("click", save);
 $("discard").addEventListener("click", () => { edits.clear(); render(); });

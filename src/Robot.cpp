@@ -18,15 +18,9 @@ constexpr int kArmHomingStableMs = 200;
 constexpr int kArmHomingTimeoutMs = 3000;
 constexpr int kArmHomingMovementThresholdDeg = 1;
 
-// ══ 実機で合わせる値 ═══════════════════════════════════════════════
-constexpr double kWheelDiameterMm = 56.0;  // 車輪の直径 [mm]
-// エンコーダ1カウントあたりの進む距離 [mm]（SPIKEのモータは1回転=360カウント）
-constexpr double kMmPerCount = kWheelDiameterMm * 3.14159265358979 / 360.0;
-
-// ジャイロの符号。「その場で左に回すと headingDeg が増える」が前提。
-// 実機で逆になっていたら true にする。
-constexpr bool kInvertHeading = false;
-// ═════════════════════════════════════════════════════════════════
+// 実機で合わせる値は params/Robot.yml にある。
+// 編集は make params（ブラウザ）か params/Robot.yml を直接。下のヘッダは make build が作り直す。
+#include "generated/Robot.params.hpp"
 
 Robot* g_robot = nullptr;
 

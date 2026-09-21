@@ -1,0 +1,202 @@
+# ボトルデリバリーの台本（src/Plans/BottleCarry.cpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# src/generated/BottleCarry.params.hpp を作り直し、C++ 側はそれを読む。
+# ブラウザで編集するなら make params。
+title: "ボトルデリバリーの台本"
+file: "src/Plans/BottleCarry.cpp"
+header: "src/generated/BottleCarry.params.hpp"
+groups:
+  - params:
+    note_after: |
+      doc/delivery.md 冒頭の警告どおり、以下は動画から読み取った暫定値であり
+      実測値ではない。試走会で実測して差し替える前提。
+  - params:
+      - name: "kPreArmRaiseSettleSec"
+        type: "double"
+        note: |
+          1. アーム上げ
+          上げる前に一度止まって、走ってきた慣性を抜く。走行中のまま上げると
+          重心が持ち上がった瞬間に前へつんのめって転ぶため。
+        value: 1.0
+      - name: "kArmRaisedDeg"
+        type: "double"
+        note: |
+          原点合わせ後の機械的下限を0度とする。実機確認に合わせて130度まで上げる。
+        value: 180.0
+      - name: "kArmPower"
+        type: "int"
+        value: 80
+      - name: "kArmRaiseTimeoutSec"
+        type: "double"
+        value: 8.0
+  - params:
+      - name: "kPickupPower"
+        type: "int"
+        note: |
+          2. ボトル色識別（アームを上げたまま直進する。ライントレースは不可）
+        value: 40
+      - name: "kPickupMaxMm"
+        type: "double"
+        value: 400.0
+    note_after: |
+      何tick続けて同じ色を見たら確定するかは src/Moves.cpp の kColorHits（青線の検知も同じ）
+  - params:
+      - name: "kArmLoweredDeg"
+        type: "double"
+        note: |
+          3. アーム下げ（機械的な0より深く狙って下限へ押し当て、確実にコース面へ戻す。実測値）
+          ボトルを掴んだ後は、原点位置（完全に下がった位置）へ戻す。
+          下限へ押し当てる形なので、ボトルの重さなどで目標角度まで届かないことがある。
+          押し当たって止まったら（.untilArmStall）そこで次へ進み、時間切れはその保険。
+        value: 0.0
+      - name: "kArmLowerTimeoutSec"
+        type: "double"
+        value: 2.0
+  - params:
+      - name: "kCarryPower"
+        type: "int"
+        note: |
+          4. 運搬（青線を数えながらライントレースし、ボトルの色に応じた本数目で曲がる）
+        value: 45
+      - name: "kYellowLineCount"
+        type: "int"
+        value: 1
+      - name: "kBlueLineCount"
+        type: "int"
+        value: 2
+      - name: "kRedLineCount"
+        type: "int"
+        value: 3
+      - name: "kFallbackLineCount"
+        type: "int"
+        value: 1
+        comment: "判別失敗時（デリバリー1点狙い）"
+  - params:
+      - name: "kCurveKp"
+        type: "double"
+        note: |
+          4-b. きついカーブ。powerを下げるだけでは曲がりきれなかったため、
+          このカーブだけP（とD）を通常のライントレース（src/Moves.cppのkLineKp等）より強めてある。
+        value: 0.85
+      - name: "kCurveKi"
+        type: "double"
+        value: 0.0
+      - name: "kCurveKd"
+        type: "double"
+        value: 0.03
+  - params:
+      - name: "kZoneTurnDeg"
+        type: "double"
+        note: |
+          4. ゾーンへ旋回・進入
+        value: -90.0
+      - name: "kZoneTurnPower"
+        type: "int"
+        value: 40
+      - name: "kZoneEntryPower"
+        type: "int"
+        value: 40
+      - name: "kZoneEntryMm"
+        type: "double"
+        value: 150.0
+  - params:
+      - name: "kEdgeSwitchDeg"
+        type: "double"
+        note: |
+          4-a1. エッジ切り替えのときの、その場での小さなずらし。
+          「いまの向きから何度ずらすか」であって、絶対の向きではない
+          （turnTo は絶対の向きなので、ここで使うとライントレースでずれたぶんまで
+          戻そうとして大きく回ってしまう）。
+        value: 5.0
+        comment: "ずらす角度。実機で合わせる"
+      - name: "kEdgeSwitchPower"
+        type: "int"
+        value: 40
+        comment: "その場旋回は25未満だと動かない（src/Moves.cpp）"
+      - name: "kEdgeSwitchTimeoutSec"
+        type: "double"
+        value: 1.5
+        comment: "保険。回れていなくても区間を抜ける"
+  - params:
+      - name: "kAfterReleaseForwardMm"
+        type: "double"
+        note: |
+          5. リリース後退
+          黒線／青線はカラーセンサ（車軸より前）で見つけるので、見つけた時点では車体が
+          線より下がりすぎている。そのぶんを戻す距離。実機で合わせる。
+        value: 10.0
+      - name: "kReleasePower"
+        type: "int"
+        value: 30
+      - name: "kIgnoreLineBelowMm"
+        type: "double"
+        value: 20.0
+        comment: "後退直後はまだゾーン上にいるので黒線判定を無視する"
+      - name: "kMaxReleaseBackMm"
+        type: "double"
+        value: 300.0
+  - params:
+      - name: "kFinishTurnPower"
+        type: "int"
+        note: |
+          6. 姿勢復帰
+        value: 40
+  - params:
+      - name: "kReturnPower"
+        type: "int"
+        note: |
+          7. 青エリアの前の青線へ戻る。どの色のゾーンへ運んだあとでも、同じ青線を
+          同じ向き（スタート側）へ抜けたところで終わらせる。
+        value: 35
+      - name: "kSkipOwnBlueLineMm"
+        type: "double"
+        note: |
+          黄のとき、いま乗っている青線（運んだ先の青線）を数えないよう、検知を始める前に
+          ライントレースで進む距離。これが無いと、その青線を抜けた時点で成立してしまい、
+          黄のドロップゾーンの前で止まる。青線1本ぶん（約100mm）より長く、
+          次の青線に届かない長さにする。実機で合わせる。
+        value: 200.0
+      - name: "kClearBlueLineMm"
+        type: "double"
+        note: |
+          赤のとき、その場で180度回る前に青線から離しておく距離。180度回るとカラーセンサが
+          車軸をまたいで反対側（車軸〜センサの2倍ぶん）へ移るので、離さずに回るとセンサが
+          青線を飛び越してしまい、回ったあとのライントレースでその青線を見つけられない。
+          「センサが移る距離（車軸〜センサの2倍）＋下の kSettleAfterSpinMm」より長く、
+          青線の間隔（約300mm）＋青線1本ぶんより短くする。
+        value: 250.0
+      - name: "kSettleAfterSpinMm"
+        type: "double"
+        note: |
+          赤のとき、向き直したあと検知を始めるまでにライントレースで走る距離。旋回直後は
+          機体が線からずれていて、青線の上にいるのに線の外（白）を見続けることがあり、
+          そのまま検知すると青線の上で成立してしまう。線をなぞり直してから検知を始める。
+          上の kClearBlueLineMm と合わせて、検知の開始が青線を通り過ぎない長さにする。
+        value: 100.0
+      - name: "kReturnMaxMm"
+        type: "double"
+        note: |
+          保険：この距離まで走っても目的の青線を抜けられなければ打ち切る。
+          いちばん長いのは黄（青線2本ぶん＝約410mm）なので、それより長くしておく。
+        value: 600.0
+  - params:
+      - name: "kFinishSpinPower"
+        type: "int"
+        note: |
+          9. 赤のときの180度の向き直し。左右を逆転させたその場旋回で回す（ジャイロの目標角へ
+          向き直る turnTo だと、真後ろは左右どちらへ回っても同じ距離で回る向きが決まらないため）。
+        value: 40
+      - name: "kFinishSpinDeg"
+        type: "double"
+        value: 180.0
+      - name: "kFinishSpinMaxSec"
+        type: "double"
+        value: 5.0
+        comment: "回りきらなかったときの保険（turnTo の時間切れと同じ役目）"
+  - params:
+      - name: "kStopSec"
+        type: "double"
+        note: |
+          10. 停止
+        value: 0.5

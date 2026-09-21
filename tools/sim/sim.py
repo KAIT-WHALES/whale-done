@@ -25,6 +25,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SIM = ROOT / "tools" / "sim"
 OUT = ROOT / "build" / "sim"
+sys.path.insert(0, str(ROOT / "tools" / "params"))
+import gen  # noqa: E402  params/*.yml から実機で合わせる値のヘッダを作る
 
 COURSE_WIDTH_MM = 5460.0
 
@@ -159,6 +161,10 @@ def build(overrides=None):
     cxx = os.environ.get("CXX", "g++")
     if shutil.which(cxx) is None:
         raise SimError(f"{cxx} が見つかりません（シミュレータはPCの g++ でビルドします）")
+    try:
+        gen.generate()  # params/*.yml → src/generated/ ・ tools/sim/generated/
+    except gen.GenError as e:
+        raise SimError(f"params/*.yml が読めません: {e}") from None
     work = sync_work(overrides)
     objdir = OUT / "obj"
     objdir.mkdir(parents=True, exist_ok=True)

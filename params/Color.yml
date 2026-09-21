@@ -1,0 +1,60 @@
+# 色の判定（src/Color.hpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# src/generated/Color.params.hpp を作り直し、C++ 側はそれを読む。
+# ブラウザで編集するなら make params。
+title: "色の判定"
+file: "src/Color.hpp"
+header: "src/generated/Color.params.hpp"
+groups:
+  - params:
+      - name: "kBlackMaxV"
+        type: "int"
+        note: |
+          カラーセンサのHSVは h:0-359度（色相）, s:0-100%（鮮やかさ）, v:0-100%（明るさ）。
+
+          判定の順番は「暗いか」→「色みが無いか」→「どの色相か」。
+          色みの薄いところ（灰色）は無理に色を決めず None にする。
+        value: 12
+        comment: "これより暗ければ黒"
+      - name: "kWhiteMaxS"
+        type: "int"
+        value: 15
+        comment: "色みがこれ以下で"
+      - name: "kWhiteMinV"
+        type: "int"
+        value: 60
+        comment: "これより明るければ白"
+      - name: "kChromaMinS"
+        type: "int"
+        value: 30
+        comment: "色みがこれ未満なら灰色とみなし、色を決めない"
+  - params:
+      - name: "kRedMinH"
+        type: "int"
+        note: |
+          色相の範囲。赤は0度をまたぐので下限と上限が逆に見える。
+        value: 340
+        comment: "340度〜360度、または"
+      - name: "kRedMaxH"
+        type: "int"
+        value: 20
+        comment: "0度〜20度が赤"
+      - name: "kYellowMinH"
+        type: "int"
+        value: 40
+      - name: "kYellowMaxH"
+        type: "int"
+        value: 75
+      - name: "kGreenMinH"
+        type: "int"
+        value: 90
+      - name: "kGreenMaxH"
+        type: "int"
+        value: 175
+      - name: "kBlueMinH"
+        type: "int"
+        value: 190
+      - name: "kBlueMaxH"
+        type: "int"
+        value: 260

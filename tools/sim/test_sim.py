@@ -12,6 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "params"))
+import gen  # noqa: E402
 import params  # noqa: E402
 import sim  # noqa: E402
 
@@ -47,14 +48,15 @@ class SimTest(unittest.TestCase):
         self.assertEqual(result["meta"]["end"], "台本を最後まで走った")
 
     def test_unsaved_value_is_used(self):
-        # 保存前の値で走らせられる（ファイルは書き換えない）
-        text = (sim.ROOT / "src/Plans/Sumo.cpp").read_text(encoding="utf-8")
-        near = params.set_values(text, {"kMoveMm": "10"})
-        result = sim.run(plans=["Sumo"], overrides={"src/Plans/Sumo.cpp": near})
+        # 保存前の値で走らせられる（params/*.yml は書き換えない）
+        yml_path = sim.ROOT / "params/Sumo.yml"
+        text = yml_path.read_text(encoding="utf-8")
+        near = params.apply_changes([{"path": "params/Sumo.yml", "name": "kMoveMm", "value": "10"}])
+        result = sim.run(plans=["Sumo"], overrides=gen.outputs(near))
         move = next(s for s in sim.steps_of(result) if s["name"] == "1_移動")
         self.assertEqual(move["reason"], "距離に到達")
         self.assertLess(move["end"] - move["start"], 1.0)
-        self.assertEqual((sim.ROOT / "src/Plans/Sumo.cpp").read_text(encoding="utf-8"), text)
+        self.assertEqual(yml_path.read_text(encoding="utf-8"), text)
 
     def test_rally_goes_into_the_grid(self):
         # ラリー場の右ラインから始めて、ゲートへ向かう直進がラリー場の中で終わること
@@ -89,37 +91,39 @@ class LinksTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         model = params.load_model()
+        # キーは値の正本（params/*.yml）。cls.source[yml] はその値を使う C++ のファイル。
         cls.uses = {(f["path"], i["name"]): i["uses"] for f in model["files"] for g in f["groups"] for i in g
                     if i["kind"] == "param"}
+        cls.source = {f["path"]: f["source"] for f in model["files"]}
 
     def methods(self, path, name):
         return {(u["step"], u["method"]) for u in self.uses[(path, name)]}
 
     def test_direct_use(self):
-        self.assertIn(("4_接近", "untilClose"), self.methods("src/Plans/Sumo.cpp", "kApproachStopMm"))
+        self.assertIn(("4_接近", "untilClose"), self.methods("params/Sumo.yml", "kApproachStopMm"))
 
     def test_through_local_variable(self):
         # const int scanPower = ... kScanPower ...; → .spin(scanPower)
-        self.assertIn(("3_探索_往路", "spin"), self.methods("src/Plans/Sumo.cpp", "kScanPower"))
+        self.assertIn(("3_探索_往路", "spin"), self.methods("params/Sumo.yml", "kScanPower"))
 
     def test_through_helper_function(self):
         # .until(touchedLine, ...) の中で使う値
-        self.assertIn(("3_探索_往路", "until"), self.methods("src/Plans/Sumo.cpp", "kLineValidFromDeg"))
+        self.assertIn(("3_探索_往路", "until"), self.methods("params/Sumo.yml", "kLineValidFromDeg"))
 
     def test_inside_step_method(self):
         # src/Moves.cpp の turnTo の中の値は、turnTo を使う区間につながる
-        self.assertIn(("2_姿勢補正", "turnTo"), self.methods("src/Moves.cpp", "kTurnBrake"))
-        self.assertIn(("8_直線_500mm", "untilColor"), self.methods("src/Color.hpp", "kBlueMinH"))
+        self.assertIn(("2_姿勢補正", "turnTo"), self.methods("params/Moves.yml", "kTurnBrake"))
+        self.assertIn(("8_直線_500mm", "untilColor"), self.methods("params/Color.yml", "kBlueMinH"))
 
     def test_generated_step_names(self):
-        steps = {u["step"] for u in self.uses[("src/Plans/Rally.cpp", "kStartGridX")]}
+        steps = {u["step"] for u in self.uses[("params/Rally.yml", "kStartGridX")]}
         self.assertIn("R%d_%d_%s_%s_直進", steps)
 
     def test_simulator_values_are_not_in_steps(self):
         for (path, _), uses in self.uses.items():
-            if path.startswith("tools/"):
+            if self.source[path].startswith("tools/"):
                 self.assertEqual(uses, [])
-        self.assertNotIn(("3_探索", "untilNear"), self.methods("src/Moves.cpp", "kColorHits"))
+        self.assertNotIn(("3_探索", "untilNear"), self.methods("params/Moves.yml", "kColorHits"))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,91 @@
+# params/ ― 実機で合わせる値
+
+走ってみて合わせる値（距離・出力・PIDのゲイン・色のしきい値など）は、**ぜんぶここにある**。
+C++ のソースには書かない。
+
+| ファイル | 中身 |
+|---|---|
+| `Lap.yml` `BottleCarry.yml` `Rally.yml` `Sumo.yml` `Goal.yml` | 台本（難所）ごとの値 |
+| `Moves.yml` | 走り方（straight / lineTrace / spin / turnTo …）の値 |
+| `Color.yml` `Calibration.yml` `Robot.yml` | 色の判定、走る前の準備、車輪とジャイロ |
+| `World.yml` | 走行シミュレータの世界（実機には入らない） |
+| `presets/*.yml` | 試走会ごとの値ひとそろい |
+
+## どう反映されるか
+
+実機（SPIKE-RT）は起動時にファイルを読めないので、値は `constexpr` のままコンパイルする。
+
+```
+params/Lap.yml  ──(make build / make test / make sim)──▶  src/generated/Lap.params.hpp
+                                                              ▲
+                                        src/Plans/Lap.cpp が include する
+```
+
+生成したヘッダは git に入れない（消えても上の3つのどれかが作り直す）。
+自分で作り直したいときは `make params-gen`。
+
+## 直しかた
+
+**ブラウザで直す（おすすめ）**
+
+```bash
+make params   # http://localhost:8765/ が開く（終了は Ctrl+C）
+```
+
+値を直して「保存」（Ctrl+S）すると、この yml が書き変わる。
+あとはいつもどおり `make build` → `make upload`。
+「◎ 地図で見る」で、その値を使う区間を走行シミュレーションの上で見られる
+（`doc/design/plan-guide.md` §12）。
+
+**エディタで直す**
+
+`value:` の数を書き換えるだけでよい。`make params` を開いたままなら「再読み込み」を押す。
+
+## 書き方
+
+```yaml
+title: "周回の台本"                        # 画面に出す見出し
+file: "src/Plans/Lap.cpp"                  # この値を使う C++ のファイル
+header: "src/generated/Lap.params.hpp"     # 作られるヘッダ（file が include している）
+groups:                                    # 空行で区切られるまとまり。画面でもこの順に出る
+  - params:
+      - name: "kLapEnd1Mm"
+        type: "double"                     # int / double / bool
+        note: |                            # 値の上に出る説明（省いてよい。複数行でよい）
+          区間の終了位置 [mm]。
+        value: 520.0
+        comment: "1_直線の終了位置"         # 行末に出る一言（省いてよい）
+      - name: "kSeg1Mm"
+        type: "double"
+        expr: "kLapEnd1Mm"                 # 式。画面では表示だけで、編集できない
+    note_after: |                          # まとまりの最後に置く説明（省いてよい）
+      詳しくは doc/design/plan-guide.md。
+```
+
+- `groups` の1つが、生成されるヘッダの「空行で区切られたひとかたまり」になる。
+- `name` は C++ の名前そのまま。ファイルをまたいで同じ名前があってもよい（別の名前空間に入る）。
+- 1つの yml の中で同じ `name` を二度書くと `make build` が止まる。
+- `value` と `expr` は、どちらか一方だけ書く。
+- 読み書きに PyYAML は使わない（`tools/params/yml.py`。フロー記法 `{a: 1}` やアンカーは読めない）。
+
+値を新しく足すときは、`params/*.yml` に足すだけでよい。C++ 側は `#include` 済みなので触らなくてよい。
+新しいファイルの値を足したいときだけ、yml を1つ作り、`file` のソースに
+`#include "generated/<名前>.params.hpp"` を1行足す。
+
+## プリセット（試走会ごとの値ひとそろい）
+
+`make params` の「プリセット保存」で、そのときの値を全部 `params/presets/<名前>.yml` に写す。
+「プリセット読込」で、その値を `params/*.yml` へ丸ごと書き戻せる。
+
+```yaml
+note: "Lコース。1区間目を伸ばした"
+values:
+  Lap:                    # params/Lap.yml の値
+    kLapEnd1Mm: 555.0
+  Moves:
+    kMinTurnPower: 35
+```
+
+- 差分ではなく**そのときの全部**を写すので、読み込めばそのときの状態にきちんと戻る。
+- プリセットに入っているが今は無くなった値は、読み込み時に飛ばして画面に名前が出る。
+- git に入れておけば、試走会ごとの値をあとから見比べられる。

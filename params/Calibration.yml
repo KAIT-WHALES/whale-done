@@ -1,0 +1,44 @@
+# 走る前の準備（src/Calibration.cpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# src/generated/Calibration.params.hpp を作り直し、C++ 側はそれを読む。
+# ブラウザで編集するなら make params。
+title: "走る前の準備"
+file: "src/Calibration.cpp"
+header: "src/generated/Calibration.params.hpp"
+groups:
+  - params:
+      - name: "kFixedBlackBrightness"
+        type: "int"
+        note: |
+          キャリブレーションで「固定値」を選んだときに使う値。
+          実機で測定した値に合わせて変更する。
+        value: 0
+      - name: "kFixedWhiteBrightness"
+        type: "int"
+        value: 60
+  - params:
+      - name: "kBlueEdgeHue"
+        type: "int"
+        note: |
+          青と白の境目の見え方（5.測定）。以前は起動のたびに実測していたが、
+          センサを境目に半分ずつかける置き方が毎回ばらついて再現しないため、
+          一度実機で確かめた値をここに固定で書く。ずれていたらこの3つを直す。
+        value: 212
+      - name: "kBlueEdgeSat"
+        type: "int"
+        value: 57
+      - name: "kBlueEdgeVal"
+        type: "int"
+        value: 76
+      - name: "kBlueHueMargin"
+        type: "int"
+        note: |
+          青の判定窓（5.測定）。青ライン直上の実測値と上の境目の値の範囲に、これだけ余裕を足す。
+        value: 3
+      - name: "kBlueSatMargin"
+        type: "int"
+        value: 7
+      - name: "kBlueValMargin"
+        type: "int"
+        value: 7

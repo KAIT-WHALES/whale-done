@@ -1,70 +1,121 @@
 #!/usr/bin/env python3
-"""params.py の読み取りと書き戻しのテスト。make test から呼ぶ（実機もブラウザも要らない）。"""
+"""params/*.yml の読み取り・書き戻し・生成のテスト。make test から呼ぶ（実機もブラウザも要らない）。"""
 
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gen  # noqa: E402
 import params  # noqa: E402
+import yml  # noqa: E402
 
 SAMPLE = """\
-// 見本の台本。
-namespace {
-
-constexpr int kOutside = 1;  // ブロックの外なので出ない
-
-// ══ 実機で合わせる値 ═══════════════════════════════════
-// 1. 移動
-constexpr int kMovePower = 40;
-constexpr double kMoveMm = 100.0;  // 進む距離
-
-// ponytail: 暫定値。
-constexpr double kNegative = -90.0;
-constexpr double kDerived = kMoveMm * 2.0;
-constexpr bool kInvert = false;
-// ═════════════════════════════════════════════════════
-}  // namespace
+# 見本の台本の値。
+title: "見本の台本"
+file: "src/Plans/Sample.cpp"
+header: "src/generated/Sample.params.hpp"
+groups:
+  - params:
+      - name: "kMovePower"
+        type: "int"
+        note: |
+          1. 移動
+        value: 40
+      - name: "kMoveMm"
+        type: "double"
+        value: 100.0
+        comment: "進む距離"
+  - params:
+      - name: "kNegative"
+        type: "double"
+        note: |
+          ponytail: 暫定値。
+        value: -90.0
+      - name: "kDerived"
+        type: "double"
+        expr: "kMoveMm * 2.0"
+      - name: "kInvert"
+        type: "bool"
+        value: false
+    note_after: |
+      この下に足す。
 """
 
+TYPES = {"kMovePower": "int", "kMoveMm": "double", "kNegative": "double", "kInvert": "bool"}
 
-class ParseTest(unittest.TestCase):
-    def test_blank_lines_split_groups(self):
-        groups = params.parse(SAMPLE)
-        self.assertEqual(len(groups), 2)
-        self.assertEqual([i["kind"] for i in groups[0]], ["text", "param", "param"])
 
-    def test_outside_block_is_ignored(self):
-        self.assertNotIn("kOutside", params.params_of(params.parse(SAMPLE)))
+class YmlTest(unittest.TestCase):
+    def test_round_trip(self):
+        data = yml.load(SAMPLE)
+        self.assertEqual(yml.load(yml.dump(data)), data)
 
-    def test_reads_type_value_comment_and_line(self):
-        p = params.params_of(params.parse(SAMPLE))["kMoveMm"]
-        self.assertEqual((p["type"], p["value"], p["comment"], p["line"]), ("double", "100.0", "進む距離", 9))
-        self.assertTrue(p["editable"])
+    def test_reads_scalars(self):
+        data = yml.load(SAMPLE)
+        first = data["groups"][0]["params"]
+        self.assertEqual(first[0]["value"], 40)
+        self.assertEqual(first[1]["value"], 100.0)
+        self.assertIs(data["groups"][1]["params"][2]["value"], False)
+        self.assertEqual(first[0]["note"], "1. 移動\n")
+        self.assertEqual(data["groups"][1]["note_after"], "この下に足す。\n")
 
-    def test_expression_is_read_only(self):
-        p = params.params_of(params.parse(SAMPLE))
-        self.assertFalse(p["kDerived"]["editable"])
-        self.assertTrue(p["kNegative"]["editable"])
-        self.assertTrue(p["kInvert"]["editable"])
+    def test_refuses_what_it_cannot_read(self):
+        for bad in ("a: {b: 1}\n\tc: 2\n", "a: 1\na: 2\n", 'a: "とじていない\n'):
+            with self.assertRaises(yml.YmlError):
+                yml.load(bad)
 
-    def test_title(self):
-        self.assertEqual(params.title_of(SAMPLE, Path("Sample.cpp")), "見本の台本")
-        self.assertEqual(params.title_of("#pragma once\n", Path("Color.hpp")), "Color.hpp")
 
-    def test_every_source_block_parses(self):
-        # 実際の src/ で、ブロックがあるのに値が1つも取れないファイルが無いこと
+class GenTest(unittest.TestCase):
+    def setUp(self):
+        self.doc = gen.load_doc(Path("Sample.yml"), SAMPLE)
+
+    def test_header_keeps_comments_and_order(self):
+        text = gen.header_text(self.doc)
+        self.assertIn("// 1. 移動\nconstexpr int kMovePower = 40;\n", text)
+        self.assertIn("constexpr double kMoveMm = 100.0;  // 進む距離\n", text)
+        self.assertIn("constexpr double kDerived = kMoveMm * 2.0;\n", text)
+        self.assertIn("constexpr bool kInvert = false;\n", text)
+        self.assertIn("// この下に足す。\n", text)
+        self.assertNotIn("//\n", text)  # 説明の無い値に空のコメント行を作らない
+
+    def test_int_written_as_double(self):
+        doc = gen.load_doc(Path("S.yml"), SAMPLE.replace("value: 100.0", "value: 100"))
+        self.assertIn("kMoveMm = 100.0;", gen.header_text(doc))
+
+    def test_refuses_broken_yml(self):
+        for bad in ('title: "x"\n',                                        # file / header が無い
+                    SAMPLE.replace('header: "src/', 'header: "../../src/'),  # リポジトリの外へ書こうとする
+                    SAMPLE.replace('type: "int"', 'type: "long"'),          # 型が違う
+                    SAMPLE.replace("value: 40", 'value: "yes"'),            # int に文字列
+                    SAMPLE.replace('type: "bool"\n        value: false', 'type: "bool"\n        value: 0'),
+                    SAMPLE.replace('expr: "kMoveMm * 2.0"', "value: 1.0\n        expr: \"x\""),
+                    SAMPLE.replace('- name: "kInvert"', '- name: "kMoveMm"')):  # 同じ名前が二度
+            with self.assertRaises(gen.GenError):
+                gen.load_doc(Path("S.yml"), bad)
+
+    def test_repo_is_up_to_date(self):
+        # params/*.yml を直したのにヘッダを作り直し忘れていないこと
+        gen.generate()
+        self.assertEqual(gen.stale(), [])
+
+    def test_every_yml_has_values(self):
         model = params.load_model()
         self.assertTrue(model["files"])
         for f in model["files"]:
             self.assertTrue(any(i["kind"] == "param" for g in f["groups"] for i in g), f["path"])
+            self.assertTrue((params.ROOT / f["source"]).exists(), f["source"])
+
+    def test_headers_are_included_by_their_source(self):
+        for doc in gen.load_docs():
+            source = (params.ROOT / doc["file"]).read_text(encoding="utf-8")
+            self.assertIn(Path(doc["header"]).name, source, doc["path"])
 
 
 class WriteTest(unittest.TestCase):
     def test_only_the_value_changes(self):
-        out = params.set_values(SAMPLE, {"kMovePower": "45", "kMoveMm": "120"})
-        self.assertIn("constexpr int kMovePower = 45;\n", out)
-        self.assertIn("constexpr double kMoveMm = 120.0;  // 進む距離\n", out)
+        out = params.set_values(SAMPLE, {"kMovePower": "45", "kMoveMm": "120"}, TYPES)
+        self.assertIn("        value: 45\n", out)
+        self.assertIn("        value: 120.0\n", out)
         self.assertEqual(len(out.splitlines()), len(SAMPLE.splitlines()))
         self.assertEqual(out.replace("45", "40").replace("120.0", "100.0"), SAMPLE)
 
@@ -80,19 +131,47 @@ class WriteTest(unittest.TestCase):
 
     def test_keeps_crlf(self):
         crlf = SAMPLE.replace("\n", "\r\n")
-        out = params.set_values(crlf, {"kInvert": "true"})
-        self.assertIn("constexpr bool kInvert = true;\r\n", out)
+        out = params.set_values(crlf, {"kInvert": "true"}, TYPES)
+        self.assertIn("        value: true\r\n", out)
         self.assertEqual(out.count("\r\n"), crlf.count("\r\n"))
 
-    def test_refuses_unknown_and_expression(self):
+    def test_refuses_unknown_name(self):
         with self.assertRaises(params.ParamError):
-            params.set_values(SAMPLE, {"kOutside": "2"})
-        with self.assertRaises(params.ParamError):
-            params.set_values(SAMPLE, {"kDerived": "3.0"})
+            params.set_values(SAMPLE, {"kNothing": "2"}, {"kNothing": "int"})
 
-    def test_save_refuses_files_outside_src(self):
+    def test_refuses_expression_and_unknown_file(self):
         with self.assertRaises(params.ParamError):
-            params.save([{"path": "app.cpp", "name": "kMovePower", "value": "1"}])
+            params.apply_changes([{"path": "params/Lap.yml", "name": "kSeg1Mm", "value": "1.0"}])
+        with self.assertRaises(params.ParamError):
+            params.apply_changes([{"path": "src/Plans/Lap.cpp", "name": "kLapEnd1Mm", "value": "1.0"}])
+        with self.assertRaises(params.ParamError):
+            params.apply_changes([{"path": "params/Lap.yml", "name": "kNothing", "value": "1.0"}])
+
+
+class PresetTest(unittest.TestCase):
+    def test_save_and_apply_round_trip(self):
+        rel = None
+        lap = params.ROOT / "params" / "Lap.yml"
+        before = lap.read_text(encoding="utf-8")
+        try:
+            params.save([{"path": "params/Lap.yml", "name": "kLapEnd1Mm", "value": "555"}])
+            rel = params.preset_save("zz_test_preset", "テスト用")
+            self.assertIn({"name": "zz_test_preset", "note": "テスト用", "broken": False},
+                          params.preset_list())
+            params.save([{"path": "params/Lap.yml", "name": "kLapEnd1Mm", "value": "520"}])
+            result = params.preset_apply("zz_test_preset")
+            self.assertEqual(result["skipped"], [])
+            self.assertIn("params/Lap.yml", result["saved"])
+            self.assertIn("value: 555.0", lap.read_text(encoding="utf-8"))
+        finally:
+            lap.write_text(before, encoding="utf-8")
+            if rel:
+                (params.ROOT / rel).unlink(missing_ok=True)
+            gen.generate()
+
+    def test_refuses_empty_name(self):
+        with self.assertRaises(params.ParamError):
+            params.preset_path("  /  ")
 
 
 if __name__ == "__main__":
