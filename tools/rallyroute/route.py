@@ -29,7 +29,7 @@ GRID_PITCH_MM = 250.0
 ROBOT_RADIUS_MM = 70.0
 # 格子G1-1のコース内座標（左下原点・Y上向き）。格子専用の原点ではなく、
 # ゲートをコース座標へ展開するための測定値。
-COURSE_GRID_ORIGIN_MM = {"L": (1056.0, 1486.0), "R": (674.0, 1486.0)}
+COURSE_GRID_ORIGIN_MM = {"L": (1056.0, 1486.0), "R": (1056.0, 1486.0)}
 # ラリーの開始位置（デリバリーの終わり）。ラリー場の右ラインの「青エリアの前の青線」の上で、
 # スタート側（+y）を向いている。src/Plans/Rally.cpp の kStartPointL と同じ値にすること。
 RALLY_START_MM = (2237.3, 1051.8)
@@ -121,7 +121,10 @@ def grid_point(gx: float, gy: float, left_course: bool) -> Point:
     # GX-Yをコース左下原点の実座標へ展開する。
     course = "L" if left_course else "R"
     ox, oy = COURSE_GRID_ORIGIN_MM[course]
-    return Point(ox + (gx - 1.0) * GRID_PITCH_MM,
+    x = ox + (gx - 1.0) * GRID_PITCH_MM
+    if course == "R":
+        x = FIELD_WIDTH_MM - x
+    return Point(x,
                  oy - (gy - 1.0) * GRID_PITCH_MM)
 
 

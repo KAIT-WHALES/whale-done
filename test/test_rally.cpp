@@ -37,8 +37,8 @@ int main() {
   assert(nearlyPoint(gridToMm(5, 5, true), {2056, 486}));
 
   // Rコースもコース左下原点（G1-1=(674,1486)）。
-  assert(nearlyPoint(gridToMm(1, 1, false), {674, 1486}));
-  assert(nearlyPoint(gridToMm(5, 1, false), {1674, 1486}));
+  assert(nearlyPoint(gridToMm(1, 1, false), {1674, 1486}));
+  assert(nearlyPoint(gridToMm(5, 1, false), {674, 1486}));
 
   // 斜め隣は250√2 ≈ 353.55mm
   assert(nearly(distanceTo(gridToMm(1, 1, true), gridToMm(2, 2, true)), 353.55, 0.01));
