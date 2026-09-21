@@ -42,12 +42,9 @@ RALLY_X_RANGE = (907, 2237)
 
 # 格子(G1-1)のコース画像上の実座標 [mm]（course.png から実測。列の間隔はdoc/rally.mdの
 # 実測値=250mmと一致し、キャリブレーションが合っていることの裏付けになっている）。
-# Rコースは鏡像配置。gridToMm() は「Rコースのgx」を(6-gx)としてローカル座標(0〜1000)を作るので、
-# ローカル座標の向きはL/Rで同じ（0が近い側の端、1000が遠い側の端）だが、実座標での原点は
-# 逆側になる（COURSE_WIDTH_MM - 1056 が右端の実座標で、そこから1000mm分だけ内側へ戻った点が
-# ローカル0に当たる）。（src/Plans/RallyRoute.hpp の gridToMm() が返すローカル座標に、
-# この原点を足すと実座標になる）。
-RALLY_GRID_ORIGIN_MM = {"L": (1056.0, 2144.0), "R": (COURSE_WIDTH_MM - 1056.0 - 1000.0, 2144.0)}
+# rallyroute と同じコース左下原点の座標を使う。画像上の全体座標へ移すのはここだけ。
+RALLY_FIELD_MM = 2730.0
+RALLY_FIELD_HEIGHT_MM = 3630.0
 
 # 置いておくボトル（Lコース）。キャリーボトルはピックアップポジション（LAPの下の灰色の点）、
 # 力士ボトルは灰色の円の中。色と位置は画面で変えられる。
@@ -213,10 +210,14 @@ def rally_gates():
     local = json.loads(r.stdout)
     out = {}
     for course, gates in local.items():
-        ox, oy = RALLY_GRID_ORIGIN_MM[course]
+        def course_xy(point):
+            x, y = point
+            if course == "R":
+                x += RALLY_FIELD_MM
+            return [x, RALLY_FIELD_HEIGHT_MM - y]
         out[course] = [{"order": g["order"], "color": g["color"],
-                        "leg1": [g["leg1"][0] + ox, g["leg1"][1] + oy],
-                        "leg2": [g["leg2"][0] + ox, g["leg2"][1] + oy]} for g in gates]
+                        "leg1": course_xy(g["leg1"]),
+                        "leg2": course_xy(g["leg2"])} for g in gates]
     return out
 
 

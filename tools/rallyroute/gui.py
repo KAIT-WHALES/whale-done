@@ -23,6 +23,7 @@
 
 import argparse
 import json
+import math
 import re
 import secrets
 import sys
@@ -44,12 +45,66 @@ GATE_NAMES = ("赤", "青", "黄")
 # 規約で決まっている向き（doc/rally.md）。違っていても計算はするが、画面で注意を出す。
 GATE_ORIENTATION = ("横", "縦", "横")
 
+def course_point(point_mm, course):
+    """コース内座標（左下原点・Y上向き）を画像の実座標へ直す。"""
+    x, y = point_mm
+    if course == "R":
+        x += route.FIELD_WIDTH_MM
+    return [x, route.FIELD_HEIGHT_MM - y]
+
+
+def line_spots(path, per_path=50):
+    """パスの等間隔サンプルを開始・終了位置の候補にする。接線方位つき。
+    座標はページ座標（Y上向き）。方位はラリー場と同じ規約（+X=+90度・下=+180度）で、
+    ページY上向きのまま atan2(dx, dy) で求める（Yの符号が2回反転して打ち消し合うため）。"""
+    points = path.get("points") or []
+    if len(points) < 2:
+        return []
+    step = max(1, len(points) // per_path)
+    spots = []
+    for i in range(0, len(points), step):
+        x, y = points[i]
+        before = points[max(0, i - 1)]
+        after = points[min(len(points) - 1, i + 1)]
+        dx, dy = after[0] - before[0], after[1] - before[1]
+        if abs(dx) + abs(dy) <= 1e-9:
+            continue
+        spots.append({
+            "x": x, "y": y,
+            "label": f"{path.get('name', '?')} {len(spots) + 1}",
+            "kind": "line",
+            "heading_deg": round(math.degrees(math.atan2(dx, dy)), 1),
+            "side": path.get("side", "both"),
+        })
+    return spots
+
+
+def marker_spots(features):
+    """色の変わる点（団子マーカー・DZ・青ラインの中心）を候補にする。方位は持たない。"""
+    spots = []
+    for item in features:
+        label = str(item.get("label", ""))
+        side = item.get("side", "both")
+        if side not in ("left", "right"):
+            continue
+        is_dango = item.get("w") == 40.0 and item.get("h") == 40.0 and "円" in label
+        is_dz = label.endswith("四角 100×100")
+        is_blue = label.startswith("青ライン")
+        if not (is_dango or is_dz or is_blue) or "cx" not in item or "cy" not in item:
+            continue
+        spots.append({
+            "x": float(item["cx"]), "y": float(item["cy"]),
+            "label": label, "kind": "marker", "heading_deg": None, "side": side,
+        })
+    return spots
+
 DEFAULT_CONFIG = {
     "course": "L",
     "laps": 1,
     "run_out_mm": 125,
     "gate_clearance_mm": 25,
     "start": {"point_mm": [route.FIELD_WIDTH_MM, 145], "heading_deg": 0},
+    "finish": None,
     "gates": [
         {"name": "赤", "legs": [[2, 5], [3, 5]]},
         {"name": "青", "legs": [[5, 3], [5, 4]]},
@@ -74,7 +129,7 @@ MESSAGES = {
     "goal is inside a forbidden gate; increase run_out_mm or reduce gate clearance":
         "ゲートの入口が別のゲートの安全余裕の中にあります。ランアウト距離か安全余裕を小さくしてください",
     "no collision-free path exists": "他のゲートを避けて通れる経路がありません",
-    "start or goal is outside the field bounds": "開始位置か入口が走行領域（1180×1232mm）の外です",
+    "start or goal is outside the field bounds": "開始位置か入口が走行領域（2730×3630mm）の外です",
 }
 
 
@@ -95,7 +150,7 @@ def load_course_geometry():
     markers = [
         {"x": float(item["cx"]), "y": float(item["cy"]),
          "w": float(item.get("w", 25)), "h": float(item.get("h", 25)),
-         "label": item.get("label", "灰色マーカー")}
+         "label": item.get("label", "灰色マーカー"), "side": item.get("side", "both")}
         for item in data.get("features") or []
         if item.get("edge") == "灰"
         and item.get("w") == 25.0 and item.get("h") == 25.0
@@ -106,6 +161,13 @@ def load_course_geometry():
         "height": float(page.get("height", 1820)),
         "scale_note": data.get("scale_note", ""),
         "markers": markers,
+        # コース全体図に座標を重ねるための座標系。原点は各コースの左下。
+        "gridOrigin": {"L": [0.0, 0.0], "R": [2730.0, 0.0]},
+        # 開始・終了位置の候補。線上の点（接線方位つき）と色の変わる点。ページ座標（Y上向き）。
+        "spots": (
+            [spot for path in (data.get("paths") or []) for spot in line_spots(path)]
+            + marker_spots(data.get("features") or [])
+        ),
         "draw": [
             {"d": " ".join(paths), "fill": fill, "stroke": stroke, "w": width, "eo": even_odd}
             for (fill, stroke, width, even_odd), paths in grouped.items()
@@ -183,6 +245,23 @@ def normalize_config(raw):
         raise GuiError(f"開始位置は0〜{route.FIELD_WIDTH_MM:g}mm × 0〜{route.FIELD_HEIGHT_MM:g}mm の中です")
     heading = as_float(start.get("heading_deg", 0), "開始方位")
 
+    finish = raw.get("finish")
+    if finish is None:
+        finish_config = None
+    else:
+        finish_config = finish
+    if finish_config is None:
+        finish_x = finish_y = finish_heading = None
+    else:
+        finish_point = finish_config.get("point_mm")
+        if not isinstance(finish_point, (list, tuple)) or len(finish_point) != 2:
+            raise GuiError("終了位置はXとYの2つです")
+        finish_x = as_float(finish_point[0], "終了位置X")
+        finish_y = as_float(finish_point[1], "終了位置Y")
+        if not 0 <= finish_x <= route.FIELD_WIDTH_MM or not 0 <= finish_y <= route.FIELD_HEIGHT_MM:
+            raise GuiError(f"終了位置は0〜{route.FIELD_WIDTH_MM:g}mm × 0〜{route.FIELD_HEIGHT_MM:g}mm の中です")
+        finish_heading = as_float(finish_config.get("heading_deg", 0), "終了方位")
+
     raw_gates = raw.get("gates")
     if not isinstance(raw_gates, list) or len(raw_gates) != 3:
         raise GuiError("ゲートは赤・青・黄の3つです")
@@ -203,8 +282,11 @@ def normalize_config(raw):
         "laps": int(laps),
         "run_out_mm": number(run_out),
         "gate_clearance_mm": number(clearance),
-        # point_mm はLコース基準。Rコースの鏡像化は route.run_optimizer がやる。
+        # point_mm は選択中コースの左下原点。L/Rで同じコース内座標を使う。
         "start": {"point_mm": [number(start_x), number(start_y)], "heading_deg": number(heading)},
+        "finish": None if finish_config is None else {
+            "point_mm": [number(finish_x), number(finish_y)], "heading_deg": number(finish_heading)
+        },
         "gates": gates,
     }
 
@@ -334,6 +416,16 @@ def dump_config(config):
             gate["legs"][0][0], gate["legs"][0][1], gate["legs"][1][0], gate["legs"][1][1])
         for gate in config["gates"])
     start = config["start"]
+    # finish が無いときはキーごと書かない（今の gates.json と差分が出ないように）
+    finish = config.get("finish")
+    finish_block = ""
+    if finish is not None:
+        finish_block = (
+            '  "finish": {\n'
+            f'    "point_mm": [{json.dumps(finish["point_mm"][0])}, {json.dumps(finish["point_mm"][1])}],\n'
+            f'    "heading_deg": {json.dumps(finish["heading_deg"])}\n'
+            "  },\n"
+        )
     return (
         "{\n"
         f'  "course": {json.dumps(config["course"])},\n'
@@ -344,6 +436,7 @@ def dump_config(config):
         f'    "point_mm": [{json.dumps(start["point_mm"][0])}, {json.dumps(start["point_mm"][1])}],\n'
         f'    "heading_deg": {json.dumps(start["heading_deg"])}\n'
         "  },\n"
+        f"{finish_block}"
         '  "gates": [\n'
         f"{gates}\n"
         "  ]\n"
@@ -413,11 +506,17 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass  # アクセスログは出さない（端末が埋まるため）
 
+    def send_nocache(self):
+        # 画面のJSを直してもブラウザが古い写しを使い続けると、座標の式が食い違う。
+        # 古い写しで開き直させないよう、キャッシュさせない。
+        self.send_header("Cache-Control", "no-store")
+
     def send_json(self, status, body):
         data = json.dumps(body, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
+        self.send_nocache()
         self.end_headers()
         self.wfile.write(data)
 
@@ -428,6 +527,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
+            self.send_nocache()
             self.end_headers()
             self.wfile.write(data)
         elif self.path == "/api/state":

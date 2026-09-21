@@ -20,10 +20,15 @@ from pathlib import Path
 
 EPS = 1e-7
 INF = float("inf")
-# RallyのXY座標は左上のG1-1=(0,0)を原点とする。Y正方向は下向き。
-# 目印領域はx方向1180mm・y方向1232mmで扱う。
-FIELD_WIDTH_MM = 1180.0
-FIELD_HEIGHT_MM = 1232.0
+# コースXY座標はmm。左下を(0,0)、X右向き、Y上向きとする。
+# 格子番号は規約どおり左上起点だが、計算後の点はこのコース座標へ展開する。
+# course_geometry.jsonは1/2縮尺。
+FIELD_WIDTH_MM = 2730.0
+FIELD_HEIGHT_MM = 3630.0
+GRID_PITCH_MM = 250.0
+# 格子G1-1のコース内座標（左下原点・Y上向き）。格子専用の原点ではなく、
+# ゲートをコース座標へ展開するための測定値。
+COURSE_GRID_ORIGIN_MM = {"L": (1056.0, 1486.0), "R": (674.0, 1486.0)}
 
 
 @dataclass(frozen=True)
@@ -88,9 +93,9 @@ def distance(a: Point, b: Point) -> float:
 
 
 def heading(a: Point, b: Point) -> float:
-    # Xは右向きのまま、座標上の+Y（下）は実機の方位では反対向き。
-    # RallyRoute.hppと同じく、+X=+90度、座標上の+Y=180度にする。
-    return math.degrees(math.atan2(b.x - a.x, -(b.y - a.y)))
+    # Yは上向き。+X=+90度、+Y（上）=0度、-Y（下）=180度。
+    # RallyRoute.hppと同じ式にする（Y反転しても同じ物理的向きは同じ値になる）。
+    return math.degrees(math.atan2(b.x - a.x, b.y - a.y))
 
 
 def signed_turn(previous: float, current: float) -> float:
@@ -99,12 +104,11 @@ def signed_turn(previous: float, current: float) -> float:
 
 
 def grid_point(gx: float, gy: float, left_course: bool) -> Point:
-    # GX-Yを左上原点のmmへ変換する。G1-1=(0,0)、G1-5=(0,1000)。
-    # Rコースは左上原点を維持し、領域幅を軸に左右反転する。
-    x = (gx - 1.0) * 250.0
-    if not left_course:
-        x = FIELD_WIDTH_MM - x
-    return Point(x, (gy - 1.0) * 250.0)
+    # GX-Yをコース左下原点の実座標へ展開する。
+    course = "L" if left_course else "R"
+    ox, oy = COURSE_GRID_ORIGIN_MM[course]
+    return Point(ox + (gx - 1.0) * GRID_PITCH_MM,
+                 oy - (gy - 1.0) * GRID_PITCH_MM)
 
 
 def read_config(path: Path) -> tuple[dict, list[Gate]]:
@@ -168,8 +172,11 @@ def interactive_config() -> tuple[dict, list[Gate]]:
     run_out = prompt_value("ゲート中心から柱までの距離(mm、柱間は2倍)", 125)
     clearance = prompt_value("他ゲートを避ける安全余裕(mm)", 25)
     start_x = prompt_value("開始位置X(mm、L基準)", FIELD_WIDTH_MM)
-    start_y = prompt_value("開始位置Y(mm)", 145)
-    start_heading = prompt_value("開始時の方位(+Y=0度)", 0)
+    start_y = prompt_value("開始位置Y(mm、上向き)", FIELD_HEIGHT_MM - 145)
+    start_heading = prompt_value("開始時の方位(上=0度)", 0)
+    finish_x = prompt_value("終了位置X(mm、L基準)", 0)
+    finish_y = prompt_value("終了位置Y(mm、上向き)", FIELD_HEIGHT_MM)
+    finish_heading = prompt_value("終了時の方位(度)", 0)
 
     names = ("赤", "青", "黄")
     gates = []
@@ -183,8 +190,9 @@ def interactive_config() -> tuple[dict, list[Gate]]:
         "laps": laps,
         "run_out_mm": run_out,
         "gate_clearance_mm": clearance,
-        # point_mmはLコース基準。Rコースではrun_optimizer内でXを鏡像化する。
+        # point_mmは選択中コースの左下原点座標。
         "start": {"point_mm": [start_x, start_y], "heading_deg": start_heading},
+        "finish": {"point_mm": [finish_x, finish_y], "heading_deg": finish_heading},
     }
     return data, gates
 
@@ -308,13 +316,23 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
     start_raw = data.get("start", {"point_mm": [FIELD_WIDTH_MM, 145], "heading_deg": 0})
     if "point_mm" in start_raw:
         start = Point(float(start_raw["point_mm"][0]), float(start_raw["point_mm"][1]))
-        # 設定値はL基準で統一し、Rコースだけフィールド幅で鏡像化する。
-        if str(data.get("course", "L")).upper() == "R":
-            start = Point(FIELD_WIDTH_MM - start.x, start.y)
+        if not point_in_bounds(bounds, start):
+            raise ValueError("start is outside the field bounds")
     else:
         start = grid_point(float(start_raw["grid"][0]), float(start_raw["grid"][1]),
                            str(data.get("course", "L")).upper() == "L")
     initial_heading = float(start_raw.get("heading_deg", 0.0))
+    finish_raw = data.get("finish")
+    finish = None
+    finish_heading = None
+    if finish_raw is not None:
+        finish_point = finish_raw.get("point_mm")
+        if not isinstance(finish_point, (list, tuple)) or len(finish_point) != 2:
+            raise ValueError("finish.point_mm must contain X and Y")
+        finish = Point(float(finish_point[0]), float(finish_point[1]))
+        finish_heading = float(finish_raw.get("heading_deg", 0.0))
+        if not point_in_bounds(bounds, finish):
+            raise ValueError("finish is outside the field bounds")
 
     # State is (current point, current heading, total distance, legs).
     states = [(start, initial_heading, 0.0, [])]
@@ -358,14 +376,63 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
 
     best = min(states, key=lambda state: state[2])
     rows = make_rows(start, initial_heading, best[3])
+    finish_distance = 0.0
+    if finish is not None:
+        finish_distance, finish_path = shortest_path(best[0], finish, obstacles, bounds)
+        rows.extend(make_point_rows(best[0], heading(best[0], finish_path[0]) if len(finish_path) > 1 else best[1],
+                        finish_path, best[3][-1].lap if best[3] else laps, 0,
+                        len(rows), sum(row["distance_mm"] for row in rows)))
+        if finish_heading is not None:
+            rows.append({
+                "segment": len(rows) + 1,
+                "lap": laps,
+                "gate": 0,
+                "phase": "finish_turn",
+                "from_mm": [round(finish.x, 3), round(finish.y, 3)],
+                "to_mm": [round(finish.x, 3), round(finish.y, 3)],
+                "distance_mm": 0.0,
+                "heading_deg": round(finish_heading, 3),
+                "turn_deg": round(signed_turn(rows[-1]["heading_deg"] if rows else initial_heading, finish_heading), 3),
+                "cumulative_distance_mm": round(sum(row["distance_mm"] for row in rows), 3),
+                "cumulative_turn_abs_deg": round(sum(abs(row["turn_deg"]) for row in rows), 3),
+            })
     summary = {
         "laps": laps,
-        "distance_mm": best[2],
+        "distance_mm": best[2] + finish_distance,
         "turn_abs_deg": sum(abs(row["turn_deg"]) for row in rows),
         "turn_net_deg": sum(row["turn_deg"] for row in rows),
         "segments": len(rows),
+        "finish_distance_mm": finish_distance,
+        "finish_point_mm": [finish.x, finish.y] if finish is not None else None,
+        "finish_heading_deg": finish_heading,
     }
     return rows, summary
+
+
+def make_point_rows(start: Point, initial_heading: float, points: list[Point], lap: int, gate: int,
+                    segment_start: int = 0, distance_start: float = 0.0) -> list[dict]:
+    """最終地点への可視グラフ経路を通常の区間行へ変換する。"""
+    rows = []
+    previous = start
+    previous_heading = initial_heading
+    total = distance_start
+    for target in points[1:]:
+        segment_distance = distance(previous, target)
+        if segment_distance <= EPS:
+            continue
+        current_heading = heading(previous, target)
+        total += segment_distance
+        rows.append({
+            "segment": segment_start + len(rows) + 1, "lap": lap, "gate": gate, "phase": "finish_approach",
+            "from_mm": [round(previous.x, 3), round(previous.y, 3)],
+            "to_mm": [round(target.x, 3), round(target.y, 3)],
+            "distance_mm": round(segment_distance, 3), "heading_deg": round(current_heading, 3),
+            "turn_deg": round(signed_turn(previous_heading, current_heading), 3),
+            "cumulative_distance_mm": round(total, 3),
+            "cumulative_turn_abs_deg": round(sum(abs(r["turn_deg"]) for r in rows) + abs(signed_turn(previous_heading, current_heading)), 3),
+        })
+        previous, previous_heading = target, current_heading
+    return rows
 
 
 def make_rows(start: Point, initial_heading: float, legs: list[Leg]) -> list[dict]:

@@ -96,7 +96,7 @@ class ConfigTest(unittest.TestCase):
 
     def test_gates_json_is_valid(self):
         self.assertEqual(self.config["course"], "L")
-        self.assertEqual(self.config["start"]["point_mm"], [1180, 145])
+        self.assertEqual(self.config["start"]["point_mm"], [2730, 3495])
 
     def test_rejects_bad_input(self):
         bad = [
@@ -104,7 +104,7 @@ class ConfigTest(unittest.TestCase):
             ({"laps": 0}, "周回数"),
             ({"gate_clearance_mm": -1}, "安全余裕"),
             ({"run_out_mm": 0}, "ランアウト"),
-            ({"start": {"point_mm": [2000, 0]}}, "開始位置"),
+            ({"start": {"point_mm": [3000, 0]}}, "開始位置"),
             ({"gates": [{"legs": [[1, 1], [1, 2]]}]}, "3つ"),
             ({"gates": [{"legs": [[1, 1], [3, 5]]}] * 3}, "隣り合う"),
             ({"gates": [{"legs": [[0, 1], [1, 1]]}] * 3}, "1〜5"),
@@ -148,10 +148,10 @@ class ComputeTest(unittest.TestCase):
         self.assertEqual(left["cpp"], right["cpp"])
         # 画面に描く経路のほうは鏡像になっている
         self.assertEqual(right["segments"][0]["from_mm"][0],
-                         route.FIELD_WIDTH_MM - left["segments"][0]["from_mm"][0])
+                         left["segments"][0]["from_mm"][0])
 
     def test_unreachable_setting_says_why_in_japanese(self):
-        config = dict(self.config, start={"point_mm": [1000, 650], "heading_deg": 0})
+        config = dict(self.config, start={"point_mm": [1431, 496], "heading_deg": 0})
         with self.assertRaisesRegex(gui.GuiError, "開始位置"):
             gui.compute(config)
 
@@ -162,6 +162,57 @@ class ComputeTest(unittest.TestCase):
                                           for g in gui.read_gates(source)])
         points = [row["to_mm"] for row in gui.optimize(config, "L")[0]]
         self.assertEqual(gui.set_route(source, points), source)
+
+
+class OverlayTest(unittest.TestCase):
+    def test_course_geometry_has_the_grid_origin(self):
+        geometry = gui.load_course_geometry()
+        self.assertEqual(geometry["gridOrigin"],
+                         {"L": [0.0, 0.0], "R": [2730.0, 0.0]})
+
+    def test_grid_origin_matches_the_course_markers(self):
+        """格子原点がコースデータの薄灰円マーカー（5×5）と合っていること。"""
+        data = json.loads(gui.COURSE_GEOMETRY_JSON.read_text(encoding="utf-8"))
+        for side, origin in (("left", (1056.0, 2144.0)), ("right", (3404.0, 2144.0))):
+            dots = [f for f in data["features"]
+                    if f.get("w") == 22.5 and f.get("h") == 22.5 and f.get("side") == side
+                    and f.get("edge") == "灰"]
+            self.assertEqual(len(dots), 25)
+            # 実250mmピッチ=ページ125単位の5×5であること
+            self.assertAlmostEqual(max(f["cx"] for f in dots) - min(f["cx"] for f in dots),
+                                   125.0 * 4, delta=1.0)
+            self.assertAlmostEqual(max(f["cy"] for f in dots) - min(f["cy"] for f in dots),
+                                   125.0 * 4, delta=1.0)
+            # 左上（ページY上向きのいちばん上）が格子原点と合っていること
+            self.assertAlmostEqual(min(f["cx"] for f in dots) * 2, origin[0], delta=2.0)
+            grid_top = (data["page"]["height"] - max(f["cy"] for f in dots)) * 2
+            self.assertAlmostEqual(grid_top, origin[1], delta=2.0)
+
+    def test_course_point_matches_the_simulator_origin(self):
+        """重ね表示の式が tools/sim と同じ実コース座標を指すこと。"""
+        # L: 格子 G2-5 の脚（ローカルY上向き）→ sim の RALLY_GRID_ORIGIN_MM + 反転Y
+        self.assertEqual(gui.course_point([1056.0, 1486.0], "L"), [1056.0, 2144.0])
+        self.assertEqual(gui.course_point([674.0, 1486.0], "R"), [3404.0, 2144.0])
+
+    def test_spots_cover_lines_and_color_changes(self):
+        geometry = gui.load_course_geometry()
+        spots = geometry["spots"]
+        kinds = {s["kind"] for s in spots}
+        self.assertEqual(kinds, {"line", "marker"})
+        sides = {s["side"] for s in spots}
+        self.assertEqual(sides, {"left", "right"})
+        # 線上の点は接線方位を持ち、ページ内に収まる
+        lines = [s for s in spots if s["kind"] == "line"]
+        self.assertGreater(len(lines), 100)
+        for spot in lines:
+            self.assertIsNotNone(spot["heading_deg"])
+            self.assertTrue(0 <= spot["x"] <= geometry["width"])
+            self.assertTrue(0 <= spot["y"] <= geometry["height"])
+        # 色の変わる点に団子の青が入っていること
+        blues = [s for s in spots if s["kind"] == "marker" and "青" in s["label"]]
+        self.assertTrue(any("円" in s["label"] for s in blues))
+        for spot in [s for s in spots if s["kind"] == "marker"]:
+            self.assertIsNone(spot["heading_deg"])
 
 
 class SaveTest(unittest.TestCase):
@@ -196,7 +247,7 @@ class SaveTest(unittest.TestCase):
 
     def test_refuses_to_write_a_setting_with_no_route(self):
         before = self.cpp.read_text(encoding="utf-8")
-        broken = dict(self.config, start={"point_mm": [1000, 650], "heading_deg": 0})
+        broken = dict(self.config, start={"point_mm": [1181, 496], "heading_deg": 0})
         with self.assertRaises(gui.GuiError):
             gui.save(broken, ["json", "cpp"])
         self.assertEqual(self.cpp.read_text(encoding="utf-8"), before)

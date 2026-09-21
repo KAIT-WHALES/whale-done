@@ -28,14 +28,14 @@ class RallyRouteTest(unittest.TestCase):
                 self.assertTrue(route.segment_clear(start, end, other_obstacles))
 
     def test_corrected_start_points(self):
-        self.assertEqual(self.config["start"]["point_mm"], [1180, 145])
+        self.assertEqual(self.config["start"]["point_mm"], [2730, 3495])
         rows, _ = route.run_optimizer(self.config, self.gates)
-        self.assertEqual(rows[0]["from_mm"], [1180.0, 145.0])
+        self.assertEqual(rows[0]["from_mm"], [2730.0, 3495.0])
 
         data = dict(self.config)
         data["course"] = "R"
         rows, _ = route.run_optimizer(data, self.gates)
-        self.assertEqual(rows[0]["from_mm"], [0.0, 145.0])
+        self.assertEqual(rows[0]["from_mm"], [2730.0, 3495.0])
 
     def test_mirrored_course_runs(self):
         mirrored = [route.Gate(gate.name,
@@ -43,14 +43,28 @@ class RallyRouteTest(unittest.TestCase):
                                route.Point(route.FIELD_WIDTH_MM - gate.second.x, gate.second.y))
                      for gate in self.gates]
         data = dict(self.config)
-        data["start"] = {"point_mm": [0, 145], "heading_deg": 0}
+        data["start"] = {"point_mm": [0, 3495], "heading_deg": 0}
         rows, summary = route.run_optimizer(data, mirrored)
         self.assertTrue(rows)
         self.assertGreater(summary["distance_mm"], 0)
 
+    def test_mirrored_course_reflects_start_heading(self):
+        left_data = dict(self.config)
+        left_data["start"] = {"point_mm": [2730, 3495], "heading_deg": 90}
+        left_rows, _ = route.run_optimizer(left_data, self.gates)
+        data = dict(left_data, course="R")
+        right_gates = [route.Gate(gate.name,
+                                  route.Point(route.FIELD_WIDTH_MM - gate.first.x, gate.first.y),
+                                  route.Point(route.FIELD_WIDTH_MM - gate.second.x, gate.second.y))
+                       for gate in self.gates]
+        rows, _ = route.run_optimizer(data, right_gates)
+        self.assertEqual(rows[0]["from_mm"], [2730.0, 3495.0])
+        # +X（右）はRコースでは-X（左）になるため、旋回量も左右反転する。
+        self.assertEqual(rows[0]["from_mm"], left_rows[0]["from_mm"])
+
     def test_start_inside_gate_has_actionable_error(self):
         data = dict(self.config)
-        data["start"] = {"point_mm": [1000, 650], "heading_deg": 0}
+        data["start"] = {"point_mm": [1431, 496], "heading_deg": 0}
         with self.assertRaisesRegex(ValueError, "start is inside"):
             route.run_optimizer(data, self.gates)
 
@@ -60,8 +74,11 @@ class RallyRouteTest(unittest.TestCase):
         self.assertEqual(route.parse_grid_position("2,5"), (2.0, 5.0))
 
     def test_grid_origin_is_upper_left(self):
-        self.assertEqual(route.grid_point(1, 1, True), route.Point(0, 0))
-        self.assertEqual(route.grid_point(1, 5, True), route.Point(0, 1000))
+        # 格子番号は左上起点のまま。mm座標のYは上向き。
+        self.assertEqual(route.grid_point(1, 1, True), route.Point(1056, 1486))
+        self.assertEqual(route.grid_point(1, 5, True), route.Point(1056, 486))
+        self.assertEqual(route.grid_point(2, 1, True).x - route.grid_point(1, 1, True).x, 250)
+        self.assertEqual(route.grid_point(1, 1, True).y - route.grid_point(1, 2, True).y, 250)
 
     def test_parallel_segment_beside_a_gate_is_clear(self):
         # 矩形と同じ帯（x方向）に居るだけの縦線は、遠く離れていれば通れる。
@@ -79,9 +96,18 @@ class RallyRouteTest(unittest.TestCase):
         self.assertTrue(rows)
         self.assertGreater(summary["distance_mm"], 0)
 
-    def test_heading_reverses_y_only(self):
-        self.assertEqual(route.heading(route.Point(0, 0), route.Point(0, 100)), 180.0)
+    def test_heading_zero_points_up(self):
+        self.assertEqual(route.heading(route.Point(0, 0), route.Point(0, 100)), 0.0)
         self.assertEqual(route.heading(route.Point(0, 0), route.Point(100, 0)), 90.0)
+
+    def test_optional_finish_point_and_heading(self):
+        data = dict(self.config)
+        data["finish"] = {"point_mm": [2730, 3630], "heading_deg": 90}
+        rows, summary = route.run_optimizer(data, self.gates)
+        self.assertEqual(rows[-2]["phase"], "finish_approach")
+        self.assertEqual(rows[-1]["phase"], "finish_turn")
+        self.assertEqual(rows[-1]["heading_deg"], 90.0)
+        self.assertGreater(summary["finish_distance_mm"], 0)
 
 
 if __name__ == "__main__":

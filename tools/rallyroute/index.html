@@ -145,24 +145,15 @@
   .msg.tip { background: var(--accent-weak); color: var(--text); }
   .msg ul { margin: 4px 0 0; padding-left: 18px; }
 
-  .mapwrap { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
   .course-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
   .course-card h2 { margin: 0; font-size: 16px; }
   .course-card .hint { margin: 2px 0 8px; color: var(--muted); font-size: 12px; }
   #courseMap { background: #149e4e; border-radius: 8px; }
+  #courseMap .cmap-hit { fill: transparent; cursor: pointer; }
+  #courseMap .cmap-hit:hover + circle { stroke: var(--accent); stroke-width: 8; }
   svg { display: block; width: 100%; height: auto; max-height: 72vh; touch-action: manipulation; }
-  /* 地図で押せるのは格子の点だけ。ゲートの棒や経路が上に乗っても、下の点を押せる。 */
-  #map * { pointer-events: none; }
-  #map .hit { pointer-events: auto; fill: transparent; cursor: pointer; }
-  .hit:hover + .dot { fill: var(--accent); }
-  .glabel { fill: var(--muted); font-size: 34px; font-family: var(--sans); text-anchor: middle; dominant-baseline: middle; }
   .seglabel { font-size: 30px; font-family: var(--mono); text-anchor: middle; dominant-baseline: middle; }
   .legs { stroke-linecap: round; }
-  .clearance { fill: none; stroke-dasharray: 14 12; opacity: .55; }
-  /* 線の色は JS の style で入れる（class の stroke に負けないように） */
-  .leg-route { fill: none; stroke-width: 7; stroke-linejoin: round; stroke-linecap: round; }
-  .leg-route.approach { stroke-dasharray: 26 16; }
-  .leg-route.hot { stroke-width: 16; stroke-dasharray: none; }
 
   .cards { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0 0; }
   .card { border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; background: var(--panel); }
@@ -236,21 +227,32 @@
     <div class="field-row"><label for="runOut">ゲート中心から入口(mm)</label><input id="runOut" type="number" min="1" max="500" step="5"></div>
     <div class="field-row"><label for="clearance">他ゲートの安全余裕(mm)</label><input id="clearance" type="number" min="0" max="250" step="5"></div>
 
-    <h2>開始位置（Lコース基準）</h2>
-    <div class="field-row"><label for="startX">X(mm)</label><input id="startX" type="number" min="0" max="1180" step="5"></div>
-    <div class="field-row"><label for="startY">Y(mm)</label><input id="startY" type="number" min="0" max="1232" step="5"></div>
-    <div class="field-row"><label for="heading">方位(度)</label><input id="heading" type="number" step="5"></div>
-    <p class="hint">方位は0が格子の1行目の側（コース図の上）を向いた状態、+Xが+90度です。</p>
+    <h2>開始 / 終了の位置と向き</h2>
+    <div class="field-row"><label for="startX">開始X(mm)</label><input id="startX" type="number" min="0" max="2730" step="5"></div>
+    <div class="field-row"><label for="startY">開始Y(mm)</label><input id="startY" type="number" min="0" max="3630" step="5"></div>
+    <div class="field-row"><label for="heading">開始方位(度)</label><input id="heading" type="number" step="5"></div>
+    <div class="field-row"><label for="finishX">終了X(mm)</label><input id="finishX" type="number" min="0" max="2730" step="5"></div>
+    <div class="field-row"><label for="finishY">終了Y(mm)</label><input id="finishY" type="number" min="0" max="3630" step="5"></div>
+    <div class="field-row"><label for="finishHeading">終了方位(度)</label><input id="finishHeading" type="number" step="5"></div>
+    <p class="hint">候補点から選ぶか、コース左下原点の座標を直接入れます。</p>
+    <p class="hint" id="pointReadout"></p>
+
+    <h2>配置モード</h2>
+    <div class="seg" id="mode">
+      <button data-mode="gate">ゲート</button>
+      <button data-mode="start">開始位置</button>
+      <button data-mode="finish">終了位置</button>
+    </div>
+    <p class="hint" id="modeHint"></p>
   </aside>
 
   <main>
     <div id="messages"></div>
     <section class="course-card">
-      <h2>コース全体</h2>
-      <p class="hint">course_geometry.jsonをもとに描画。左上が実コース座標の原点(0,0)です。</p>
-      <svg id="courseMap" viewBox="0 0 2730 1820" role="img" aria-label="コース全体図"></svg>
+      <h2>コース全体（ラリー場を重ね表示）</h2>
+      <p class="hint">座標は選択中コースの左下を(0,0)とし、Xを右向き、Yを上向きにした実寸mmです。格子・ゲート・経路・開始/終了・候補点を同じ座標系で重ねています。区間番号は下の表と共通で、選択中の側の外は描きません。格子の点を押すとゲートを置き直せます。</p>
+      <svg id="courseMap" viewBox="0 0 2730 1815" role="img" aria-label="コース全体図"></svg>
     </section>
-    <div class="mapwrap"><svg id="map" viewBox="-110 -110 1400 1450"></svg></div>
     <div class="cards" id="cards"></div>
 
     <h2>区間</h2>
@@ -274,7 +276,7 @@
 "use strict";
 const TOKEN = "__TOKEN__";
 
-const FIELD_W = 1180, FIELD_H = 1232, PITCH = 250;
+const FIELD_W = 2730, FIELD_H = 3630, PITCH = 250;
 const NAMES = ["赤", "青", "黄"];
 const COLORS = ["var(--red)", "var(--blue)", "var(--yellow)"];
 
@@ -282,7 +284,7 @@ let config = null;          // いまの設定（サーバと同じ形）
 let result = null;          // 経路の計算結果
 let sourceGates = null;     // src/Plans/Rally.cpp に書いてある配置
 let error = "";
-let pick = { gate: 0, first: null };  // 次に置くゲートと、置きかけの1点目
+let pick = { mode: "gate", gate: 0, first: null };  // 配置モードと、置きかけのゲート・1点目
 let hotSegment = -1;        // 表で指しているぶんを地図で太くする
 let timer = null;
 let courseGeometry = null;
@@ -323,7 +325,11 @@ function renderCourseMap() {
   const map = $("courseMap");
   map.replaceChildren();
   if (!courseGeometry) return;
-  map.setAttribute("viewBox", `0 0 ${courseGeometry.width} ${courseGeometry.height}`);
+  const halfWidth = courseGeometry.width / 2;
+  const offsetX = config.course === "R" ? halfWidth : 0;
+  // コース全体の左右半分を、選択中のL/Rコースとして表示する。
+  const displayHeight = FIELD_H / 2;
+  map.setAttribute("viewBox", `${offsetX} 0 ${halfWidth} ${displayHeight}`);
   // コース画像だけ上下反転する。座標ラベルは正立のまま残す。
   const flipped = svg("g", { transform: `translate(0 ${courseGeometry.height}) scale(1 -1)` });
   for (const item of courseGeometry.draw) {
@@ -337,7 +343,9 @@ function renderCourseMap() {
   }
   map.append(flipped);
   // コースデータにある灰色の配置目印を、背景と同じ上下反転座標で表示する。
+  const sideName = config.course === "L" ? "left" : "right";
   for (const marker of courseGeometry.markers || []) {
+    if (marker.side !== "both" && marker.side !== sideName) continue;
     flipped.append(svg("rect", {
       x: marker.x - marker.w / 2, y: marker.y - marker.h / 2,
       width: marker.w, height: marker.h,
@@ -345,21 +353,188 @@ function renderCourseMap() {
       opacity: .95,
     }));
   }
-  map.append(svg("rect", { x: 0, y: 0, width: courseGeometry.width, height: courseGeometry.height,
+  map.append(svg("rect", { x: offsetX, y: 0, width: halfWidth, height: displayHeight,
                             fill: "none", stroke: "#fff", "stroke-width": 4 }));
-  map.append(svg("text", { x: 24, y: 42, fill: "#fff", "font-size": 28, "font-weight": "700" }, "原点 (0,0) mm"));
-  map.append(svg("text", { x: courseGeometry.width - 24, y: courseGeometry.height - 24,
+  renderCourseOverlay(map);
+  map.append(svg("text", { x: offsetX + 24, y: 42, fill: "#fff", "font-size": 28, "font-weight": "700" },
+                `${config.course}コース 原点 (0,0) mm`));
+  map.append(svg("text", { x: offsetX + halfWidth - 24, y: displayHeight - 24,
                             fill: "#fff", "font-size": 28, "font-weight": "700", "text-anchor": "end" },
-                `(${courseGeometry.width * 2},${courseGeometry.height * 2}) mm 実寸`));
+                `(${halfWidth * 2},${courseGeometry.height * 2}) mm 実寸`));
 }
 
-// ── 格子 → 地図の座標[mm] ──（Rコースは route.py の grid_point と同じ式で鏡像にする）
-const mmX = (gx) => config.course === "L" ? (gx - 1) * PITCH : FIELD_W - (gx - 1) * PITCH;
-const mmY = (gy) => (gy - 1) * PITCH;
-const startMm = () => {
-  const [x, y] = config.start.point_mm;
-  return config.course === "L" ? [x, y] : [FIELD_W - x, y];
+// コース全体図への重ね表示。下のラリー場地図と同じゲート・経路・開始/終了を、
+// 背景との重ね合わせは実コース座標、ラベルは選択中コースのローカル座標で描く。
+// 区間番号は下の表と共通。
+function renderCourseOverlay(map) {
+  if (!org() || !config) return;
+  const over = svg("g", {});
+  // 表示座標・経路・ゲートはすべてコース左下原点の座標に統一する。
+  const courseMm = (x, y) => `コース(${Math.round(x)},${Math.round(y)})`;
+
+  // 格子の範囲と点（5×5。ローカルYは上向き。選択中の側からはみ出たぶんは描かない）
+  // ゲート配置モードのときだけ押せる点として出す。開始・終了モードでは候補点を出す。
+  {
+  const [hx0, hx1] = halfRange();
+    const rx0 = Math.max(realX(0), hx0), rx1 = Math.min(realX(FIELD_W), hx1);
+    const ry0 = realY(FIELD_H), ry1 = realY(0);
+    if (rx0 < rx1 && ry0 < ry1) {
+      over.append(svg("rect", {
+        x: rx0 / 2, y: ry0 / 2, width: (rx1 - rx0) / 2, height: (ry1 - ry0) / 2,
+        fill: "none", stroke: "var(--accent)", "stroke-width": 2, "stroke-dasharray": "12 8", opacity: .8,
+      }));
+    }
+  }
+  const sideName = config.course === "L" ? "left" : "right";
+  if (pick.mode === "gate") {
+    for (let gx = 1; gx <= 5; gx++) {
+      for (let gy = 1; gy <= 5; gy++) {
+        const rx = realX(legX(gx)), ry = realY(legY(gy));
+        if (!inHalf(rx, ry)) continue;
+        const pending = pick.first && same(pick.first, [gx, gy]);
+        const hit = svg("circle", { cx: rx / 2, cy: ry / 2, r: 18, class: "cmap-hit",
+                                    onclick: () => clickDot(gx, gy) });
+        hit.append(svg("title", {}, `G${gx}-${gy} ${courseMm(legX(gx), legY(gy))}`));
+        over.append(hit);
+        over.append(svg("circle", {
+          cx: rx / 2, cy: ry / 2, r: 6, fill: "var(--accent)", opacity: .55,
+          stroke: pending ? "var(--accent)" : "none", "stroke-width": 6,
+        }));
+      }
+    }
+  } else if (courseGeometry.spots) {
+    for (const s of courseGeometry.spots) {
+      if (s.side !== "both" && s.side !== sideName) continue;
+      // ラリー場の外になる点は選べないので出さない
+      const [llx, lly] = spotToLocal(s);
+      if (!(llx >= 0 && llx <= FIELD_W && lly >= 0 && lly <= FIELD_H)) continue;
+      const sx = s.x, sy = courseGeometry.height - s.y;
+      const isMarker = s.kind === "marker";
+      const hit = svg("circle", { cx: sx, cy: sy, r: 22, class: "cmap-hit",
+                                  onclick: () => setSpot(pick.mode, s) });
+      hit.append(svg("title", {}, `${s.label}${s.heading_deg != null ? ` 方位${s.heading_deg}°` : ""}`));
+      over.append(hit);
+      over.append(svg("circle", {
+        cx: sx, cy: sy, r: isMarker ? 12 : 7,
+        fill: isMarker ? "var(--warn)" : "var(--muted)", opacity: .9,
+      }));
+    }
+  }
+
+  // 経路（表の区間番号つき。指している区間は太くする。側の外は切る）
+  if (result) {
+    result.segments.forEach((row, i) => {
+      if (row.phase === "finish_turn") return;
+      const seg = clipSeg(realX(row.from_mm[0]), realY(row.from_mm[1]),
+                          realX(row.to_mm[0]), realY(row.to_mm[1]));
+      if (!seg) return;
+      const hot = i === hotSegment;
+      const [sx1, sy1, sx2, sy2] = [seg[0] / 2, seg[1] / 2, seg[2] / 2, seg[3] / 2];
+      const line = svg("line", { x1: sx1, y1: sy1, x2: sx2, y2: sy2 });
+      line.style.stroke = hot ? "var(--accent)"
+        : row.phase === "pass" ? COLORS[row.gate - 1] : "var(--route)";
+      line.style.strokeWidth = hot ? 8 : 3.5;
+      line.style.strokeLinecap = "round";
+      if (row.phase === "approach" || row.phase === "finish_approach") line.style.strokeDasharray = "13 8";
+      over.append(line);
+      const mx = (sx1 + sx2) / 2, my = (sy1 + sy2) / 2;
+      over.append(svg("circle", { cx: mx, cy: my, r: 13, fill: "var(--panel)", stroke: "var(--line)", "stroke-width": 1.5 }));
+      over.append(svg("text", { x: mx, y: my, class: "seglabel", "font-size": 15, fill: "var(--muted)" }, String(row.segment)));
+    });
+  }
+
+  // ゲート（色の棒＋名前。同じコース座標を表示。側の外は描かない）
+  // 棒を押すと置き直す相手に選ぶ（左のゲートボタンと同じ）。
+  config.gates.forEach((gate, i) => {
+    const [a, b] = gate.legs;
+    const rax = realX(legX(a[0])), ray = realY(legY(a[1]));
+    const rbx = realX(legX(b[0])), rby = realY(legY(b[1]));
+    if (!inHalf(rax, ray) && !inHalf(rbx, rby)) return;
+    const bar = svg("line", {
+      x1: pageX(legX(a[0])), y1: pageY(legY(a[1])),
+      x2: pageX(legX(b[0])), y2: pageY(legY(b[1])),
+      stroke: COLORS[i], "stroke-width": 13, class: "legs", opacity: .9,
+      onclick: () => { pick = { gate: i, first: null }; render(); },
+      style: "cursor:pointer",
+    });
+    bar.append(svg("title", {}, `${NAMES[i]}ゲート ${gname(gate.legs)} ${courseMm(legX(a[0]), legY(a[1]))}-${courseMm(legX(b[0]), legY(b[1]))}`));
+    over.append(bar);
+    const cx = (pageX(legX(a[0])) + pageX(legX(b[0]))) / 2;
+    const cy = (pageY(legY(a[1])) + pageY(legY(b[1]))) / 2;
+    over.append(svg("circle", { cx, cy, r: 17, fill: COLORS[i] }));
+    over.append(svg("text", { x: cx, y: cy, class: "seglabel", "font-size": 17, fill: "#fff" }, NAMES[i]));
+  });
+
+  // 開始位置と向き（下の地図と同じ向きの矢印。選択中の側の外なら描かない）
+  const [sx, sy] = startMm();
+  if (inHalf(realX(sx), realY(sy))) {
+    const displayHeading = Number(config.start.heading_deg);
+    const rad = displayHeading * Math.PI / 180;
+    over.append(svg("line", {
+      x1: pageX(sx), y1: pageY(sy),
+      x2: pageX(sx) + Math.sin(rad) * 65, y2: pageY(sy) - Math.cos(rad) * 65,
+      stroke: "var(--accent)", "stroke-width": 4,
+    }));
+    const startDot = svg("circle", { cx: pageX(sx), cy: pageY(sy), r: 13, fill: "var(--accent)" });
+    startDot.append(svg("title", {}, `開始 ${courseMm(sx, sy)}`));
+    over.append(startDot);
+  }
+
+  // 終了位置（あるときだけ）
+  if (config.finish) {
+    const [fx, fy] = config.finish.point_mm;
+    if (inHalf(realX(fx), realY(fy))) {
+      const fin = svg("rect", {
+        x: pageX(fx) - 13, y: pageY(fy) - 13, width: 26, height: 26,
+        fill: "var(--panel)", stroke: "var(--accent)", "stroke-width": 4,
+        transform: `rotate(45 ${pageX(fx)} ${pageY(fy)})`,
+      });
+      fin.append(svg("title", {}, `終了 ${courseMm(fx, fy)}`));
+      over.append(fin);
+    }
+  }
+  map.append(over);
+}
+// ── 格子番号 → コース内の実座標 ──
+const gridOriginX = () => config.course === "L" ? 1056 : 674;
+const legX = (gx) => gridOriginX() + (gx - 1) * PITCH;
+const legY = (gy) => 1486 - (gy - 1) * PITCH;
+// コース内座標（左下原点）→ コース全体画像の実座標。
+// コース全体図は1/2縮尺なので、描くときは2で割る（pageX/pageY）。
+const org = () => (courseGeometry && courseGeometry.gridOrigin) ? courseGeometry.gridOrigin[config.course] : null;
+const realX = (x) => (config.course === "L" ? x : FIELD_W + x);
+const realY = (y) => FIELD_H - y;
+const pageX = (x) => realX(x) / 2;
+const pageY = (y) => realY(y) / 2;
+// 表示するのは選択中の側だけ。実コースの左右半分（L: 0〜2730 / R: 2730〜5460）で切る。
+const halfRange = () => config.course === "L" ? [0, 2730] : [2730, 5460];
+const inHalf = (x, y) => {
+  const [xmin, xmax] = halfRange();
+  return x >= xmin && x <= xmax && y >= 0 && y <= 3630;
 };
+// 線分を選択中の側の矩形で切る。完全にはみ出したら null（Cohen–Sutherland）。
+function clipSeg(x1, y1, x2, y2) {
+  const [xmin, xmax] = halfRange(), ymin = 0, ymax = 3630;
+  const code = (x, y) => (x < xmin ? 1 : x > xmax ? 2 : 0) | (y < ymin ? 4 : y > ymax ? 8 : 0);
+  let c1 = code(x1, y1), c2 = code(x2, y2);
+  for (let guard = 0; guard < 8 && (c1 | c2); guard++) {
+    if (c1 & c2) return null;
+    const c = c1 || c2, dx = x2 - x1, dy = y2 - y1;
+    let x = x1, y = y1;
+    if (c & 1) { x = xmin; y = y1 + dy * (xmin - x1) / dx; }
+    else if (c & 2) { x = xmax; y = y1 + dy * (xmax - x1) / dx; }
+    else if (c & 4) { y = ymin; x = x1 + dx * (ymin - y1) / dy; }
+    else { y = ymax; x = x1 + dx * (ymax - y1) / dy; }
+    if (c === c1) { x1 = x; y1 = y; c1 = code(x1, y1); }
+    else { x2 = x; y2 = y; c2 = code(x2, y2); }
+  }
+  return (c1 | c2) ? null : [x1, y1, x2, y2];
+}
+// ゲートの脚を選択中コース内の座標文字にする（例: コース(250,2640)-(500,2640)）
+const courseLegText = (legs) => legs.map((p) => {
+  return `(${Math.round(legX(p[0]))},${Math.round(legY(p[1]))})`;
+}).join("-");
+const startMm = () => config.start.point_mm.slice();
 const same = (a, b) => a[0] === b[0] && a[1] === b[1];
 const adjacent = (a, b) => (Math.abs(a[0] - b[0]) === 1 && a[1] === b[1]) ||
                            (Math.abs(a[1] - b[1]) === 1 && a[0] === b[0]);
@@ -385,7 +560,27 @@ function clickDot(gx, gy) {
     return;
   }
   config.gates[pick.gate] = { name: NAMES[pick.gate], legs: [pick.first, point] };
-  pick = { gate: (pick.gate + 1) % 3, first: null };
+  pick = { mode: "gate", gate: (pick.gate + 1) % 3, first: null };
+  changed();
+}
+
+// 候補点（コースの線上の点・色の変わる点）を開始・終了位置にする。
+// 候補点は実コース座標なので、選択中コースの座標へ戻す。方位は線上の点だけ
+// 接線方位を入れる。座標と方位は選択中コースの座標系で統一する。
+function spotToLocal(spot) {
+  const rx = spot.x * 2, ry = (courseGeometry.height - spot.y) * 2;
+  const ly = FIELD_H - ry;
+  return [config.course === "L" ? rx : rx - FIELD_W, ly];
+}
+
+function setSpot(which, spot) {
+  const [lx, ly] = spotToLocal(spot);
+  const prev = which === "start" ? config.start : config.finish;
+  let heading = prev ? prev.heading_deg : 0;
+  if (spot.heading_deg != null) heading = spot.heading_deg;
+  const round1 = (v) => Math.round(v * 10) / 10;
+  config[which] = { point_mm: [round1(lx), round1(ly)], heading_deg: round1(heading) };
+  fillInputs();
   changed();
 }
 
@@ -394,103 +589,27 @@ function renderGates() {
   const box = $("gates");
   box.replaceChildren();
   config.gates.forEach((gate, i) => {
-    const picking = pick.gate === i;
+    const picking = pick.mode === "gate" && pick.gate === i;
     box.append(el("button", {
       class: "gate" + (picking ? " picking" : ""),
-      onclick: () => { pick = { gate: i, first: null }; render(); },
+      onclick: () => { pick = { mode: "gate", gate: i, first: null }; render(); },
     },
       el("span", { class: "chip", style: `background:${COLORS[i]}` }),
       el("span", { class: "who" },
         el("b", {}, `${i + 1}. ${NAMES[i]}ゲート`),
-        el("small", {}, gname(gate.legs))),
+         el("small", {}, gname(gate.legs) + (org() ? ` 座標${courseLegText(gate.legs)}` : ""))),
       el("span", { class: "state" }, picking ? (pick.first ? "2点目を選ぶ" : "置き直す") : "")));
   });
-  $("pickHint").textContent = pick.first
+  $("pickHint").textContent = pick.mode !== "gate"
+    ? `${pick.mode === "start" ? "開始" : "終了"}位置をコース地図の候補点から選んでください（線上の点は接線方位も入ります）。`
+    : pick.first
     ? `${NAMES[pick.gate]}ゲートの2点目を、1点目の隣から選んでください。`
     : `地図を押すと${NAMES[pick.gate]}ゲートを置き直します。色を選ぶと置き直す相手を変えられます。`;
-}
-
-function renderMap() {
-  const map = $("map");
-  map.replaceChildren();
-  map.append(svg("rect", { x: 0, y: 0, width: FIELD_W, height: FIELD_H, rx: 12,
-                           fill: "var(--field)", stroke: "var(--line)", "stroke-width": 4 }));
-
-  // 格子の目盛り（Rコースでは G1 が右に来る）
-  for (let g = 1; g <= 5; g++) {
-    map.append(svg("text", { x: mmX(g), y: -60, class: "glabel" }, `G${g}`));
-    map.append(svg("text", { x: -60, y: mmY(g), class: "glabel" }, `${g}`));
-  }
-
-  // 他ゲートを避ける矩形（安全余裕）
-  const clearance = Number(config.gate_clearance_mm);
-  config.gates.forEach((gate, i) => {
-    const xs = gate.legs.map((p) => mmX(p[0])), ys = gate.legs.map((p) => mmY(p[1]));
-    map.append(svg("rect", {
-      x: Math.min(...xs) - clearance, y: Math.min(...ys) - clearance,
-      width: Math.abs(xs[0] - xs[1]) + clearance * 2, height: Math.abs(ys[0] - ys[1]) + clearance * 2,
-      class: "clearance", stroke: COLORS[i], "stroke-width": 4,
-    }));
-  });
-
-  // 経路（先に描いてゲートの下に敷く）
-  if (result) {
-    result.segments.forEach((row, i) => {
-      const line = svg("line", {
-        x1: row.from_mm[0], y1: row.from_mm[1], x2: row.to_mm[0], y2: row.to_mm[1],
-        class: "leg-route " + row.phase + (i === hotSegment ? " hot" : ""),
-      });
-      // 通過はそのゲートの色、移動は灰色。表で指しているぶんだけ青く太くする。
-      line.style.stroke = i === hotSegment ? "var(--accent)"
-        : row.phase === "pass" ? COLORS[row.gate - 1] : "var(--route)";
-      map.append(line);
-      const mx = (row.from_mm[0] + row.to_mm[0]) / 2, my = (row.from_mm[1] + row.to_mm[1]) / 2;
-      map.append(svg("circle", { cx: mx, cy: my, r: 22, fill: "var(--panel)", stroke: "var(--line)", "stroke-width": 3 }));
-      map.append(svg("text", { x: mx, y: my, class: "seglabel", fill: "var(--muted)" }, String(row.segment)));
-    });
-  }
-
-  // 格子の点（押せるところ）
-  const used = new Map();
-  config.gates.forEach((gate, i) => gate.legs.forEach((p) => used.set(`${p[0]},${p[1]}`, i)));
-  for (let gx = 1; gx <= 5; gx++) {
-    for (let gy = 1; gy <= 5; gy++) {
-      const owner = used.get(`${gx},${gy}`);
-      const pending = pick.first && same(pick.first, [gx, gy]);
-      // 押せる丸を先に置き、見える点はその上（CSSの + .dot で、指した点を色づけする）
-      const hit = svg("circle", { cx: mmX(gx), cy: mmY(gy), r: 80, class: "hit",
-                                  onclick: () => clickDot(gx, gy) });
-      hit.append(svg("title", {}, `G${gx}-${gy}`));
-      map.append(hit);
-      map.append(svg("circle", {
-        cx: mmX(gx), cy: mmY(gy), r: owner === undefined ? 13 : 20, class: "dot",
-        fill: owner === undefined ? "var(--grid)" : COLORS[owner],
-        stroke: pending ? "var(--accent)" : "none", "stroke-width": 10,
-      }));
-    }
-  }
-
-  // ゲート本体（隣り合う2点をつなぐ棒）
-  config.gates.forEach((gate, i) => {
-    const [a, b] = gate.legs;
-    map.append(svg("line", {
-      x1: mmX(a[0]), y1: mmY(a[1]), x2: mmX(b[0]), y2: mmY(b[1]),
-      stroke: COLORS[i], "stroke-width": 26, class: "legs", opacity: .85,
-    }));
-    const cx = (mmX(a[0]) + mmX(b[0])) / 2, cy = (mmY(a[1]) + mmY(b[1])) / 2;
-    map.append(svg("circle", { cx, cy, r: 34, fill: COLORS[i] }));
-    map.append(svg("text", { x: cx, y: cy, class: "seglabel", fill: "#fff" }, NAMES[i]));
-  });
-
-  // 開始位置と向き
-  const [sx, sy] = startMm();
-  const rad = Number(config.start.heading_deg) * Math.PI / 180;
-  map.append(svg("line", {
-    x1: sx, y1: sy, x2: sx + Math.sin(rad) * 130, y2: sy - Math.cos(rad) * 130,
-    stroke: "var(--accent)", "stroke-width": 8, "marker-end": "none",
-  }));
-  map.append(svg("circle", { cx: sx, cy: sy, r: 26, fill: "var(--accent)" }));
-  map.append(svg("text", { x: sx, y: sy - 70, class: "seglabel", fill: "var(--accent)" }, "開始"));
+  for (const b of $("mode").children) b.classList.toggle("on", b.dataset.mode === pick.mode);
+  $("modeHint").textContent =
+    pick.mode === "gate" ? "コース地図・ゲート一覧のどちらからでもゲートを置き直せます。"
+    : pick.mode === "start" ? "青い候補点＝線上の点、黄色い候補点＝色マーカー（団子・DZ・青ライン）です。"
+    : "終了位置の候補点です。置くとゲート通過後にそこへ移動する経路になります。";
 }
 
 function renderMessages() {
@@ -529,8 +648,8 @@ function renderResult() {
 
   result.segments.forEach((row, i) => {
     const tr = el("tr", {
-      onmouseenter: () => { hotSegment = i; renderMap(); },
-      onmouseleave: () => { hotSegment = -1; renderMap(); },
+      onmouseenter: () => { hotSegment = i; renderCourseMap(); },
+      onmouseleave: () => { hotSegment = -1; renderCourseMap(); },
     },
       el("td", { class: "num" }, String(row.segment)),
       el("td", { class: "num" }, String(row.lap)),
@@ -546,10 +665,17 @@ function renderResult() {
 
 function render() {
   for (const b of $("course").children) b.classList.toggle("on", b.dataset.course === config.course);
+  renderCourseMap();
   renderGates();
-  renderMap();
+  renderPoints();
   renderMessages();
   renderResult();
+}
+
+function renderPoints() {
+  const fmt = (p) => `(${p.point_mm[0]},${p.point_mm[1]}) ${p.heading_deg}°`;
+  $("pointReadout").textContent =
+    `開始: ${fmt(config.start)} ／ 終了: ${config.finish ? fmt(config.finish) : "なし"}`;
 }
 
 function fillInputs() {
@@ -559,6 +685,9 @@ function fillInputs() {
   $("startX").value = config.start.point_mm[0];
   $("startY").value = config.start.point_mm[1];
   $("heading").value = config.start.heading_deg;
+  $("finishX").value = config.finish ? config.finish.point_mm[0] : "";
+  $("finishY").value = config.finish ? config.finish.point_mm[1] : "";
+  $("finishHeading").value = config.finish ? config.finish.heading_deg : "";
 }
 
 function readInputs() {
@@ -569,6 +698,11 @@ function readInputs() {
     point_mm: [Number($("startX").value), Number($("startY").value)],
     heading_deg: Number($("heading").value),
   };
+  const finishValues = [$("finishX").value, $("finishY").value, $("finishHeading").value];
+  config.finish = finishValues.every((value) => value !== "") ? {
+    point_mm: [Number(finishValues[0]), Number(finishValues[1])],
+    heading_deg: Number(finishValues[2]),
+  } : null;
 }
 
 // ── サーバとのやりとり ──
@@ -627,11 +761,14 @@ async function load() {
   render();
 }
 
-for (const id of ["laps", "runOut", "clearance", "startX", "startY", "heading"]) {
+for (const id of ["laps", "runOut", "clearance", "startX", "startY", "heading", "finishX", "finishY", "finishHeading"]) {
   $(id).addEventListener("change", () => { readInputs(); changed(); });
 }
 for (const b of $("course").children) {
   b.addEventListener("click", () => { config.course = b.dataset.course; changed(); });
+}
+for (const b of $("mode").children) {
+  b.addEventListener("click", () => { pick = { mode: b.dataset.mode, gate: pick.gate, first: null }; render(); });
 }
 $("saveJson").addEventListener("click", () => saveTo("json", "gates.json"));
 $("saveCpp").addEventListener("click", () => saveTo("cpp", "src/Plans/Rally.cpp"));

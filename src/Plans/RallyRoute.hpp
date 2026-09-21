@@ -9,26 +9,28 @@
 namespace kait {
 
 constexpr double kGridPitchMm = 250.0;  // 格子ピッチ（難所組立図より確定）
-constexpr double kFieldWidthMm = 1180.0;
-constexpr double kFieldHeightMm = 1232.0;
+constexpr double kFieldWidthMm = 2730.0;
+constexpr double kFieldHeightMm = 3630.0;
 
-// XY座標の原点は左上のG1-1=(0,0)。Y正方向は画面・コース上の下向き。
-// 目印を置く走行領域は、原点から横1180mm、縦1232mm。
+// XY座標の原点は左下の(0,0)。Y正方向は上向き。
+// 格子番号は左上起点のまま（G1-1が左上）。実座標はコース左下原点。
+// 目印を置く走行領域は、原点から横2730mm、縦3630mm。
 constexpr double kFieldMinMm = 0.0;
 constexpr double kFieldMaxXMm = kFieldWidthMm;
 constexpr double kFieldMaxYMm = kFieldHeightMm;
+// 格子G1-1のコース内座標（左下原点・Y上向き）。
+constexpr double kGridOriginLXMm = 1056.0;
+constexpr double kGridOriginLYMm = 1486.0;
+constexpr double kGridOriginRXMm = 674.0;
 
 struct Gate { int x1, y1, x2, y2; };  // 隣り合う2つのゲートポジションの格子番号(1〜5)。Lコースで書く
-struct Point { double x, y; };        // 左上原点の座標[mm]。x=右、y=下
+struct Point { double x, y; };        // 左下原点の座標[mm]。x=右、y=上
 
-// 格子番号 → mm。左上のG1-1を原点にし、Yは上から下へ増える。
-// Rコースは左上原点を維持したまま、Xだけ1180mm幅で反転する。
+// 格子番号 → コース左下原点のmm座標。番号は左上のG1-1起点のまま。
 inline Point gridToMm(double gx, double gy, bool leftCourse) {
-  double x = (gx - 1.0) * kGridPitchMm;
-  if (!leftCourse) {
-    x = kFieldWidthMm - x;
-  }
-  return {x, (gy - 1.0) * kGridPitchMm};
+  const double originX = leftCourse ? kGridOriginLXMm : kGridOriginRXMm;
+  return {originX + (gx - 1.0) * kGridPitchMm,
+          kGridOriginLYMm - (gy - 1.0) * kGridPitchMm};
 }
 
 // ゲートの中心[mm]（2点の中点）
@@ -47,12 +49,11 @@ inline Point passAxis(const Gate& g) {
   return {1.0, 0.0};
 }
 
-// from からtoへ向かうときの目標方位[度]。X座標は右向きのまま、
-// Y座標はコース図の下向きが実機では逆向きになるため、方位計算では反転する。
-// その結果、+Xは+90度、座標上の+Y（下）は180度になる。
+// from からtoへ向かうときの目標方位[度]。Yは上向きで、+Xは+90度、+Y（上）は0度、
+// -Y（下）は180度になる。Y反転の前後で同じ物理的向きは同じ値になる。
 inline double headingTo(const Point& from, const Point& to) {
   constexpr double kPi = 3.14159265358979323846;
-  const double rad = std::atan2(to.x - from.x, -(to.y - from.y));
+  const double rad = std::atan2(to.x - from.x, to.y - from.y);
   return rad * 180.0 / kPi;
 }
 
@@ -62,7 +63,7 @@ inline double distanceTo(const Point& from, const Point& to) {
   return std::sqrt(dx * dx + dy * dy);
 }
 
-// x, yそれぞれを、目印を置く走行領域（0〜1180mm、0〜1232mm）へ収める。
+// x, yそれぞれを、目印を置く走行領域（0〜2730mm、0〜3630mm）へ収める。
 inline Point clampToField(Point p) {
   const auto clampX = [](double v) { return std::max(kFieldMinMm, std::min(kFieldMaxXMm, v)); };
   const auto clampY = [](double v) { return std::max(kFieldMinMm, std::min(kFieldMaxYMm, v)); };

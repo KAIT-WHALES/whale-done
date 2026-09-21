@@ -4,7 +4,7 @@
   "run_out_mm": 125,
   "gate_clearance_mm": 25,
   "start": {
-    "point_mm": [1180, 145],
+    "point_mm": [2730, 3495],
     "heading_deg": 0
   },
   "gates": [

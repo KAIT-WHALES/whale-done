@@ -13,7 +13,7 @@ namespace kait {
 // 通過順（赤→青→黄）は規約で固定なので、表の並び順が通過順。色・向きは持たない
 // （y1==y2なら横ゲート、x1==x2なら縦ゲートと座標から決まる）。
 constexpr Gate kGates[3] = {
-    /* 1番目 赤(横) */ {2, 5, 3, 5},  // 規約の図5-26の例。当日の値に差し替える
+    /* 1番目 赤(横) */ {2, 5, 3, 5},
     /* 2番目 青(縦) */ {5, 3, 5, 4},
     /* 3番目 黄(横) */ {1, 2, 2, 2},
 };
@@ -23,24 +23,24 @@ namespace {
 // 通過順（赤→青→黄。kGates の並び順）。ゲートの色名を出す場所（ログ・GateView）で共有する。
 constexpr const char* kColorNames[3] = {"赤", "青", "黄"};
 
-// tools/rallyroute の出力をLコースのローカル座標[mm]で貼り付ける。
-// 先頭点は開始位置(1180,145)の次の点なので、配列には開始位置の次の点から書く。
-// Rコースではxを1180-xで鏡像化する。ゲート配置を変更したら、ツールを再実行してこの配列も更新する。
+// tools/rallyroute の出力をコース左下原点の座標[mm]で貼り付ける（Y上向き）。
+// 先頭点は開始位置(2730,3495)の次の点なので、配列には開始位置の次の点から書く。
+  // 座標はコース左下原点。ゲート配置を変更したら、ツールを再実行して更新する。
 constexpr Point kOptimizedRoute[] = {
-  {375.0, 875.0},
-  {375.0, 1125.0},
-  {1025.0, 775.0},
-  {1125.0, 625.0},
-  {875.0, 625.0},
-  {125.0, 375.0},
-  {125.0, 125.0},
+  {1431.0, 611.0},
+  {1431.0, 361.0},
+  {2081.0, 711.0},
+  {2181.0, 861.0},
+  {1931.0, 861.0},
+  {1181.0, 1111.0},
+  {1181.0, 1361.0},
 };
 constexpr std::size_t kOptimizedRouteCount = sizeof(kOptimizedRoute) / sizeof(kOptimizedRoute[0]);
 
 constexpr int kDrivePower = 40;
 
-// スタートは格子内ではなく、Lコースの外側の淵(1180,145)mm。
-constexpr Point kStartPointL = {kFieldWidthMm, 145.0};
+// スタートはLコースの右上側の淵(2730,3495)mm。
+constexpr Point kStartPointL = {kFieldWidthMm, 3495.0};
 
 // 基準方位を記録するとき走行体が向いている方向。縦の+y（コース図の下＝格子の5行目の側）を
 // 向いていれば 0、上を向いていれば 180。デリバリーはガレージ側（下）を向いて終わるので 0。
@@ -63,7 +63,7 @@ constexpr double kRecoverMaxSec = 10.0;  // 1.基準取り直しの保険
 constexpr double kZeroRecordSec = 0.1;   // 2.基準方位を記録するだけの短い区間
 
 // 離脱時に向く方向（Lコース）。ET相撲の右ラインは格子の x 負側（コース図の左、G1 の側）にあり、
-// 基準方位(+y＝下向き＝0度)から見ると右手側なので -90度（src/Plans/RallyRoute.hpp の headingTo と
+// 基準方位(+y＝上向き＝0度)から見ると左手側なので -90度（src/Plans/RallyRoute.hpp の headingTo と
 // 同じ規約）。Rコースは鏡像なので、台本の中で符号を反転する。
 constexpr double kDepartureHeadingOffsetDeg = -90.0;
 constexpr double kDepartureMaxSec = 10.0;  // 4.離脱の保険
@@ -85,10 +85,10 @@ void makeRallyPlan(Plan& plan) {
   // ponytail: 本来は黒線復帰後 deliveryBlueLineCount() ぶん青線を数えて
   // 色によらない同じ1点まで戻るべき（doc/rally.md）だが、暫定実装として
   // 直近の青線まで進むだけにしている。試走会で誤差を見て、必要なら足す。
-  plan.step("1_基準取り直し")
-      .lineTrace(kDrivePower)
-      .untilColor(Color::Blue)
-      .untilSec(kRecoverMaxSec);
+//   plan.step("1_基準取り直し")
+//       .lineTrace(kDrivePower)
+//       .untilColor(Color::Blue)
+//       .untilSec(kRecoverMaxSec);
 
   // 2. 基準方位の記録。turnTo は起動時からの絶対角度なので、ここでの向きを
   // 「縦(Y)方向=0度」として、以降の目標角はここからの相対で与える。
@@ -98,15 +98,11 @@ void makeRallyPlan(Plan& plan) {
       .untilSec(kZeroRecordSec);
 
   // 3. 周回。経路は kGates から机上で組み立てるだけで、走行中の経路探索はしない。
-  const Point start = robot().leftCourse
-                          ? kStartPointL
-                          : Point{kFieldWidthMm - kStartPointL.x, kStartPointL.y};
+  const Point start = kStartPointL;
 
   Point prev = start;
   for (std::size_t i = 0; i < kOptimizedRouteCount; ++i) {
-    const Point routePoint = robot().leftCourse
-                                 ? kOptimizedRoute[i]
-                                 : Point{kFieldWidthMm - kOptimizedRoute[i].x, kOptimizedRoute[i].y};
+    const Point routePoint = kOptimizedRoute[i];
     const double h = headingTo(prev, routePoint);
     const double d = distanceTo(prev, routePoint);
     prev = routePoint;
