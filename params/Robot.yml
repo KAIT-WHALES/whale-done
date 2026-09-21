@@ -1,0 +1,34 @@
+# 走行体（車輪とジャイロ）（src/Robot.cpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# src/generated/Robot.params.hpp を作り直し、C++ 側はそれを読む。
+# ブラウザで編集するなら make params。
+title: 走行体（車輪とジャイロ）
+file: src/Robot.cpp
+header: src/generated/Robot.params.hpp
+groups:
+- params:
+  - name: kWheelDiameterMm
+    note: |
+      車輪の直径 [mm]
+    value: 56.0
+  - name: kMmPerCount
+    type: double
+    note: |
+      エンコーダ1カウントあたりの距離 [mm]（1回転=360カウント）
+    expr: kWheelDiameterMm * 3.14159265358979 / 360.0
+- params:
+  - name: kInvertHeading
+    note: |
+      ジャイロの符号。その場で左に回すとheadingDegが増える前提。逆ならtrue
+    value: false
+- params:
+  - name: kDistanceScale
+    note: |
+      走った距離の補正倍率（1.0で無補正）。車輪の滑りぶんを補う。実測距離÷表示距離。
+      会場・摩耗で変わるので試走会ごとに測り直す（make calib、doc/calibration.md）
+    value: 0.979092
+  - name: kHeadingScale
+    note: |
+      回った角度の補正倍率。実測の回転角÷表示した回転量。測り方はkDistanceScaleと同じ
+    value: 1.018577

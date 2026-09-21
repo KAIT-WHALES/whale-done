@@ -2,6 +2,7 @@
 
 #include <cstdarg>
 #include <cmath>
+#include <cstdlib>
 
 extern "C" {
 #include <kernel.h>
@@ -18,23 +19,9 @@ constexpr int kArmHomingStableMs = 200;
 constexpr int kArmHomingTimeoutMs = 3000;
 constexpr int kArmHomingMovementThresholdDeg = 1;
 
-// ══ 実機で合わせる値 ═══════════════════════════════════════════════
-constexpr double kWheelDiameterMm = 56.0;  // 車輪の直径 [mm]
-// エンコーダ1カウントあたりの進む距離 [mm]（SPIKEのモータは1回転=360カウント）
-constexpr double kMmPerCount = kWheelDiameterMm * 3.14159265358979 / 360.0;
-
-// ジャイロの符号。「その場で左に回すと headingDeg が増える」が前提。
-// 実機で逆になっていたら true にする。
-constexpr bool kInvertHeading = false;
-
-// 実機の誤差の補正倍率（1.0 で無補正）。会場・タイヤの摩耗・床の摩擦で変わるので、
-// 試走会のたびに測り直す。測り方と計算は `make calib`（doc/calibration.md）。
-// 車輪が滑る・空転するぶん、同じカウント数でも実際に進む距離は毎回少しずれる。
-// メジャーの実測距離 ÷ 走行体が表示した距離 を入れる（滑っていれば1.0未満になる）。
-constexpr double kDistanceScale = 0.979092;
-// ジャイロの角度も同じようにずれる。実測の回転角 ÷ 走行体が表示した回転量 を入れる。
-constexpr double kHeadingScale =  1.018577;
-// ═════════════════════════════════════════════════════════════════
+// 実機で合わせる値は params/Robot.yml にある。
+// 編集は make params（ブラウザ）か params/Robot.yml を直接。下のヘッダは make build が作り直す。
+#include "generated/Robot.params.hpp"
 
 Robot* g_robot = nullptr;
 
@@ -164,6 +151,28 @@ bool Robot::onBlackLine() {
 void Robot::stop() {
   motor.setPower(0, 0);
   motor.holdArm();
+}
+
+// いま一度に取れるいちばん大きい塊を二分探索で探す。
+// 「取れるだけ取って数える」やり方にしないのは、数えている間だけヒープが空になり、
+// その隙に他のタスク（Bluetoothシリアル）が取れなくなるため。1つ試しては返すだけなので、
+// ヒープはほぼふさがらない。
+int freeHeapBytes() {
+  constexpr int kProbeMaxBytes = 64 * 1024;  // 実機のヒープ(32KB)より十分大きい
+  constexpr int kStepBytes = 256;            // この刻みまで詰める
+  int gotten = 0;                            // ここまでは取れた
+  int failed = kProbeMaxBytes + kStepBytes;  // ここからは取れなかった
+  while (failed - gotten > kStepBytes) {
+    const int mid = gotten + (failed - gotten) / 2;
+    void* block = std::malloc(static_cast<std::size_t>(mid));
+    if (block != nullptr) {
+      std::free(block);
+      gotten = mid;
+    } else {
+      failed = mid;
+    }
+  }
+  return gotten;
 }
 
 void Robot::print(const char* format, ...) {

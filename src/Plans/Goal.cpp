@@ -12,17 +12,9 @@ namespace kait {
 
 namespace {
 
-// ══ 実機で合わせる値 ═══════════════════════════════════════════════
-constexpr int kTracePower = 40;
-// ponytail: 相撲で左ラインに着く位置から、ラップの終わりの青までの距離が未実測のための保険。
-// 試走会で実測して差し替える。
-constexpr double kToBlueMaxMm = 1000.0;
-// ラップの終わりの青からガレージまで（およそ700mm）。
-// ponytail: 線がガレージの手前で終わっていて、なぞり続けると曲がってしまうなら、
-// 線の終わりまでのライントレースと、残りの直進の2区間に分ける。
-constexpr double kBlueToGarageMm = 700.0;
-constexpr double kFinishHoldSec = 5.0;  // 3秒完全停止＋余裕
-// ═════════════════════════════════════════════════════════════════
+// 実機で合わせる値は params/Goal.yml にある。
+// 編集は make params（ブラウザ）か params/Goal.yml を直接。下のヘッダは make build が作り直す。
+#include "generated/Goal.params.hpp"
 
 }  // namespace
 

@@ -7,55 +7,9 @@ namespace kait {
 
 namespace {
 
-// ══ 実機で合わせる値 ═══════════════════════════════════════════════
-// 調整モードの切り替え。app.cppは変えず、この3つだけでB/A/本番を切り替える。
-// B(mode=1): 1区間ごとに3秒停止して距離と軽いPID確認。停止発進なので切り分け向き。
-// A(mode=2): 1〜N区間は本番通り連続走行し、N終了で停止。進入速度が本番と同じなので仕上げ向き。
-// 本番(mode=0): 8区間を連続走行。調整が終わったらここに戻す。
-constexpr int kLapTuneMode = 0;  // 0:本番 / 1:B(3秒停止あり) / 2:A(Nまで連続)
-constexpr int kLapTuneSteps = 8;          // B・Aで走る区間数 1〜8
-constexpr double kLapTunePauseSec = 3.0;  // Bの区間間停止 [秒]
-
-// 区間の終了位置 [mm]。スタート地点からの走行距離（travelledMm）で見る。
-// 前の区間を縮めても後の終了位置は動かない（間の区間が自動で伸びる）。
-// 調整するのは kLapEnd* だけ。kSeg* は区間長の確認用表示（式なので編集不可）。
-constexpr double kLapEnd1Mm = 520.0;   // 1_直線の終了位置
-constexpr double kLapEnd2Mm = 990.0;   // 2_厳しいカーブの終了位置
-constexpr double kLapEnd3Mm = 1350.0;  // 3_直線の終了位置
-constexpr double kLapEnd4Mm = 1850.0;  // 4_厳しいカーブの終了位置
-constexpr double kLapEnd5Mm = 2100.0;  // 5_直線の終了位置
-constexpr double kLapEnd6Mm = 2550.0;  // 6_厳しいカーブの終了位置
-constexpr double kLapEnd7Mm = 4500.0;  // 7_緩いカーブの終了位置
-constexpr double kLapEnd8Mm = 5500.0;  // 8_直線の終了位置（青未検知時の保険）
-constexpr double kSeg1Mm = kLapEnd1Mm;
-constexpr double kSeg2Mm = kLapEnd2Mm - kLapEnd1Mm;
-constexpr double kSeg3Mm = kLapEnd3Mm - kLapEnd2Mm;
-constexpr double kSeg4Mm = kLapEnd4Mm - kLapEnd3Mm;
-constexpr double kSeg5Mm = kLapEnd5Mm - kLapEnd4Mm;
-constexpr double kSeg6Mm = kLapEnd6Mm - kLapEnd5Mm;
-constexpr double kSeg7Mm = kLapEnd7Mm - kLapEnd6Mm;
-constexpr double kSeg8Mm = kLapEnd8Mm - kLapEnd7Mm;
-
-// 区間ごとのモータ出力（0〜100）。
-// 元の出力50を基準に、直線は速く、緩いカーブは中間、厳しいカーブは遅くする。
-constexpr int kStraightPower = 85;
-constexpr int kGentleCurvePower = 80;
-constexpr int kSharpCurvePower = 60;
-
-// 区間ごとのライントレースPID。
-// Kp: 現在のズレ、Ki: ズレの累積、Kd: ズレの変化への補正。
-constexpr double kStraightKp = 0.25;
-constexpr double kStraightKi = 0.00;
-constexpr double kStraightKd = 0.01;
-constexpr double kGentleCurveKp = 0.30;
-constexpr double kGentleCurveKi = 0.00;
-constexpr double kGentleCurveKd = 0.01;
-constexpr double kSharpCurveKp = 0.45;
-constexpr double kSharpCurveKi = 0.00;
-constexpr double kSharpCurveKd = 0.01;
-
-constexpr double kLapMaxSec = 60.0;  // LAP全体の時間切れ保険 [秒]
-// ═════════════════════════════════════════════════════════════════
+// 実機で合わせる値は params/Lap.yml にある。
+// 編集は make params（ブラウザ）か params/Lap.yml を直接。下のヘッダは make build が作り直す。
+#include "generated/Lap.params.hpp"
 
 }  // namespace
 

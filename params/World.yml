@@ -1,0 +1,88 @@
+# シミュレータの世界（tools/sim/World.cpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# tools/sim/generated/World.params.hpp を作り直し、C++ 側はそれを読む。
+# 実機には入らない。実機を測って合わせるほどアニメーションが近づく。
+# ブラウザで編集するなら make params。
+title: シミュレータの世界
+file: tools/sim/World.cpp
+header: tools/sim/generated/World.params.hpp
+groups:
+- params:
+  - name: kTreadMm
+    note: |
+      左右の車輪の間隔。未実測の暫定値。試走会で走行体を測って差し替える
+    value: 120.0
+  - name: kWheelDiameterMm
+    note: |
+      車輪の直径（src/Robot.cppと同じ実物）
+    value: 56.0
+  - name: kColorSensorMm
+    note: |
+      車軸からカラーセンサまで（前が正）
+    value: 70.0
+  - name: kSonarMm
+    note: |
+      車軸から距離センサまで
+    value: 90.0
+  - name: kBodyFrontMm
+    note: |
+      車軸から車体の前端まで（ボトルを押す面）
+    value: 110.0
+  - name: kBodyRearMm
+    note: |
+      車軸から車体の後端まで
+    value: 70.0
+  - name: kBodyWidthMm
+    note: |
+      車体の幅
+    value: 140.0
+- params:
+  - name: kWheelDegPerSecPerPower
+    note: |
+      車輪の回転速さ[度/秒] = (パワー−動き出しに要るパワー)×この値。目測（パワー40で1秒走った距離から算出）
+    value: 14.0
+  - name: kDriveDeadband
+    note: |
+      前後に走るとき、これ未満のパワーでは動かない
+    value: 10
+  - name: kSpinDeadband
+    note: |
+      その場旋回はこれ未満だと動かない（実機で確かめた値）
+    value: 25
+  - name: kMotorLagSec
+    note: |
+      パワーを変えてから速さが追いつくまで
+    value: 0.08
+- params:
+  - name: kArmDegPerSecPerPower
+    note: |
+      アームの回転速さ [度/秒/パワー]
+    value: 6.0
+  - name: kArmMinPowerUp
+    note: |
+      上げるときは重力に逆らうぶん多く要る
+    value: 20
+  - name: kArmMinPowerDown
+    value: 8
+  - name: kArmMinDeg
+    note: |
+      下限（ここで機械的に止まる）
+    value: -5.0
+  - name: kArmMaxDeg
+    value: 110.0
+  - name: kArmForwardDeg
+    note: |
+      これより上げるとカラーセンサが前を向く
+    value: 45.0
+  - name: kColorReachMm
+    note: |
+      前を向いたカラーセンサがボトルの色を読める距離（車体の前端から）
+    value: 30.0
+- params:
+  - name: kSonarHalfAngleDeg
+    note: |
+      距離センサが見える範囲（正面から左右それぞれ）
+    value: 12.0
+  - name: kSonarMaxMm
+    value: 2000.0
