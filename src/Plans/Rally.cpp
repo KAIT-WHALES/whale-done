@@ -141,7 +141,9 @@ void makeRallyPlan(Plan& plan) {
   Point prev = start;
   for (std::size_t i = 0; i < kOptimizedRouteCount; ++i) {
     const Point routePoint = kOptimizedRoute[i];
-    const double h = headingTo(prev, routePoint);
+    // 方位は float で持つ。ラムダに double を捕まえると実機の std::function に収まらず、
+    // 区間ごとにヒープのかたまりが1つ増える（src/Plan.hpp の CaptureLimit）。
+    const float h = static_cast<float>(headingTo(prev, routePoint));
     const double d = distanceTo(prev, routePoint);
     // 同じ点が続くとき（ツールが終点の向きぶんに出す重複など）は区間を作らない。
     // 距離0の区間は headingTo が 0 を返すので、意味の無い向き直りが入ってしまう。

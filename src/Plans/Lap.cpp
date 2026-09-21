@@ -18,7 +18,7 @@ void makeLapPlan(Plan& plan) {
   // コース選択はCalibration.cppで行う。
   // 実機の操舵符号に合わせ、左縁を走るには Right を要求する。
   // Moves.cpp の符号を直すまでの暫定対応。直す日にはこの1行を元に戻すこと。
-  const double side = robot().courseSign();
+  const float side = robot().courseSign();
   const Edge traceEdge = side == -1.0 ? Edge::Right : Edge::Left;
 
   // どの区間からでもLAP全体の時間切れを監視する。

@@ -14,6 +14,15 @@ namespace kait {
 
 // ---------------------------------------------------------------- 区間 --
 
+Step::~Step() {
+  // newState() でつないだ覚え書きをまとめて解放する
+  while (states_ != nullptr) {
+    StateBox* next = states_->next;
+    states_->destroy(states_);
+    states_ = next;
+  }
+}
+
 Step& Step::move(Move how) {
   move_ = std::move(how);
   return *this;
@@ -25,16 +34,21 @@ Step& Step::until(Until condition, const char* reason) {
 }
 
 Step& Step::untilMm(double mm) {
-  return until([mm] { return robot().stepMm >= mm; }, "距離に到達");
+  // しきい値は float にして捕まえる。double のまま捕まえると実機の std::function に
+  // 収まらず、区間ごとにヒープのかたまりが1つ増える（Plan.hpp の CaptureLimit）。
+  // 進んだ距離の桁（〜3000mm）で float の刻みは0.0002mmで、オドメトリの誤差よりずっと細かい。
+  return until([mm = static_cast<float>(mm)] { return robot().stepMm >= mm; }, "距離に到達");
 }
 
 Step& Step::untilDeg(double deg) {
-  // 左まわりでも右まわりでも「回った量」で見るので絶対値で比べる
-  return until([deg] { return std::abs(robot().stepDeg) >= std::abs(deg); }, "回転量に到達");
+  // 左まわりでも右まわりでも「回った量」で見るので絶対値で比べる（しきい値は untilMm と同じ理由で float）
+  return until([deg = static_cast<float>(std::abs(deg))] { return std::abs(robot().stepDeg) >= deg; },
+               "回転量に到達");
 }
 
 Step& Step::untilSec(double sec) {
-  return until([sec] { return robot().stepSec >= sec; }, "時間が経過");
+  // しきい値は untilMm と同じ理由で float（120秒の桁でも刻みは0.00001秒。制御周期は8ms）
+  return until([sec = static_cast<float>(sec)] { return robot().stepSec >= sec; }, "時間が経過");
 }
 
 Step& Step::onStart(std::function<void()> action) {

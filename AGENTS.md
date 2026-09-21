@@ -129,8 +129,10 @@ yml の書き方は `params/README.md`、画面の使い方は `doc/design/plan-
 
 実機のヒープは SPIKE-RT が固定で持つ32KBだけで、増やせない。台本の組み立ては
 ここから取るので、使いすぎると**キャリブレーションの直後に落ちる**。
-4で `src/Moves.cpp` に足すときは、区間ごとの覚え書きを値ごとに `std::make_shared`
-せず、structにまとめて1回だけ確保すること（`src/Moves.cpp` の既存のメソッドが手本）。
+4で `src/Moves.cpp` に足すときは、区間ごとの覚え書きを値ごとに確保せず、structに
+まとめて `Step::newState<T>()` で1回だけ確保し、ラムダはその**生ポインタだけ**を
+捕まえること（`src/Moves.cpp` の既存のメソッドが手本）。`shared_ptr` や `double` を
+捕まえると `std::function` に収まらず、捕獲のぶんヒープのかたまりが1つ増える。
 測り方・減らし方・実測値は `doc/design/memory.md`。`make test` が上限を見張っている。
 
 ## Git リモート
