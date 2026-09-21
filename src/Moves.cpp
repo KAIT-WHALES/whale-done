@@ -119,6 +119,10 @@ constexpr int kPastColorGapHits = 40;
 // 実測距離が欲しいのでDISTLを使う（両者を混ぜると切り替えのたびに50ms待つため、
 // 区間の中では片方に統一する）。
 constexpr int kSonarHits = 1;
+// untilClose が見る DISTL の読みのずれ [mm]。センサの読みにこれを足した値をしきい値と
+// 比べる（読みが実際より遠くて手前で止まってくれないときは負の値）。測り方は
+// `make calib`（doc/calibration.md）。0.0 なら無補正。
+constexpr double kSonarBiasMm = 0.0;
 // ═════════════════════════════════════════════════════════════════
 
 // diffとrateからクランプ済みの出力を計算する（turnTo/armTo共通のP+D）。
@@ -261,12 +265,14 @@ Step& untilCloseBy(Step& step, double mm) {
 
   return step.until(
       [mm, hits]() {
-        const int32_t distance = robot().sonar.getDistance();  // 取れないときは -1
-        *hits = (distance >= 0 && distance <= mm) ? *hits + 1 : 0;
+        const int32_t raw = robot().sonar.getDistance();  // 取れないときは -1
+        const double distance = raw + kSonarBiasMm;       // 読みのずれを補った距離
+        *hits = (raw >= 0 && distance <= mm) ? *hits + 1 : 0;
         if (*hits < kSonarHits) {
           return false;
         }
-        robot().print("  距離センサ: %dmm に物を検知\n", distance);
+        robot().print("  距離センサ: %dmm に物を検知（読みは%dmm）\n",
+                      static_cast<int>(distance), raw);
         return true;
       },
       "近くに物を検知（実測距離）");

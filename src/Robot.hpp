@@ -76,6 +76,11 @@ struct Robot {
   // 両コースに対応できる。
   double courseSign() const { return leftCourse ? -1.0 : 1.0; }
 
+  // いま入っている誤差の補正倍率（src/Robot.cpp の「実機で合わせる値」）。
+  // 誤差の測定（src/Plans/Calib.cpp）が「どの倍率で測ったログか」を残すのに使う。
+  double distanceScale() const;
+  double headingScale() const;
+
   void update();     // 周期タスクから毎回呼ぶ。上の計測値を今の値にする
   // 最初のPlan更新前にアームを低出力で下限へ送り、0度にする。
   // 成功するまで一度だけ実行される。
@@ -86,6 +91,7 @@ struct Robot {
 
  private:
   // update() が差分を取るために覚えておく値
+  double prevHeadingDeg_ {0.0};  // ジャイロの生の値（headingDeg は補正後なので別に持つ）
   int32_t prevLeftCount_ {0};
   int32_t prevRightCount_ {0};
   bool initialized_ {false};

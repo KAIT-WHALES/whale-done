@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>誤差のキャリブレーション · whale-done</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --panel: #ffffff;
+    --text: #1c2230;
+    --muted: #6a7385;
+    --line: #e2e5ea;
+    --accent: #2458d6;
+    --accent-weak: #e9efff;
+    --warn: #a9530a;
+    --warn-weak: #fff3e2;
+    --bad: #d42a2a;
+    --good: #1c7a45;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111419;
+      --panel: #1a1e26;
+      --text: #e4e7ec;
+      --muted: #97a0b1;
+      --line: #2a303b;
+      --accent: #7aa5ff;
+      --accent-weak: #1f2a42;
+      --warn: #f0a650;
+      --warn-weak: #35270f;
+      --bad: #ff7676;
+      --good: #6ed49b;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.6 var(--sans);
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+  header h1 { font-size: 15px; margin: 0; white-space: nowrap; }
+  .field { display: flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
+  .field input { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+  .field input[type=text] { width: 180px; }
+  .field input[type=number] { width: 80px; text-align: right; font-family: var(--mono); }
+  .spacer { flex: 1; }
+  #status { color: var(--muted); }
+  #status.bad { color: var(--bad); }
+  .btn {
+    padding: 6px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--muted); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.small { padding: 3px 9px; font-size: 13px; }
+  a.btn { text-decoration: none; display: inline-block; }
+  main { max-width: 1040px; margin: 0 auto; padding: 18px 20px 60px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+  section > h2 { font-size: 14px; margin: 0 0 4px; }
+  section > p.note, li.note { color: var(--muted); margin: 0 0 10px; }
+  ol.steps { color: var(--muted); margin: 0; padding-left: 1.4em; }
+  ol.steps code, code { font-family: var(--mono); background: var(--accent-weak); padding: 0 4px; border-radius: 4px; }
+  textarea {
+    width: 100%;
+    min-height: 110px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    font-family: var(--mono);
+    font-size: 12.5px;
+    resize: vertical;
+  }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 13px; }
+  th:first-child, td:first-child { text-align: left; }
+  td.num, th.num { font-family: var(--mono); }
+  td input {
+    width: 92px;
+    padding: 4px 6px;
+    text-align: right;
+    font-family: var(--mono);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--bg);
+  }
+  td input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  td input.missing { border-color: var(--warn); background: var(--warn-weak); }
+  .empty { color: var(--muted); padding: 8px 0; }
+  .result { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  .result.changed { border-color: var(--accent); }
+  .result h3 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .result h3 .name { font-family: var(--mono); }
+  .result h3 .path { color: var(--muted); font-weight: 400; font-size: 12.5px; }
+  .value { font-family: var(--mono); font-size: 15px; }
+  .value .to { color: var(--good); font-weight: 700; }
+  .result p { margin: 4px 0 0; color: var(--muted); }
+  .result .warn { color: var(--warn); background: var(--warn-weak); border-radius: 6px; padding: 4px 8px; margin-top: 6px; }
+  .history { color: var(--muted); font-family: var(--mono); font-size: 12.5px; }
+  .note-line { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>誤差のキャリブレーション</h1>
+  <label class="field">会場・条件 <input id="venue" type="text" placeholder="例: 試走会 体育館"></label>
+  <span class="spacer"></span>
+  <span id="status"></span>
+  <a class="btn" href="/sheet" target="_blank" rel="noopener">型紙を印刷（A4）</a>
+  <button class="btn" id="save">測定値を保存</button>
+</header>
+
+<main>
+  <section>
+    <h2>やること</h2>
+    <ol class="steps">
+      <li><code>app.cpp</code> の <code>makeCalibPlan</code> の行を有効にして <code>make build</code> → <code>make upload</code></li>
+      <li>広いところで走らせる。1つ測るたびに止まるので、メジャーで測ってセンターボタンを押す
+        （<a href="/sheet" target="_blank" rel="noopener">A4の型紙</a>を等倍で印刷しておくと、角度と距離をそのまま読める）</li>
+      <li>Bluetoothシリアルに出た <code>CALIB</code> の行を下に貼り、「読み取る」を押す</li>
+      <li>メジャーで測った値（黄色い欄）を入れる</li>
+      <li>「src に書き戻す」で補正値を保存し、<code>make build</code> → <code>make upload</code></li>
+    </ol>
+    <p class="note" style="margin-top:8px">測り方の詳しい手順は <code>doc/calibration.md</code>。台本は <code>src/Plans/Calib.cpp</code>。</p>
+  </section>
+
+  <section>
+    <h2>走行体のログ</h2>
+    <p class="note">Bluetoothシリアルの出力をそのまま貼ってよい（<code>CALIB</code> の行だけ読む）。貼り直しても、入れた実測値は残る。</p>
+    <textarea id="log" placeholder="CALIB dist trial=1 cmdMm=1000.0 shownMm=1001.2 veerDeg=1.8"></textarea>
+    <div class="row">
+      <button class="btn primary" id="parse">読み取る</button>
+      <span class="note" id="parsed"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>1. 直進（距離とまっすぐさ）</h2>
+    <p class="note">「実測」は、走り出した位置から止まった位置までをメジャーで測った距離。「曲がり」は走行体が自分で測った向きのずれ（左が＋）。
+    「測定時の倍率」は、そのログを取ったときに入っていた <code>kDistanceScale</code>（空欄なら今の値とみなす）。
+    曲がりは補正値にはしない（<code>straight()</code> が走りながら向きを保つ）。保ててるかの確認に使う。</p>
+    <div id="straight"></div>
+    <div class="row"><button class="btn small" data-add="straight">行を足す</button></div>
+  </section>
+
+  <section>
+    <h2>2. その場回転</h2>
+    <p class="note">「実測」は、床の印との差から読んだ実際の回転角。2回転の指示で 5度ずれていたら 725 と入れる（向きは問わず、回った量）。
+    「測定時の倍率」は、そのログを取ったときに入っていた <code>kHeadingScale</code>（空欄なら今の値とみなす）。
+    これがあるので、書き戻したあとに同じログを計算し直しても倍率が二重に掛からない。</p>
+    <div id="spin"></div>
+    <div class="row"><button class="btn small" data-add="spin">行を足す</button></div>
+  </section>
+
+  <section>
+    <h2>3. 距離センサ</h2>
+    <p class="note">「真の距離」は、センサの面から物までをメジャーで測った距離。<code>untilClose</code> で使う距離のそばで、2つ以上の距離を測ると比例のずれも分かる。</p>
+    <div id="sonar"></div>
+    <div class="row"><button class="btn small" data-add="sonar">行を足す</button></div>
+  </section>
+
+  <section>
+    <h2>補正値</h2>
+    <div id="notes"></div>
+  <div id="results"><p class="empty">まだ計算できる測定値がありません。</p></div>
+    <div class="row">
+      <button class="btn primary" id="apply" disabled>選んだ値を src に書き戻す</button>
+      <span class="note">書き戻したら <code>make build</code> → <code>make upload</code>。値は <code>make params</code> の画面でも見える。</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>これまでの書き戻し</h2>
+    <div id="history"><p class="empty">まだありません。</p></div>
+  </section>
+</main>
+
+<script>
+const TOKEN = "__TOKEN__";
+const $ = (id) => document.getElementById(id);
+
+let data = { venue: "", straight: [], spin: [], sonar: [], history: [] };
+let model = { results: [], notes: [] };
+let chosen = new Set();
+
+// 表の形。key はデータの欄、edit を付けた欄が入力欄（メジャーで測った値）。
+const TABLES = {
+  straight: {
+    columns: [
+      { key: "trial", label: "回", text: true },
+      { key: "cmdMm", label: "指示[mm]" },
+      { key: "shownMm", label: "表示[mm]" },
+      { key: "actualMm", label: "実測[mm]", edit: true },
+      { key: "veerDeg", label: "曲がり[度]", edit: true },
+      { key: "scale", label: "測定時の倍率", digits: 4 },
+    ],
+    blank: () => ({ trial: null, cmdMm: 1000, shownMm: null, actualMm: null, veerDeg: null,
+                    scale: null }),
+  },
+  spin: {
+    columns: [
+      { key: "trial", label: "回", text: true },
+      { key: "cmdDeg", label: "指示[度]" },
+      { key: "shownDeg", label: "表示[度]" },
+      { key: "actualDeg", label: "実測[度]", edit: true },
+      { key: "scale", label: "測定時の倍率", digits: 4 },
+    ],
+    blank: () => ({ trial: null, cmdDeg: 720, shownDeg: null, actualDeg: null, scale: null }),
+  },
+  sonar: {
+    columns: [
+      { key: "trial", label: "回", text: true },
+      { key: "mode", label: "モード", text: true },
+      { key: "trueMm", label: "真の距離[mm]", edit: true },
+      { key: "mean", label: "読みの平均[mm]", edit: true },
+      { key: "sd", label: "σ[mm]" },
+      { key: "min", label: "最小[mm]" },
+      { key: "max", label: "最大[mm]" },
+      { key: "n", label: "回数" },
+      { key: "miss", label: "取れず" },
+    ],
+    blank: () => ({ trial: null, mode: "DISTL", trueMm: null, mean: null, sd: 0, min: null, max: null, n: 1, miss: 0 }),
+  },
+};
+
+function show(message, bad) {
+  $("status").textContent = message || "";
+  $("status").classList.toggle("bad", !!bad);
+}
+
+async function post(path, body) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Calib-Token": TOKEN },
+    body: JSON.stringify(body),
+  });
+  const answer = await res.json();
+  if (!res.ok) throw new Error(answer.error || res.statusText);
+  return answer;
+}
+
+function num(value, digits) {
+  if (value === null || value === undefined || value === "") return "—";
+  return Number(value).toFixed(digits === undefined ? 1 : digits);
+}
+
+function renderTable(kind) {
+  const spec = TABLES[kind];
+  const rows = data[kind] || [];
+  const host = $(kind);
+  if (!rows.length) {
+    host.innerHTML = '<p class="empty">ログを読み取るか、「行を足す」で手で入れる。</p>';
+    return;
+  }
+  const head = spec.columns.map((c) => `<th class="num">${c.label}</th>`).join("");
+  const body = rows.map((row, i) => {
+    const cells = spec.columns.map((c) => {
+      if (c.edit) {
+        const missing = row[c.key] === null || row[c.key] === undefined || row[c.key] === "";
+        return `<td><input type="${c.key === "mode" ? "text" : "number"}" step="any"
+          class="${missing ? "missing" : ""}" data-kind="${kind}" data-row="${i}" data-key="${c.key}"
+          value="${missing ? "" : row[c.key]}"></td>`;
+      }
+      const value = c.text ? (row[c.key] ?? "—") : num(row[c.key], c.digits);
+      return `<td class="num">${value}</td>`;
+    }).join("");
+    return `<tr>${cells}<td><button class="btn small" data-del="${kind}" data-row="${i}">消す</button></td></tr>`;
+  }).join("");
+  host.innerHTML = `<table><thead><tr>${head}<th></th></tr></thead><tbody>${body}</tbody></table>`;
+}
+
+function renderNotes() {
+  // 補正値にはしないが見ておく話（まっすぐ走れているか）
+  $("notes").innerHTML = (model.notes || []).map((n) => `<p class="note-line">${n}</p>`).join("");
+}
+
+function renderResults() {
+  renderNotes();
+  const host = $("results");
+  if (!model.results.length) {
+    host.innerHTML = (model.notes || []).length
+      ? '<p class="empty">書き戻す補正値はまだありません（実測の欄を入れると出ます）。</p>'
+      : '<p class="empty">まだ計算できる測定値がありません（実測の欄を入れると出ます）。</p>';
+    $("apply").disabled = true;
+    return;
+  }
+  host.innerHTML = model.results.map((r) => {
+    const digits = r.unit === "mm" ? 1 : 4;
+    const warnings = r.warnings.map((w) => `<p class="warn">⚠ ${w}</p>`).join("");
+    return `<div class="result ${r.changed ? "changed" : ""}">
+      <h3>
+        <label><input type="checkbox" data-key="${r.key}" ${chosen.has(r.key) ? "checked" : ""}
+          ${r.changed ? "" : "disabled"}></label>
+        <span class="name">${r.name}</span>
+        <span class="path">${r.path}</span>
+        <span class="spacer"></span>
+        <span class="value">${r.current.toFixed(digits)} →
+          <span class="to">${r.value.toFixed(digits)}</span> ${r.unit}</span>
+      </h3>
+      <p>${r.detail}（${r.n}回ぶん）</p>
+      <p>${r.residual}</p>
+      ${warnings}
+    </div>`;
+  }).join("");
+  $("apply").disabled = chosen.size === 0;
+}
+
+function renderHistory() {
+  const host = $("history");
+  const history = data.history || [];
+  if (!history.length) {
+    host.innerHTML = '<p class="empty">まだありません。</p>';
+    return;
+  }
+  host.innerHTML = history.slice().reverse().map((h) => {
+    const applied = Object.entries(h.applied).map(([k, v]) => `${k}=${v}`).join("  ");
+    return `<p class="history">${h.at}　${h.venue || "（会場なし）"}　${applied}</p>`;
+  }).join("");
+}
+
+function render() {
+  $("venue").value = data.venue || "";
+  Object.keys(TABLES).forEach(renderTable);
+  renderResults();
+  renderHistory();
+}
+
+async function compute() {
+  try {
+    const answer = await post("/api/compute", { data });
+    model = answer;
+    // 提案が消えた値は選択からも外す
+    const keys = new Set(model.results.filter((r) => r.changed).map((r) => r.key));
+    chosen = new Set([...chosen].filter((k) => keys.has(k)));
+    renderResults();
+    show("");
+  } catch (e) {
+    show(e.message, true);
+  }
+}
+
+// ── 画面の操作 ──
+
+document.addEventListener("input", (event) => {
+  const input = event.target;
+  if (input.dataset.key && input.dataset.kind) {
+    const row = data[input.dataset.kind][Number(input.dataset.row)];
+    const raw = input.value.trim();
+    row[input.dataset.key] = raw === "" ? null : (input.type === "number" ? Number(raw) : raw);
+    input.classList.toggle("missing", raw === "");
+    compute();
+  } else if (input.id === "venue") {
+    data.venue = input.value;
+  }
+});
+
+document.addEventListener("change", (event) => {
+  const box = event.target;
+  if (box.type === "checkbox" && box.dataset.key) {
+    if (box.checked) chosen.add(box.dataset.key); else chosen.delete(box.dataset.key);
+    $("apply").disabled = chosen.size === 0;
+  }
+});
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.add) {
+    data[button.dataset.add].push(TABLES[button.dataset.add].blank());
+    renderTable(button.dataset.add);
+  } else if (button.dataset.del) {
+    data[button.dataset.del].splice(Number(button.dataset.row), 1);
+    renderTable(button.dataset.del);
+    compute();
+  } else if (button.id === "parse") {
+    try {
+      const answer = await post("/api/parse", { log: $("log").value, data });
+      data = answer.data;
+      model = answer;
+      const counts = Object.keys(TABLES).map((k) => `${k}:${data[k].length}`).join("  ");
+      $("parsed").textContent = `読み取った行 → ${counts}`;
+      render();
+      show("");
+    } catch (e) {
+      show(e.message, true);
+    }
+  } else if (button.id === "save") {
+    try {
+      const answer = await post("/api/save", { data });
+      data = answer.data;
+      model = answer;
+      render();
+      show("測定値を保存した（tools/calib/measurements.json）");
+    } catch (e) {
+      show(e.message, true);
+    }
+  } else if (button.id === "apply") {
+    if (!confirm(`${chosen.size}個の値を src に書き戻します。よいですか？`)) return;
+    try {
+      const answer = await post("/api/apply", { data, keys: [...chosen] });
+      data = answer.data;
+      model = answer;
+      chosen = new Set();
+      render();
+      show(`書き戻した: ${answer.saved.join(", ")}（make build → make upload）`);
+    } catch (e) {
+      show(e.message, true);
+    }
+  }
+});
+
+// ── 起動 ──
+
+(async () => {
+  try {
+    const answer = await (await fetch("/api/state")).json();
+    data = answer.data;
+    model = answer;
+    render();
+  } catch (e) {
+    show(e.message, true);
+  }
+})();
+</script>
+</body>
+</html>
