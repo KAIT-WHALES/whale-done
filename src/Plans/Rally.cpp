@@ -135,6 +135,9 @@ constexpr double kDepartureExtraMm = 300.0;
 // 線を越えていたときに下がって探し直す距離の上限。前進ぶんを戻したうえで、
 // カラーセンサ（機体中心より70mm前）が線を越えるまで下がれる長さが要る。
 constexpr double kDepartureBackExtraMm = 300.0;
+// 黒線を見つけたあと、回転中心が線に乗るまで進む距離＝カラーセンサと回転中心の距離。
+// ここが足りないと、向き直ったときセンサが線の横の白に居てなぞれない。
+constexpr double kRideOnLineMm = 70.0;
 constexpr double kHandoverMaxSec = 20.0;   // 5.団子の青へ の保険
 // ═════════════════════════════════════════════════════════════════
 
@@ -259,6 +262,13 @@ void makeRallyPlan(Plan& plan) {
       .untilBlackLine()
       .untilMm(departureMm + kDepartureBackExtraMm)
       .untilSec(kDepartureMaxSec);
+
+  // 線の手前でカラーセンサが黒を見つけて止まるので、回転中心はまだ線の手前にある。
+  // そのまま向き直るとセンサが線から70mm横へ外れ、白の上でなぞり始めてその場で回り続ける。
+  // センサが黒を見た位置まで回転中心を進めてから向き直る（ET相撲の「8_線を越える」と同じ）。
+  plan.step("4_離脱_線に乗る")
+      .straightByBoth(kDrivePower, departureTargetDeg)
+      .untilMm(kRideOnLineMm);
 
   // 5. 団子の青まで進んで終わる。団子は相撲の右ラインの丸マーカー4つ（上から青・赤・黄・緑）で、
   // 青はその一番上にしかないので、下から来ても緑・黄・赤は通り過ぎる。
