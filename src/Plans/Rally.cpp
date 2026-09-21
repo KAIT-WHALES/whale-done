@@ -26,7 +26,7 @@ constexpr const char* kColorNames[3] = {"赤", "青", "黄"};
 // tools/rallyroute の出力をコース左下原点の座標[mm]で貼り付ける（Y上向き）。
 // 開始位置（kStartPointL）は書かず、その次の点から並べる。台本は「前の点→次の点」で
 // 向きと距離を出すので、ツール側の開始位置が kStartPointL と違うと1区間目だけ狂う。
-// 座標は常にLコースのもの。Rコースは courseSign() で鏡像にする（★の決まりごと）。
+// 座標はLコース基準で保存する。Rコースでは走行直前にXを鏡像化する。
 // ゲート配置を変更したら、ツール（make rally）を再実行して更新する。
 constexpr Point kOptimizedRoute[] = {
   {1931.0, 1361.0},
@@ -46,10 +46,7 @@ constexpr std::size_t kOptimizedRouteCount = sizeof(kOptimizedRoute) / sizeof(kO
 // ★方位の向きの決まりごと（ここを間違えると経路が左右反転する）
 // 経路の座標は「上から見た図・Y上向き」で、headingTo() は +X（右）が -90度＝左まわりが正。
 // 走行体の robot().headingDeg は左に回すと増える＝反時計回りが正なので、符号が逆になる。
-// さらにRコースはLコースの鏡像で、同じ経路を走ると向きが左右反転する。
-// この2つをまとめると、経路の方位hに対する turnTo の目標は
-//   gFieldZeroDeg + courseSign() * h     （courseSign() は L=-1 / R=+1）
-// になる。経路の配列は常にLコースの座標で持ち、Rコースはこの符号だけで鏡像になる。
+// Rコースでは点を鏡像化してからheadingTo()を計算するため、方位の反転も自動で反映される。
 
 // ラリーの開始位置（＝経路の原点）。デリバリーの終わりは、ラリー場の右ラインにある
 // 「青エリアの前の青線」の上（doc/rally.md 手順7・doc/delivery.md）。コース資料の実測値で
@@ -135,11 +132,15 @@ void makeRallyPlan(Plan& plan) {
       .untilSec(kZeroRecordSec);
 
   // 3. 周回。経路は kGates から机上で組み立てるだけで、走行中の経路探索はしない。
-  const Point start = kStartPointL;
+  const Point start = robot().leftCourse
+                          ? kStartPointL
+                          : Point{kFieldWidthMm - kStartPointL.x, kStartPointL.y};
 
   Point prev = start;
   for (std::size_t i = 0; i < kOptimizedRouteCount; ++i) {
-    const Point routePoint = kOptimizedRoute[i];
+    const Point routePoint = robot().leftCourse
+                                 ? kOptimizedRoute[i]
+                                 : Point{kFieldWidthMm - kOptimizedRoute[i].x, kOptimizedRoute[i].y};
     const double h = headingTo(prev, routePoint);
     const double d = distanceTo(prev, routePoint);
     // 同じ点が続くとき（ツールが終点の向きぶんに出す重複など）は区間を作らない。
@@ -155,7 +156,7 @@ void makeRallyPlan(Plan& plan) {
     // 期限を過ぎたらこの2区間ごと飛ばす。残りの周回が飛んで4の離脱へ落ちる。
     plan.step(turnName)
         .skipIf(deadlineOver)
-        .turnTo([h] { return normalizeDeg(gFieldZeroDeg + robot().courseSign() * h); },
+        .turnTo([h] { return normalizeDeg(gFieldZeroDeg + h); },
                 kTurnPower, kTurnToleranceDeg);
 
     char straightName[48];
