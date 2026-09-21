@@ -2,6 +2,7 @@
 //
 // 走る順番・調整値はこのファイルを上から読めば分かる。
 // 書き方の一覧は src/Plan.hpp の先頭にある。
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -31,58 +32,48 @@ constexpr int kScanRoundTrips = 2;
 // 曲面で黒ラベルのボトルが見えないことがある。
 // TRAW換算のmmは実測とのずれが大きいので、絶対値のしきい値で「近い／遠い」を判定しない。
 // ここで使うのは、同じ往復のサンプルどうしの比較（いちばん近い帯はどこか）だけ。
-constexpr double kDetectMaxMm = 508.0;  // これより遠いエコーは土俵の外（壁など）とみなして捨てる
+constexpr double kDetectMaxMm = 1000.0;  // これより遠いエコーは土俵の外（壁など）とみなして捨てる
 
-// 3. 緑エリア（コースの外）のエコーを捨てる
+// 3. 土俵（灰色の円）の外のエコーを捨てる
 // 緑エリアには装飾品が不定に置かれる（doc/detail/02_競技規約.md 5.2.1）。装飾品を凹みとして
-// 拾うと、ボトルのない方向へ向き直って突っ込む。そこで探索の記録に入れる前に、
-// コースの外枠より遠いエコーを捨てる（kDetectMaxMm を角度ごとに効かせる版）。
+// 拾うと、ボトルのない方向へ向き直って突っ込む。ボトルは必ず土俵の円の中にあるので、
+// エコーの点が円（＋余裕）の外なら、探索の記録に入れる前に捨てる。
 //
-// 走行体から見たコースの外枠は1本の直線なので、垂線の距離と向きの2つで書ける。
-//   外枠までの距離[mm] = kOutsideBaseMm / cos(探索の角度 - kOutsideNormalDeg)
-//
-// 値は「緑エリアの境目に壁を立てて1往復スイープしたTRAWログ」から当てはめた。
-// 角度[度]とそこで見えた最短距離[mm]の実測は次のとおりで、上の式との差は約4mm:
-//   0:165  5:165  10:165  15:167  20:168  25:170  30:173  35:177  40:182
-//
-// **この式を効かせるのは50度までに限る。** 壁のエコーが返るのは0〜42度までで
-// （それより横を向くと壁に斜めに当たり、エコーが返ってこない）、50度までは同じ直線の
-// 延長として使う。51度から先で打ち切るのは、そこで外枠が角を曲がって急に遠くなり、
-// 直線のまま延ばすと実際よりずっと内側を切ってしまうからである（コース画像で確かめると
-// 55〜70度で灰色の円の外側を削り、そこに立つボトルを捨ててしまう）。
-// 分からない角度では絞らず、これまでどおり kDetectMaxMm に任せる。
-//
-// **このしきい値は、土俵（灰色の円）の外側を削ることを承知で使っている。**
-// 基準にした壁は外枠と平行ではなく、0〜10度では外枠と一致している（325mm 対 320〜326mm）
-// のに、そこから内側へ切り込んで40度では44mm内側に立っていた。そのため25度から先は
-// 外枠より内側を切り、28〜46度で円の外側を最大27mmぶん捨てる。
-// 外枠に合わせて緩める（162 / cos(角度 +4)）と円は削らなくなるが、そのぶん
-// コースの中の遠いものを拾いやすくなるので、**きつい側に倒して**この値のままにしてある。
-// 代わりに、下の「測距失敗の固定値」を例外として通す。
+// 旋回の中心は車輪間の中心（車軸）で、ソナーはその真上にある。探索の角度θ・ソナーの距離dの
+// エコーは、車軸から見て「向きθ・距離 d + kSonarFromAxleMm」の点にある。
+// 円の位置は、コース画像から当てはめた円（中心 (659,1938)mm・半径 184mm）を、
+// 探索の原点から見た値で持つ。原点は「青の中心から190mm先にカラーセンサ、その40mm後ろが車軸」
+//   （車軸から円の中心まで 307mm、向き 53.8度）
+// とした。探索の原点や走行体の寸法が変わったら、Fwd と Side を測り直す。
 //
 // 探索の角度目盛り（scanBearing）で持つので、L/Rコースどちらでも同じ値が使える
 // （フィールドが線対称で、探索のまわる向きも左右で入れ替わるため）。
-// 効く角度を広げたいときは、壁をもっと横まで立てて取り直し、下の From/To を広げること。
-constexpr bool kDropOutsideCourse = true;   // 緑エリアのエコーを捨てる
-constexpr double kOutsideBaseMm = 166.0;    // 外枠までの垂線の距離[mm]
-constexpr double kOutsideNormalDeg = 12.5;  // その垂線の向き[度]（探索の角度目盛り）
-constexpr double kOutsideMarginMm = 7.5;    // 外枠のこれだけ手前から「外」とみなす
-constexpr double kOutsideFromDeg = -10.0;   // 絞る角度の下限（出だしの行き過ぎぶん）
-constexpr double kOutsideToDeg = 46.0;      // 絞る角度の上限（外枠が角を曲がる手前）
+// 余裕は、探索の原点と走行体の寸法の誤差を見込んだもの。円の遠い縁と緑エリアの隙間が
+// 30〜40度で30mmほどしかないので、大きくすると、そこの障害物を通してしまう。
+constexpr bool kDropOutsideCourse = true;      // 土俵の外のエコーを捨てる
+constexpr double kCircleCenterFwdMm = 181.0;   // 車軸から円の中心まで、走行体の前方向 [mm]
+constexpr double kCircleCenterSideMm = 248.0;  // 同じく、探索でまわる側（円のある側）へ [mm]。黒線の中心に車軸がある場合
+// 1_移動は、円のある側の縁をなぞる（Lコースは実機で Edge::Right が左縁にあたる。Rコースは
+// その反対の縁）ので、車軸は線の中心から線幅の半分ほど円の側へずれる。L・Rで同じ値になる。
+constexpr double kLineEdgeOffsetMm = 10.0;     // 線の中心より車軸が円の側へずれている量 [mm]
+constexpr double kCircleRadiusMm = 184.0;      // 円の半径（線の中心）[mm]
+constexpr double kCircleMarginMm = 20.0;       // 円のこれだけ外までを「土俵の中」とみなす
+constexpr double kSonarFromAxleMm = 0.0;       // 車軸からソナーまでの前後の距離 [mm]（真上なら0）
 
 // 3. 測距失敗の固定値だけは、緑エリアとして捨てずにボトル候補として残す
 // ソナーは測距に失敗すると、真の距離と無関係に決まった生値を返す
 // （doc/team/引き継ぎ_距離の信頼性判定.md §2.3。1563/1564µs と 846/847µs の2つ）。
 // 距離としては当てにならないが、**エコーが返ってきたこと自体は「そこに何かある」合図**
 // なので、これを緑エリアとして捨ててしまうと、土俵の上のボトルを見落とす。
-// 実機のログでは、24〜40度のエコーが全部この1563µs（268mm）で、全部捨てられていた。
-// そこでこの値だけはしきい値を素通りさせ、凹みの材料として残す。
+// 実機のログでは、24〜40度のエコーが全部この1563µs（527mm）で、全部捨てられていた。
+// そこでこの値だけは距離のしきい値を素通りさせ（円に掛かる向きかどうかだけ見て）、
+// 凹みの材料として残す。
 // 距離が当てにならないので、これだけで決まった凹みは方位しか信用できない
 // （4の接近はDISTLの実測で止まるので、そちらは影響を受けない）。
 // ログでは stuck 列で「その角度の記録が固定値から来たか」が分かる。
 constexpr bool kKeepStuckEcho = true;   // 固定値のエコーをボトル候補として残す
-constexpr int kStuckRawUs = 1563;       // その固定値[µs]（268mm。1564も同じ扱いになる）
-constexpr double kStuckTolMm = 0.75;    // 換算mmでこの差までを固定値とみなす
+constexpr int kStuckRawUs = 1563;       // その固定値[µs]（1564も同じ扱いになる）
+constexpr double kStuckTolMm = 1.5;     // 換算mmでこの差までを固定値とみなす
 
 // 3. 探索の記録をログに出す（何が見えて、どれを誤検知として捨てたか）
 // 往復が終わったあと、角度ごとに「何回見たか／エコーが返ったか／どの門で捨てたか」を
@@ -90,6 +81,15 @@ constexpr double kStuckTolMm = 0.75;    // 換算mmでこの差までを固定�
 // Bluetoothへ数十行出すので、そのぶん（実測で百数十ミリ秒）次の区間が遅れる。
 // タイムを詰める本番では false にすること。
 constexpr bool kDumpScanLog = true;
+
+// 3. TRAWの換算の検算（実機でだけ使う）
+// true にすると、相撲の台本のかわりに距離センサの確認だけを走らせる。走行体は動かさない。
+// 平らな壁に正面を向けて置き、物差しで測った距離を控えておく。TRAWの生値[µs]と
+// DISTLの値[mm]を続けて読み、生値1µsあたり何mmに当たるかをログ（#cmp）に出す。
+// 実測（壁まで300mm）では、生値901µs・DISTL295mm で1µsあたり0.327mm。換算0.3375なら304mm、
+// 0.1715なら154mmで、0.3375が合う。換算を疑うときはこれで検算する。
+constexpr bool kSonarCheck = false;
+constexpr int kSonarCheckSamples = 30;  // TRAW・DISTLそれぞれの読み取り回数（最大64）
 // 黒線を「片道ぶん回りきった合図」として認めはじめる角度。
 // 探索を始める時点で走行体は黒線の上にいて、その場旋回でカラーセンサが描くのは
 // 回転中心のまわりの小さな円なので、少し回ったくらいではまだ線の上＝黒のまま。
@@ -101,9 +101,8 @@ constexpr double kLineValidFromDeg = 120.0;
 // ソナーのビームには幅があるので、ボトルは角度方向に幅のある「凹み」として現れる。
 // 最小値の角度をそのまま採ると、平らな凹みの底では最初に当たったサンプル（＝手前の端）が
 // 選ばれて中心から大きくずれる（あちらの実測で40度に置いたボトルが23度と出ていた）。
-// kDentTolMm は実機で 30 に広げてあった値を、TRAWの換算を直した（距離が半分になった）ぶん
-// 付け替えたもの。物理的な広さは同じ。
-constexpr double kDentTolMm = 15.0;  // 最短距離からこの差までを「凹みの底」とみなす
+// kDentTolMm は実機で 30 に広げてある。
+constexpr double kDentTolMm = 30.0;  // 最短距離からこの差までを「凹みの底」とみなす
 constexpr int kDentGapDeg = 10;      // これ未満の切れ目は同じ凹みとして繋ぐ
 
 // 3. 向き直る角度の補正[度]。プラスで左へ、マイナスで右へ寄せる（headingDeg と同じ向き）。
@@ -111,7 +110,7 @@ constexpr int kDentGapDeg = 10;      // これ未満の切れ目は同じ凹み�
 // 機体に固定のずれなので、探索を左右どちらにまわしても、L/Rコースどちらでも同じだけ効く。
 // （L/Rで逆にズレるなら原因は取付角ではなく探索方向がらみなので、
 //   scanDirSign を掛けて反転させる形に変えること）
-constexpr double kBearingOffsetDeg = -5.0;
+constexpr double kBearingOffsetDeg = 0.0;
 
 // 4. ボトルへの接近
 constexpr int kApproachPower = 60;
@@ -120,6 +119,30 @@ constexpr double kApproachMaxMm = 400.0;  // 距離センサが不安定なと�
 
 // 6. 押し出し
 constexpr int kPushPower = 50;
+
+// 6'. 代替フロー（ソナーでボトルが見つからなかったとき）: 土俵を3本のレーンで掃いて押し出す。
+// レーンは黒線に垂直で、外向き（円のある側へ）→ 戻り → 外向きの順。最後が外向きなので、
+// そのまま左ラインへ向かえる。走行体の位置は、探索の原点（車軸）から見て、
+// 前＝黒線の進行方向、側＝円のある側で表す。
+//   レーンの前方向の位置は、円の中心（前 181mm）を挟んで、kSweepLaneMm 間隔で 3 本。
+//   アームの掃く幅（アーム幅70mm + ボトル直径66mm = 136mm）で、円の中のボトル（中心は円の中心から
+//   150mm以内）を覆う。上のレーンは、アーム先端（車軸の前 約105mm）が緑エリア（前 389mm）に
+//   入らない位置にする。
+//   外向きは、車軸が側 kSweepOutMm まで進む。円の遠い縁は側 425mm、左の黒線の右縁は側 569mm
+//   なので、アーム先端が黒線の手前に収まる長さにしてある。
+//   戻りは、外向きの終点から、側 -46mm（右ラインの少し向こう）まで進む。次の外向きのレーンで、
+//   円の近い縁のボトルもアーム先端より先に置くため。
+constexpr bool kSweepFallback = false;     // 見つからなかったとき代替フローを走る（false なら従来どおり左ラインへ渡る）
+constexpr bool kSweepOnly = true;          // true: ソナー探索を飛ばして、往復走行だけを走る（単体テスト用。通常は false）
+constexpr int kSweepPower = 50;
+constexpr double kSweepLaneMm = 90.0;      // レーンの間隔（円の中心から前後へ）
+constexpr double kSweepOutMm = 430.0;      // 外向きのレーンで、車軸が進む距離
+constexpr double kSweepBackMm = 476.0;     // 戻りと、最後の外向きのレーンで、車軸が進む距離
+constexpr double kSweepToLineMaxMm = 150.0;  // 最後のレーンのあと、左ラインを探して進む距離の上限
+// 出力を切ってから止まるまでに転がる距離。直進の距離からこの分を引く。これを見込まないと、
+// 前進のたびに転がった分が積み重なって、レーンが前へずれる（20mmで、上のレーンが約70mmずれる）。
+// 20はシミュレータの値。実機は、直進のあとの停止位置を測って合わせる。
+constexpr double kSweepCoastMm = 20.0;
 
 // 7〜9. ライン復帰（ゴールへ向かうため、左ラインの右エッジに乗る）
 constexpr int kCrossFieldPower = 40;
@@ -145,6 +168,8 @@ constexpr int kScanBins = static_cast<int>(kMaxScanDeg) + 1;
 double scanBinMm[kScanBins];
 double scanOriginDeg = 0.0;     // 往路を始めたときの robot().rotatedDeg
 double scanDirSign = 1.0;       // 探索でまわる向き（rotatedDeg が増える向きなら +1）
+double approachStartDeg = 0.0;  // 接近を始めたときの向き（ログ用）
+double approachStartMm = 0.0;   // 接近を始めたときの走行距離（ログ用）
 double bottleBearingDeg = 0.0;  // 見つけたボトルの方位（基準からの角度。探索方向が正）
 double bottleDistanceMm = -1.0; // その凹みの最短距離[mm]（ログ用）
 int outsideCount = 0;           // 緑エリアとして捨てたエコーの数（ログ用）
@@ -164,19 +189,27 @@ double scanBearing() {
   return scanDirSign * (robot().rotatedDeg - scanOriginDeg);
 }
 
-// その角度でコースの外（緑エリア）が始まる距離[mm]。絞らない角度では -1。
-// コースの外枠は直線なので、正面から角度が開くほど遠くに見える（1/cos）。
-// 壁を実測できた角度の外では外枠の位置が分からないので、絞らない（＝捨てない）。
-double outsideBorderMm(double bearingDeg) {
-  if (!kDropOutsideCourse) {
-    return -1.0;
-  }
-  if (bearingDeg < kOutsideFromDeg || bearingDeg > kOutsideToDeg) {
-    return -1.0;  // 外枠の位置を当てにできない角度
-  }
+// 探索の角度でソナーを向けたとき、その線が土俵の円（＋余裕）を横切る区間を、ソナーで測る
+// 距離[mm]で返す。円に掛からない向きなら false。
+// ソナーの取付角のずれ（kBearingOffsetDeg）は、向き直りと同じ形で角度に足す。
+bool circleWindowMm(double bearingDeg, double& nearMm, double& farMm) {
   constexpr double kPi = 3.14159265358979323846;
-  return kOutsideBaseMm / std::cos((bearingDeg - kOutsideNormalDeg) * kPi / 180.0) -
-         kOutsideMarginMm;
+  const double sideMm = kCircleCenterSideMm - kLineEdgeOffsetMm;
+  const double centerMm = std::hypot(kCircleCenterFwdMm, sideMm);
+  const double centerDeg = std::atan2(sideMm, kCircleCenterFwdMm) * 180.0 / kPi;
+  const double sonarDeg = bearingDeg + scanDirSign * kBearingOffsetDeg;
+  const double diffRad = (sonarDeg - centerDeg) * kPi / 180.0;
+  const double alongMm = centerMm * std::cos(diffRad);  // その向きの線上で、円の中心にいちばん近い点
+  const double acrossMm = centerMm * std::sin(diffRad);  // その点から円の中心までの横の距離
+  const double reachMm = kCircleRadiusMm + kCircleMarginMm;
+  const double halfChordSq = reachMm * reachMm - acrossMm * acrossMm;
+  if (halfChordSq < 0.0) {
+    return false;
+  }
+  const double halfChordMm = std::sqrt(halfChordSq);
+  nearMm = alongMm - halfChordMm - kSonarFromAxleMm;
+  farMm = alongMm + halfChordMm - kSonarFromAxleMm;
+  return true;
 }
 
 // 測距に失敗したときソナーが返す固定値か。距離は当てにならないが、
@@ -189,10 +222,18 @@ bool isStuckEcho(double mm) {
   return std::abs(mm - stuckMm) <= kStuckTolMm;
 }
 
-// このエコーは緑エリア（コースの外）のものか。
-bool isOutsideCourse(double bearingDeg, double mm) {
-  const double borderMm = outsideBorderMm(bearingDeg);
-  return borderMm >= 0.0 && mm >= borderMm;
+// このエコーは土俵の円の外（緑エリアの装飾品や壁など）のものか。
+// 測距失敗の固定値は距離が当てにならないので、円に掛かる向きかどうかだけで見る。
+bool isOutsideCourse(double bearingDeg, double mm, bool stuck) {
+  if (!kDropOutsideCourse) {
+    return false;
+  }
+  double nearMm = 0.0;
+  double farMm = 0.0;
+  if (!circleWindowMm(bearingDeg, nearMm, farMm)) {
+    return true;
+  }
+  return !stuck && (mm < nearMm || mm > farMm);
 }
 
 // 毎周期の記録。いま向いている角度のビンに、見えた距離のうち最短のものを残す。
@@ -221,7 +262,7 @@ void recordScan() {
   if (stuck && inRange) {
     ++scanBinStuck[bin];
   }
-  if (!stuck && isOutsideCourse(bearingDeg, mm)) {
+  if (isOutsideCourse(bearingDeg, mm, stuck)) {
     ++outsideCount;  // 緑エリアの装飾品や壁。ボトルと間違えないよう記録に入れない
     if (inRange) {
       ++scanBinOut[bin];
@@ -296,7 +337,9 @@ void decideBottleBearing() {
 
 // 探索の記録をそのままログへ。角度ごとに「見た回数／エコーが返った回数／
 // どの門で捨てたか」を並べる。dent=1 は方位を決めるのに採用した角度。
-// keepMm/outMm/thrMm の -1 は「該当なし」（thrMm はその角度では絞っていない）。
+// keepMm/outMm/thrMm の -1 は「該当なし」。thrMm はその角度で土俵の円として通す遠い側の
+// 距離[mm]で、-1 はその向きが円に掛からない（測距失敗の固定値も含め、全部捨てる）か、
+// 円の判定を切っていることを表す。
 // stuck は測距失敗の固定値だった回数。keepMm がその値なら、方位だけが手がかりの検知。
 // エコーが1度も返らなかった角度は行を出さない（振った範囲は末尾の deg= を見る）。
 void dumpScanLog() {
@@ -321,10 +364,15 @@ void dumpScanLog() {
       continue;  // その角度では何も見えなかった（行を出さない。範囲は末尾の deg= で分かる）
     }
     const bool dent = bottleFound && bin >= dentFromDeg && bin <= dentToDeg;
+    double gateNearMm = 0.0;
+    double gateFarMm = -1.0;
+    if (!kDropOutsideCourse || !circleWindowMm(bin, gateNearMm, gateFarMm)) {
+      gateFarMm = -1.0;
+    }
     robot().print("%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", bin, scanBinSeen[bin], scanBinEcho[bin],
                   scanBinFar[bin], scanBinOut[bin], scanBinStuck[bin],
                   static_cast<int>(scanBinMm[bin]), static_cast<int>(scanBinOutMm[bin]),
-                  static_cast<int>(outsideBorderMm(bin)), dent ? 1 : 0);
+                  static_cast<int>(gateFarMm), dent ? 1 : 0);
   }
   robot().print("#scan done bins=%d deg=%d..%d echo=%d far=%d out=%d stuck=%d keep=%d found=%d\n",
                 bins, firstDeg, lastDeg, echo, far, out, stuck, echo - far - out,
@@ -345,9 +393,89 @@ bool touchedLine() {
   return std::abs(robot().stepDeg) >= kLineValidFromDeg && robot().onBlackLine();
 }
 
+// ── TRAW換算の検算（kSonarCheck）。DISTLとTRAWを交互に読むとモード切替で50msずつ掛かるので、
+//    TRAWをまとめて読んでからDISTLをまとめて読む。 ──
+constexpr int kCheckMax = 64;
+constexpr int kCheckNeed = kSonarCheckSamples < kCheckMax ? kSonarCheckSamples : kCheckMax;
+double checkTrawUs[kCheckMax];
+double checkDistlMm[kCheckMax];
+int checkTrawCount = 0;
+int checkDistlCount = 0;
+
+double medianOf(double* v, int n) {
+  std::sort(v, v + n);
+  return (n % 2 == 1) ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2.0;
+}
+
+void sampleTraw() {
+  const double mm = robot().sonar.getRawDistance();
+  if (mm < 0.0 || checkTrawCount >= kCheckMax) {
+    return;
+  }
+  const double us = mm / UltrasonicSensor::kSoundMmPerUs;
+  checkTrawUs[checkTrawCount++] = us;
+  robot().print("#cmp traw,%d\n", static_cast<int>(us + 0.5));
+}
+
+void sampleDistl() {
+  const int32_t mm = robot().sonar.getDistance();
+  if (mm < 0 || checkDistlCount >= kCheckMax) {
+    return;
+  }
+  checkDistlMm[checkDistlCount++] = mm;
+  robot().print("#cmp distl,%d\n", static_cast<int>(mm));
+}
+
+void reportSonarCheck() {
+  if (checkTrawCount == 0 || checkDistlCount == 0) {
+    robot().print("#cmp 読めなかった traw=%d件 distl=%d件\n", checkTrawCount, checkDistlCount);
+    return;
+  }
+  const double us = medianOf(checkTrawUs, checkTrawCount);
+  const double distl = medianOf(checkDistlMm, checkDistlCount);
+  robot().print("#cmp result traw中央値=%dus(%d件) distl中央値=%dmm(%d件)\n", static_cast<int>(us),
+                checkTrawCount, static_cast<int>(distl), checkDistlCount);
+  robot().print("#cmp result 1usあたり %.4fmm（今の換算 %.4f=%dmm / 直す前 0.3375）\n", distl / us,
+                UltrasonicSensor::kSoundMmPerUs,
+                static_cast<int>(us * UltrasonicSensor::kSoundMmPerUs));
+}
+
+void makeSonarCheckPlan(Plan& plan) {
+  plan.step("確認1_TRAW")
+      .onStart([] {
+        checkTrawCount = 0;
+        checkDistlCount = 0;
+      })
+      .stay()
+      .watch(sampleTraw)
+      .until([] { return checkTrawCount >= kCheckNeed; }, "TRAWを読み終えた")
+      .untilSec(20.0);
+
+  plan.step("確認2_DISTL")
+      .stay()
+      .watch(sampleDistl)
+      .until([] { return checkDistlCount >= kCheckNeed; }, "DISTLを読み終えた")
+      .untilSec(20.0);
+
+  plan.step("確認3_結果")
+      .onStart(reportSonarCheck)
+      .stay()
+      .untilSec(0.0);
+
+  // app.cppは変えないので、後ろのGoalへ流れて走り出さないよう、ここで止め続ける。
+  plan.step("確認4_停止")
+      .stay()
+      .untilSec(3600.0);
+}
+
 }  // namespace
 
 void makeSumoPlan(Plan& plan) {
+  if (kSonarCheck) {
+    makeSonarCheckPlan(plan);
+    return;
+  }
+
   // Lコース=-1 / Rコース=+1。フィールドがLコースと線対称なので、
   // 向きにこの符号を掛けるだけで両コースに対応できる。
   const double side = robot().courseSign();
@@ -365,12 +493,16 @@ void makeSumoPlan(Plan& plan) {
   //    起動時からの絶対角度なので、以降の向きはここからの相対で与える
   //    （ラリーから続けて走っても、青に置いて単体で起動しても同じに動く）。
   //    前の走行の探索結果が残っていると3が飛ばされるので、ここで消しておく。
+  //    なぞる縁は、円のある側の縁にそろえる（Lコースは Edge::Right、Rコースはその反対）。
+  //    L・Rで同じ縁をなぞると、Rコースでは探索の旋回でセンサが線をまたいで、
+  //    黒線検知が早く成立し、180度ぶん振れなくなる。
+  const Edge moveEdge = side == -1.0 ? Edge::Right : Edge::Left;
   plan.step("1_移動")
       .onStart([] {
         sumoZeroDeg = robot().headingDeg;
         bottleFound = false;
       })
-      .lineTrace(kMovePower)
+      .lineTrace(kMovePower, moveEdge)
       .untilMm(kMoveMm);
 
   // 2. 黒ラインと平行（基準の向き）に向き直る
@@ -383,13 +515,15 @@ void makeSumoPlan(Plan& plan) {
   //    最初に当たった角度（＝凹みの手前の端）ではなく、凹みの中心へ向かう。
   //    往路と復路は同じ目盛りへ重ねて記録するので、往路で薄かった角度も復路が埋める。
   //    目盛りを作るのは最初の往路だけ。2往復目以降は同じ目盛りに足していく。
+  //    kSweepOnly のときは、ソナーの探索（3の区間すべて）を飛ばして、6'の代替フローへ進む。
+  const Until skipScan = [] { return kSweepOnly; };
   for (int lap = 1; lap <= kScanRoundTrips; ++lap) {
     char outName[48];
     std::snprintf(outName, sizeof(outName), "3_探索_%d往復目_往路", lap);
     char backName[48];
     std::snprintf(backName, sizeof(backName), "3_探索_%d往復目_復路", lap);
 
-    Step& outward = plan.step(outName);
+    Step& outward = plan.step(outName).skipIf(skipScan);
     if (lap == 1) {
       outward.onStart([scanPower] {
         for (int bin = 0; bin < kScanBins; ++bin) {
@@ -412,6 +546,7 @@ void makeSumoPlan(Plan& plan) {
         .untilDeg(kMaxScanDeg);
 
     plan.step(backName)
+        .skipIf(skipScan)
         .spin(-scanPower)
         .watch(recordScan)
         .until(touchedLine,
@@ -422,6 +557,7 @@ void makeSumoPlan(Plan& plan) {
   // 3. 往復ぶんの記録から凹みの中心を決めて、何が見えて何を捨てたかをログに出す。
   //    向き直る前に出すのは、採用した凹み（dent=1）まで含めて1か所で読めるようにするため。
   plan.step("3_探索_判定")
+      .skipIf(skipScan)
       .onStart([] {
         decideBottleBearing();
         dumpScanLog();
@@ -432,12 +568,20 @@ void makeSumoPlan(Plan& plan) {
   // 3. 決めた方位へ向き直る。
   //    見つからなかったときは基準の向きに戻すだけ（4以降は skipIf で飛ぶ）。
   plan.step("3_探索_方位へ向く")
+      .skipIf(skipScan)
       .turnTo([] { return sumoZeroDeg + scanDirSign * bottleBearingDeg + kBearingOffsetDeg; });
 
   // 4. ボトルへまっすぐ近づく。3で凹みの中心を向いているので実測距離（DISTL）で止まれる。
   //    本命は距離センサ、保険が走行距離。
+  //    直進は向きを保つ制御がない（左右に同じ出力を出すだけ）ので、機体の癖で流れることがある。
+  //    その確認のため、接近の前後の向きと走行距離をログに出す。
   plan.step("4_接近")
       .skipIf(notFound)
+      .onStart([] {
+        approachStartDeg = robot().headingDeg;
+        approachStartMm = robot().travelledMm;
+        robot().print("  接近開始: 向き %d度\n", static_cast<int>(std::lround(approachStartDeg)));
+      })
       .straight(kApproachPower)
       .untilClose(kApproachStopMm)
       .untilMm(kApproachMaxMm);
@@ -445,6 +589,15 @@ void makeSumoPlan(Plan& plan) {
   // 5. 押し出す方向（コースの左側＝基準から90度）へ向き直る
   plan.step("5_押出姿勢")
       .skipIf(notFound)
+      .onStart([] {
+        double driftDeg = robot().headingDeg - approachStartDeg;
+        while (driftDeg > 180.0) driftDeg -= 360.0;
+        while (driftDeg <= -180.0) driftDeg += 360.0;
+        robot().print("  接近終了: 向き %d度（接近中に %+d度 変化）走行 %dmm\n",
+                      static_cast<int>(std::lround(robot().headingDeg)),
+                      static_cast<int>(std::lround(driftDeg)),
+                      static_cast<int>(std::lround(robot().travelledMm - approachStartMm)));
+      })
       .turnTo([side] { return sumoZeroDeg + side * 90.0; });
 
   // 6. 黒ラインに届くまで押し出す
@@ -453,13 +606,58 @@ void makeSumoPlan(Plan& plan) {
       .straight(kPushPower)
       .untilBlackLine();
 
-  // TODO: 3でボトルが見つからなかったときの代替フロー（円の総当たり走査）は未実装。
-  //       いまは4〜6を飛ばし、7で押し出しの代わりに左ラインまで渡ってゴールへ向かう。
+  // 6'. ボトルが見つからなかったときの代替フロー。ソナーを使わず、土俵を3本のレーンで掃く。
+  //     外向き（円のある側へ）→ 戻り → 外向き。レーンは円の外まで延ばすので、当たったボトルは
+  //     円の外へ出る。向きはジャイロで保つ（車輪が先に当たって回されても戻る）。
+  //     ぶつかったボトルは、進む向きの側（まだ掃いていない側）へ弾かれやすいので、
+  //     レーンは前へ進む順（91 → 181 → 271mm）に並べる。
+  const Until skipSweep = [] { return !kSweepOnly && (bottleFound || !kSweepFallback); };
+  const auto headForward = [] { return sumoZeroDeg; };
+  const auto headOut = [side] { return sumoZeroDeg + side * 90.0; };   // 円のある側（外向き）
+  const auto headBack = [side] { return sumoZeroDeg - side * 90.0; };  // 黒線のほう（戻り）
+  const double firstLaneMm = kCircleCenterFwdMm - kSweepLaneMm;
+
+  plan.step("6a_掃引_最初のレーンへ")
+      .skipIf(skipSweep)
+      .straightHold(kSweepPower, headForward)
+      .untilMm(firstLaneMm - kSweepCoastMm);
+  plan.step("6b_掃引_1_向く").skipIf(skipSweep).turnTo(headOut);
+  plan.step("6c_掃引_1_外へ")
+      .skipIf(skipSweep)
+      .straightHold(kSweepPower, headOut)
+      .untilMm(kSweepOutMm - kSweepCoastMm);
+  plan.step("6d_掃引_2へ_向く").skipIf(skipSweep).turnTo(headForward);
+  plan.step("6e_掃引_2へ_ずらす")
+      .skipIf(skipSweep)
+      .straightHold(kSweepPower, headForward)
+      .untilMm(kSweepLaneMm - kSweepCoastMm);
+  plan.step("6f_掃引_2_向く").skipIf(skipSweep).turnTo(headBack);
+  plan.step("6g_掃引_2_戻る")
+      .skipIf(skipSweep)
+      .straightHold(kSweepPower, headBack)
+      .untilMm(kSweepBackMm - kSweepCoastMm);
+  plan.step("6h_掃引_3へ_向く").skipIf(skipSweep).turnTo(headForward);
+  plan.step("6i_掃引_3へ_ずらす")
+      .skipIf(skipSweep)
+      .straightHold(kSweepPower, headForward)
+      .untilMm(kSweepLaneMm - kSweepCoastMm);
+  plan.step("6j_掃引_3_向く").skipIf(skipSweep).turnTo(headOut);
+  plan.step("6k_掃引_3_外へ")
+      .skipIf(skipSweep)
+      .straightHold(kSweepPower, headOut)
+      .untilMm(kSweepBackMm - kSweepCoastMm);
+  // 最後のレーンで、カラーセンサ（アーム先端）は左ラインの手前にある。そのまま進んで線を見つける。
+  plan.step("6l_掃引_左ラインへ")
+      .skipIf(skipSweep)
+      .straight(kCrossFieldPower)
+      .untilBlackLine()
+      .untilMm(kSweepToLineMaxMm);
 
   // 7. ボトルが見つからなかったときは、押し出しの代わりに左ラインまで渡る
   //    （ゴールは左ラインの先にあるので、見つからなくてもゴールへは向かう）。
   //    右ラインの上から出るので、離れるまでは黒線を見ない。
-  auto found = [] { return bottleFound; };
+  //    代替フロー（6'）を走るときは、そちらが左ラインまで進むので、ここは飛ばす。
+  auto found = [] { return bottleFound || kSweepFallback || kSweepOnly; };
   plan.step("7_未発見_左ラインへ向く")
       .skipIf(found)
       .turnTo([side] { return sumoZeroDeg - side * -90.0; });
