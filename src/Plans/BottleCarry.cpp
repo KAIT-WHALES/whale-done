@@ -105,7 +105,7 @@ void makeBottleCarryPlan(Plan& plan) {
 
   // 1本目の青線を越えたところで、なぞるエッジを反対側へ入れ替える。
   plan.step("テスト距離指定直進")
-        .lineTrace(60, flippedEdge, 0.5, kCurveKi, kCurveKd)
+        .lineTrace(80, flippedEdge, 0.5, kCurveKi, kCurveKd)
         .untilMm(1000.0);
 
   // 4-b. きついカーブまで運搬する。powerを下げるだけでは曲がりきれないため、PIDも強める。
