@@ -69,6 +69,7 @@ void Robot::update() {
     const double movedMm =
         ((leftCount - prevLeftCount_) + (rightCount - prevRightCount_)) * 0.5 * kMmPerCount;
     travelledMm += std::abs(movedMm);
+    forwardMm += movedMm;
     prevLeftCount_ = leftCount;
     prevRightCount_ = rightCount;
   }

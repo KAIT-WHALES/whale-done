@@ -36,6 +36,7 @@ namespace kait {
 //   .lineTrace(power, edge, kp, ki, kd)  PID（src/Moves.cppの既定値）をこの区間だけ変える
 //                                        （きついカーブでpowerを下げるだけでは曲がりきれないときに使う）
 //   .spin(power)          その場で回る（+で右まわり / -で左まわり）
+//                         （回っている間に回転中心が前後へずれたぶんは自動で戻す。.turnTo も同じ）
 //   .turnTo(deg)          決めた向きに向き直る（0度＝前方）
 //   .turnTo([]{ ... })    向きが走る直前まで決まらないとき（探索の結果など）
 //   .armTo(deg)           アームを指定角度まで動かす（走行はしない。電源投入時が0度）
@@ -78,6 +79,7 @@ namespace kait {
 // ---- 走行体を触る -------------------------------------------------------
 //   自作の走り方・終了条件の中では robot() で走行体に触る。
 //     robot().stepMm / stepDeg / stepSec   この区間が始まってからの進み具合
+//     robot().forwardMm                    起動からの前後の移動量（前が+。バックすると減る）
 //     robot().headingDeg                   いまの向き（前が0度、左まわりで増える）
 //     robot().sonar.getRawDistance()       距離センサ [mm]（取れないと-1。getDistance と混ぜない）
 //     robot().color.getReflection()        カラーセンサの反射光
