@@ -1,0 +1,20 @@
+{
+  "course": "L",
+  "laps": 3,
+  "run_out_mm": 250,
+  "gate_clearance_mm": 50,
+  "robot_radius_mm": 70,
+  "start": {
+    "point_mm": [2237.3, 1051.8],
+    "heading_deg": 0
+  },
+  "finish": {
+    "point_mm": [1020, 1309.8],
+    "heading_deg": -90
+  },
+  "gates": [
+    {"name": "赤", "legs": [[3, 1], [2, 1]], "bias_mm": 0},
+    {"name": "青", "legs": [[1, 3], [1, 4]], "bias_mm": -20},
+    {"name": "黄", "legs": [[3, 5], [4, 5]], "bias_mm": -20}
+  ]
+}

@@ -9,23 +9,39 @@
 namespace kait {
 
 constexpr double kGridPitchMm = 250.0;  // 格子ピッチ（難所組立図より確定）
+constexpr double kFieldWidthMm = 2730.0;
+constexpr double kFieldHeightMm = 3630.0;
 
-// 格子(G1〜G5)の外側、黒線までの帯[mm]。X方向（黒線から格子1列目まで）はコース寸法データで
-// 実測されている（doc/rally.md「座標系と原点」）。Y方向は未実測だが、同じ帯を仮定する
-// （試走会で確認できたら差し替える）。
-constexpr double kFieldMarginMm = 180.0;
-// 格子1〜5列/行がとる範囲は 0〜(4×ピッチ)mm。ゲートの手前・向こうの点（中心からrunOutMm
-// 離れた点）がこの範囲＋帯より外（黒線の向こう）に出ないよう、buildRoute でここへ収める。
-constexpr double kFieldMinMm = -kFieldMarginMm;
-constexpr double kFieldMaxMm = 4.0 * kGridPitchMm + kFieldMarginMm;
+// XY座標の原点は左下の(0,0)。Y正方向は上向き。
+// 格子番号は左上起点のまま（G1-1が左上）。実座標はコース左下原点。
+// 目印を置く走行領域（緑マット）は、原点から横2730mm、縦3630mm。
+// ただし経路が収まる範囲はもっと狭く、下の「ラリー場」になる。
+// ラリー場を囲む黒線の中心[mm]。Lコースの値で、Rコースはxを鏡像にする。
+// コース寸法データ(course_geometry.json)の実測で、tools/rallyroute/route.py の
+// RALLY_FIELD_MM と同じ値にすること。黒線の幅は実寸20mmなので、中心＝またぎ際。
+//   X 907.9（ET相撲の右ライン）〜 2237.3（コース右端側のライン。ラリーの開始位置がこの上）
+//   Y 250.0（ラリー場の下端の黒線）〜 1617.3（相撲の右ラインの上端。ここから上は黒線が無い）
+constexpr double kRallyFieldMinXMm = 907.9;
+constexpr double kRallyFieldMaxXMm = 2237.3;
+constexpr double kRallyFieldMinYMm = 250.0;
+constexpr double kRallyFieldMaxYMm = 1617.3;
+// 格子G1-1のコース内座標（左下原点・Y上向き）。
+// コース寸法データの「薄灰円 Ø22.5」＝ゲートポジションの実測（1/2縮尺の(528.57,747.39)×2）。
+constexpr double kGridOriginLXMm = 1057.1;
+constexpr double kGridOriginLYMm = 1494.8;
+constexpr double kGridOriginRXMm = 1057.1;
 
 struct Gate { int x1, y1, x2, y2; };  // 隣り合う2つのゲートポジションの格子番号(1〜5)。Lコースで書く
-struct Point { double x, y; };        // ラリー場の座標[mm]。G1-1が原点、x=横、y=縦
+struct Point { double x, y; };        // 左下原点の座標[mm]。x=右、y=上
 
-// 格子番号 → mm。Rコースは鏡像なので x を 6-x で反転する
+// 格子番号 → コース左下原点のmm座標。番号は左上のG1-1起点のまま。
 inline Point gridToMm(double gx, double gy, bool leftCourse) {
-  const double x = leftCourse ? gx : (6.0 - gx);
-  return {(x - 1.0) * kGridPitchMm, (gy - 1.0) * kGridPitchMm};
+  const double originX = leftCourse ? kGridOriginLXMm : kGridOriginRXMm;
+  const double x = leftCourse
+                       ? originX + (gx - 1.0) * kGridPitchMm
+                       : kFieldWidthMm - (originX + (gx - 1.0) * kGridPitchMm);
+  return {x,
+          kGridOriginLYMm - (gy - 1.0) * kGridPitchMm};
 }
 
 // ゲートの中心[mm]（2点の中点）
@@ -44,12 +60,11 @@ inline Point passAxis(const Gate& g) {
   return {1.0, 0.0};
 }
 
-// from から to へ向かうときの目標方位[度]。縦(+y)が0度、左まわりが正（robot().headingDeg と同じ規約）。
-// 格子はコース図と同じ向き（x=右へG1→G5、y=下へ1→5）なので、+y（下）を向いて立つと
-// +x（右）は左手側になる。だから +x へ向かうのは左まわりの +90度。
+// from からtoへ向かうときの目標方位[度]。Yは上向きで、+X（右）は-90度、
+// +Y（上）は0度、-Y（下）は180度になる。headingDegは左まわりが正。
 inline double headingTo(const Point& from, const Point& to) {
   constexpr double kPi = 3.14159265358979323846;
-  const double rad = std::atan2(to.x - from.x, to.y - from.y);
+  const double rad = std::atan2(from.x - to.x, to.y - from.y);
   return rad * 180.0 / kPi;
 }
 
@@ -59,19 +74,27 @@ inline double distanceTo(const Point& from, const Point& to) {
   return std::sqrt(dx * dx + dy * dy);
 }
 
-// x, y それぞれを格子＋帯の範囲（kFieldMinMm〜kFieldMaxMm）へ収める。
-// 黒線に近い列/行（G1・G5）のゲートは、runOutMm ぶん外へ出した点が黒線の向こうまで
-// はみ出すことがある（例: 規約の図5-26の青ゲートはG5列で、帯180mmよりrunOutMmが大きいと
-// はみ出す）。それを防ぎ、格子＋帯の中に収める。
-inline Point clampToField(Point p) {
-  const auto clamp = [](double v) { return std::max(kFieldMinMm, std::min(kFieldMaxMm, v)); };
-  return {clamp(p.x), clamp(p.y)};
+// x, yそれぞれを、ラリー場（黒線に挟まれた領域）へ収める。
+// 黒線に近い列/行のゲートは、runOutMm ぶん外へ出した点が黒線の向こうへ出てしまうため。
+inline Point clampToField(Point p, bool leftCourse) {
+  const double xMin = leftCourse ? kRallyFieldMinXMm : kFieldWidthMm - kRallyFieldMaxXMm;
+  const double xMax = leftCourse ? kRallyFieldMaxXMm : kFieldWidthMm - kRallyFieldMinXMm;
+  return {std::max(xMin, std::min(xMax, p.x)),
+          std::max(kRallyFieldMinYMm, std::min(kRallyFieldMaxYMm, p.y))};
+}
+
+// 曲がり角。from から to へ、通過軸に垂直な向き→通過軸の向き、の順に走るときの折れ点。
+// こう回ると、入口に着いたときにはもう通過の向きを向いている（＝入口での向き直りが要らない）。
+// from と一直線に並ぶときは同じ点になるので、呼ぶ側で捨てる。
+inline Point cornerTo(const Point& from, const Point& to, const Point& axis) {
+  return {axis.y != 0.0 ? to.x : from.x, axis.x != 0.0 ? to.y : from.y};
 }
 
 // 経路を組み立てる。start から gates[0..2] を laps 周ぶん順に通る通過点を返す。
-// 各ゲートにつき「手前の点」「向こうの点」の2点（中心から通過軸に沿って runOutMm 離れた点、
-// ただし格子＋帯の中に収める）を出す。入口は現在地から近いほうの側を選び、出口は反対側。
-// 返る点の数は laps*6。
+// 各ゲートにつき「手前の点」「向こうの点」の2点（中心から通過軸に沿ってrunOutMm離れた点、
+// ただしラリー場の中に収める）を出す。入口は現在地から近いほうの側を選び、出口は反対側。
+// 斜めには走らない（旋回はすべて90度。doc/rally.md「経路の決め方」）ので、入口へは
+// 必要なら曲がり角を1つ挟んでX・Yの順に向かう。返る点の数はゲート1つにつき2〜3点。
 inline std::vector<Point> buildRoute(const Gate gates[3], int laps, Point start, bool leftCourse,
                                       double runOutMm) {
   std::vector<Point> route;
@@ -81,11 +104,17 @@ inline std::vector<Point> buildRoute(const Gate gates[3], int laps, Point start,
       const Gate& g = gates[i];
       const Point center = gateCenter(g, leftCourse);
       const Point axis = passAxis(g);
-      const Point pointA = clampToField({center.x + axis.x * runOutMm, center.y + axis.y * runOutMm});
-      const Point pointB = clampToField({center.x - axis.x * runOutMm, center.y - axis.y * runOutMm});
+      const Point pointA = clampToField({center.x + axis.x * runOutMm, center.y + axis.y * runOutMm},
+                                        leftCourse);
+      const Point pointB = clampToField({center.x - axis.x * runOutMm, center.y - axis.y * runOutMm},
+                                        leftCourse);
       const bool aIsNear = distanceTo(current, pointA) <= distanceTo(current, pointB);
       const Point entry = aIsNear ? pointA : pointB;
       const Point exit = aIsNear ? pointB : pointA;
+      const Point corner = cornerTo(current, entry, axis);
+      if (distanceTo(current, corner) > 0.0 && distanceTo(corner, entry) > 0.0) {
+        route.push_back(corner);
+      }
       route.push_back(entry);
       route.push_back(exit);
       current = exit;

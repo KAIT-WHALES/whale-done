@@ -177,14 +177,14 @@ class ResultTest(unittest.TestCase):
 
 class SourceTest(unittest.TestCase):
     def test_every_target_is_an_editable_constant(self):
-        # 書き戻し先の定数が「実機で合わせる値」ブロックにあること（名前を変えたら気づける）
-        import params
+        # 書き戻し先の値が params/*.yml にあること（名前を変えたら気づける）
+        import gen
+        docs = {doc["path"]: doc for doc in gen.load_docs()}
         for key, (rel, name) in calib.TARGETS.items():
-            text = (calib.ROOT / rel).read_text(encoding="utf-8")
-            item = params.params_of(params.parse(text)).get(name)
+            item = gen.params_of(docs[rel]).get(name)
             self.assertIsNotNone(item, f"{rel} に {name} が無い")
             self.assertEqual(item["type"], "double", f"{rel}:{name}")
-            self.assertTrue(item["editable"], f"{rel}:{name} は書き換えられない形になっている")
+            self.assertIn("value", item, f"{rel}:{name} は式（expr）で、書き換えられない形になっている")
 
     def test_current_values_are_numbers(self):
         for key, value in calib.current_values().items():
@@ -214,7 +214,7 @@ class SourceTest(unittest.TestCase):
         import re
         sheet = (calib.HERE / "sheet.html").read_text(encoding="utf-8")
         tread = float(re.search(r"const TREAD_MM = ([\d.]+)", sheet).group(1))
-        self.assertEqual(tread, calib.firmware_value("tools/sim/World.cpp", "kTreadMm"))
+        self.assertEqual(tread, calib.firmware_value("params/World.yml", "kTreadMm"))
 
     def test_straight_has_no_open_loop_trim(self):
         # .straightByBoth（src/Moves.cpp）が走りながら向きを保つので、固定の左右差は持たない

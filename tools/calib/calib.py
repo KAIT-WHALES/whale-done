@@ -2,7 +2,7 @@
 """誤差のキャリブレーション。
 
 実機で測った「指示した値」と「メジャーで測った実際の値」から、ずれを補う倍率を計算して
-src の「実機で合わせる値」へ書き戻す。
+params/*.yml の「実機で合わせる値」へ書き戻す。
 
     make calib                # これで起動する（python3 が無ければ Docker の中で起動する）
     python3 tools/calib/calib.py [--port 8767] [--no-browser]
@@ -13,13 +13,13 @@ src の「実機で合わせる値」へ書き戻す。
     1. app.cpp の makeCalibPlan を有効にして make build → make upload
     2. 走らせる（src/Plans/Calib.cpp）。Bluetoothシリアルに CALIB で始まる行が出る
     3. その行をこの画面に貼り、メジャーで測った実際の値を入れる
-    4. 「src に書き戻す」で補正値を保存し、make build → make upload
+    4. 「params/*.yml に書き戻す」で補正値を保存し、make build → make upload
 
 計算するのは4つ。
 
-    kDistanceScale       (src/Robot.cpp) … 走った距離の倍率。車輪の滑りぶん
-    kHeadingScale        (src/Robot.cpp) … 回った角度の倍率
-    kSonarBiasMm         (src/Moves.cpp) … untilClose が見る距離センサの読みのずれ
+    kDistanceScale       (params/Robot.yml) … 走った距離の倍率。車輪の滑りぶん
+    kHeadingScale        (params/Robot.yml) … 回った角度の倍率
+    kSonarBiasMm         (params/Moves.yml) … untilClose が見る距離センサの読みのずれ
 
 まっすぐさ（走っている間に曲がるぶん）は補正値を書かない。straight() が
 .straightByBoth でジャイロを見ながら向きを保つので、左右差は走りながら直っている。
@@ -29,7 +29,7 @@ src の「実機で合わせる値」へ書き戻す。
 この画面の「型紙を印刷」から開ける（http://localhost:8767/sheet）。等倍で印刷して使う。
 
 測定値は tools/calib/measurements.json に残る（会場ごとに測り直すので、前回との比較に使う）。
-使うのは Python の標準ライブラリだけ。書き戻しは tools/params/params.py の仕組みを借りる。
+使うのは Python の標準ライブラリと PyYAML だけ。書き戻しは tools/params/params.py の仕組みを借りる。
 """
 
 import argparse
@@ -47,15 +47,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools" / "params"))
+import gen  # noqa: E402
 import params  # noqa: E402
 
 STORE = HERE / "measurements.json"
 
-# 補正値の置き場所（ファイルと定数名）。どれも「実機で合わせる値」ブロックの中にある。
+# 補正値の置き場所（yml のパスと値の名前）。どれも params/*.yml にある。
 TARGETS = {
-    "distanceScale": ("src/Robot.cpp", "kDistanceScale"),
-    "headingScale": ("src/Robot.cpp", "kHeadingScale"),
-    "sonarBiasMm": ("src/Moves.cpp", "kSonarBiasMm"),
+    "distanceScale": ("params/Robot.yml", "kDistanceScale"),
+    "headingScale": ("params/Robot.yml", "kHeadingScale"),
+    "sonarBiasMm": ("params/Moves.yml", "kSonarBiasMm"),
 }
 
 # 1m走るあいだにこれだけ曲がっていたら、向きを保ちきれていないとみなす [度/m]
@@ -360,22 +361,25 @@ def sonar_result(rows, current_bias):
 
 
 def current_values():
-    """src に入っている、いまの補正値。"""
+    """params/*.yml に入っている、いまの補正値。"""
     out = {}
+    docs = {doc["path"]: doc for doc in gen.load_docs()}
     for key, (rel, name) in TARGETS.items():
-        text = (ROOT / rel).read_text(encoding="utf-8")
-        item = params.params_of(params.parse(text)).get(name)
+        item = gen.params_of(docs[rel]).get(name)
         if item is None:
-            raise CalibError(f"{rel} に {name} が見つかりません（ブロックから消えた？）")
+            raise CalibError(f"{rel} に {name} が見つかりません（yml から消えた？）")
         out[key] = float(item["value"])
     return out
 
 
 def firmware_value(rel, name, default=None):
-    """Calib.cpp などに書いてある測定の設定を読む（画面の既定値に使う）。"""
-    text = (ROOT / rel).read_text(encoding="utf-8")
-    item = params.params_of(params.parse(text)).get(name)
-    return float(item["value"]) if item else default
+    """params/Calib.yml などに書いてある測定の設定を読む（画面の既定値に使う）。rel は yml のパス。"""
+    try:
+        doc = gen.load_doc(ROOT / rel)
+    except gen.GenError:
+        return default
+    item = gen.params_of(doc).get(name)
+    return float(item["value"]) if item and "value" in item else default
 
 
 def results(data):
@@ -524,7 +528,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in ("/api/parse", "/api/compute", "/api/save", "/api/apply"):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
-        # 他のサイトから src を書き換えられないよう、このページに埋めた合言葉を確かめる
+        # 他のサイトから params/*.yml を書き換えられないよう、このページに埋めた合言葉を確かめる
         if self.headers.get("X-Calib-Token") != self.token:
             self.send_json(HTTPStatus.FORBIDDEN, {"error": "ページを開き直してください"})
             return
@@ -557,7 +561,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="実機の誤差から補正値を計算して src へ書き戻す")
+    parser = argparse.ArgumentParser(description="実機の誤差から補正値を計算して params/*.yml へ書き戻す")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8767)
     parser.add_argument("--no-browser", action="store_true", help="ブラウザを自動で開かない")

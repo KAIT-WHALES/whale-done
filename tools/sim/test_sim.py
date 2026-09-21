@@ -6,30 +6,37 @@
 """
 
 import sys
+import re
 import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "params"))
+import gen  # noqa: E402
 import params  # noqa: E402
 import sim  # noqa: E402
 
 
 class SimTest(unittest.TestCase):
-    def test_rally_reaches_the_dango(self):
-        # ラリー場の右ラインから団子の青まで、L/Rどちらも最後まで走ること。
-        # kStartGridY が実際の停止位置と大きくズレていると、近い側のゲート（黄=行2）の
-        # 目標が印刷された格子の外（黒線の外）まで出てしまい、離脱直後に黒線を誤検知して
-        # 即終了し、団子の青を見つけられず時間切れになる（このテストはそれを検知する）。
+    def test_rally_returns_to_the_black_line(self):
+        # ラリー場の右ラインから相撲の右ラインまで、L/Rどちらも最後まで走ること。
+        # kStartGridY が実際の停止位置と大きくズレていると、近い側のゲートの目標が
+        # 印刷された格子の外（黒線の外）まで出てしまい、黒線に戻れなくなる
+        # （このテストはそれを検知する）。
         for course in ("L", "R"):
             with self.subTest(course=course):
                 result = sim.run(course=course, plans=["Rally"], start="rally", max_sec=90)
                 steps = {s["name"]: s for s in sim.steps_of(result)}
                 self.assertEqual(result["meta"]["end"], "台本を最後まで走った")
-                # 離脱直後の黒線検知が、走った実感のある時間（実際に黒線まで走った）で成立すること
-                self.assertGreater(steps["4_離脱_直進"]["end"] - steps["4_離脱_直進"]["start"], 0.5)
-                self.assertEqual(steps["5_団子の青へ"]["reason"], "青を検知")
+                # 離脱で黒線を見つけていること。経路の終わり（tools/rallyroute の
+                # RALLY_FINISH_MM）は黒線から110mmほどしか離れていないので、積もった誤差で
+                # 線を越えてしまうこともある。そのときは次の区間が下がって見つける。
+                # どちらでも見つけられていなければ、このあと団子の青まで行けない。
+                self.assertIn("黒線を検知",
+                              [steps["4_離脱_直進"]["reason"], steps["4_離脱_線を探し直す"]["reason"]])
+                # 最後は線と平行に向き直って終わる（団子の青を色では探さない）。
+                self.assertEqual(steps["5_線に沿う"]["reason"], "目標の向きに到達")
                 # kMmPerSec が実際の速さより大きすぎると、長い区間で距離に届く前に
                 # 保険（時間切れ）が働いて止まってしまう。全部の直進区間が「距離に到達」で
                 # 終わっている（保険で打ち切られていない）ことを確かめる。
@@ -47,14 +54,15 @@ class SimTest(unittest.TestCase):
         self.assertEqual(result["meta"]["end"], "台本を最後まで走った")
 
     def test_unsaved_value_is_used(self):
-        # 保存前の値で走らせられる（ファイルは書き換えない）
-        text = (sim.ROOT / "src/Plans/Sumo.cpp").read_text(encoding="utf-8")
-        near = params.set_values(text, {"kMoveMm": "10"})
-        result = sim.run(plans=["Sumo"], overrides={"src/Plans/Sumo.cpp": near})
+        # 保存前の値で走らせられる（params/*.yml は書き換えない）
+        yml_path = sim.ROOT / "params/Sumo.yml"
+        text = yml_path.read_text(encoding="utf-8")
+        near = params.apply_changes([{"path": "params/Sumo.yml", "name": "kMoveMm", "value": "10"}])
+        result = sim.run(plans=["Sumo"], overrides=gen.outputs(near))
         move = next(s for s in sim.steps_of(result) if s["name"] == "1_移動")
         self.assertEqual(move["reason"], "距離に到達")
         self.assertLess(move["end"] - move["start"], 1.0)
-        self.assertEqual((sim.ROOT / "src/Plans/Sumo.cpp").read_text(encoding="utf-8"), text)
+        self.assertEqual(yml_path.read_text(encoding="utf-8"), text)
 
     def test_rally_goes_into_the_grid(self):
         # ラリー場の右ラインから始めて、ゲートへ向かう直進がラリー場の中で終わること
@@ -71,11 +79,19 @@ class SimTest(unittest.TestCase):
                     lo, hi = sim.mirror_x(hi), sim.mirror_x(lo)
                 frames = result["frames"]
                 runs = [s for s in sim.steps_of(result)
-                        if s["name"].startswith("R1_") and s["name"].endswith("_直進") and not s.get("skipped")]
+                        if re.fullmatch(r"R\d+_直進", s["name"]) and not s.get("skipped")]
                 self.assertTrue(runs)
+                seen = set()
                 for s in runs:
+                    if s["name"] in seen:
+                        break  # 2周目に入った。積もった誤差はここでは見ない
+                    seen.add(s["name"])
                     end = min(frames, key=lambda f: abs(f[0] - s["end"]))
-                    self.assertTrue(lo - 100 <= end[1] <= hi + 100,
+                    # 余裕は車体ぶん＋1周ぶんの誤差。黒線に近い列のゲート（格子1列目など）は
+                    # 入口・出口がラリー場の縁そのものになるので、誤差がそのまま線の外へ出る。
+                    # ここで見たいのは「向きを取り違えて反対側へ走り出していないか」なので、
+                    # 桁が違うズレだけ捕まえられればよい。
+                    self.assertTrue(lo - 150 <= end[1] <= hi + 150,
                                     f"{s['name']} がラリー場の外（x={end[1]:.0f}）で終わった")
 
     def test_plan_fits_in_the_hub_heap(self):
@@ -108,41 +124,103 @@ class SimTest(unittest.TestCase):
         self.assertEqual(sim.app_plans(out), ["Sumo"])
 
 
+class RallyRepeatTest(unittest.TestCase):
+    """src/Plans/Rally.cpp の kRepeat* が、実際の経路表の繰り返しと合っていること。
+
+    台本はここを信じて「1回ぶんだけ区間にして、あとは Plan.repeatFrom() にくり返してもらう」。
+    make rally を実行し直して経路だけ貼り替えると、ここがずれて走る場所が変わってしまう。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        src = (HERE.parent.parent / "src/Plans/Rally.cpp").read_text(encoding="utf-8")
+        body = re.search(r"kOptimizedRoute\[\] = \{\n(.*?)\n\};", src, re.S).group(1)
+        cls.points = [tuple(map(float, re.findall(r"-?\d+\.?\d*", line)))
+                      for line in body.split("\n") if line.strip()]
+        def value(name):
+            return int(re.search(rf"constexpr \w+[\w:]* {name} = (\d+)", src).group(1))
+        cls.begin = value("kRepeatFromPoint")
+        cls.count = value("kRepeatPointCount")
+        cls.times = value("kRepeatTimes")
+
+    def test_repeat_block_really_repeats(self):
+        if self.times <= 1:
+            return
+        block = self.points[self.begin:self.begin + self.count]
+        self.assertEqual(len(block), self.count, "kRepeatPointCount が経路表からはみ出している")
+        for n in range(1, self.times):
+            at = self.begin + n * self.count
+            self.assertEqual(self.points[at:at + self.count], block,
+                             f"{n + 1}回目の並び（点{at}〜）が1回目と違う。"
+                             "make rally をやり直したら kRepeat* も書き換えること")
+
+    def test_repeat_block_returns_to_where_it_started(self):
+        # くり返す並びは同じ点に戻ってくること。戻ってこないと、続きの区間が別の場所から引かれる。
+        if self.times <= 1:
+            return
+        self.assertGreater(self.begin, 0, "経路の先頭からはくり返せない")
+        self.assertEqual(self.points[self.begin - 1], self.points[self.begin + self.count - 1],
+                         "くり返す並びが同じ点に戻ってきていない")
+
+    def test_every_leg_runs_along_an_axis(self):
+        # 旋回はすべて90度にする（doc/rally.md「経路の決め方」）。経路の点が斜めに並んでいたら、
+        # そこで90度以外の向き直りが1つ入る。開始位置（kStartPointL）から順に見る。
+        src = (HERE.parent.parent / "src/Plans/Rally.cpp").read_text(encoding="utf-8")
+        match = re.search(r"kStartPointL\s*=\s*\{\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\}", src)
+        previous = (float(match.group(1)), float(match.group(2)))
+        for index, point in enumerate(self.points):
+            straight = abs(point[0] - previous[0]) < 1e-6 or abs(point[1] - previous[1]) < 1e-6
+            self.assertTrue(straight,
+                            f"点{index}（{point}）が前の点（{previous}）から斜めに並んでいる。"
+                            "make rally をやり直して貼り直すこと")
+            previous = point
+
+    def test_repeat_block_is_not_followed_by_another_copy(self):
+        # 数え落としがあると、くり返せるぶんを展開したまま残してしまう
+        at = self.begin + self.times * self.count
+        block = self.points[self.begin:self.begin + self.count]
+        self.assertNotEqual(self.points[at:at + self.count], block,
+                            "まだ同じ並びが続いている。kRepeatTimes を増やせる")
+
+
 class LinksTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         model = params.load_model()
+        # キーは値の正本（params/*.yml）。cls.source[yml] はその値を使う C++ のファイル。
         cls.uses = {(f["path"], i["name"]): i["uses"] for f in model["files"] for g in f["groups"] for i in g
                     if i["kind"] == "param"}
+        cls.source = {f["path"]: f["source"] for f in model["files"]}
 
     def methods(self, path, name):
         return {(u["step"], u["method"]) for u in self.uses[(path, name)]}
 
     def test_direct_use(self):
-        self.assertIn(("4_接近", "untilClose"), self.methods("src/Plans/Sumo.cpp", "kApproachStopMm"))
+        self.assertIn(("4_接近", "untilClose"), self.methods("params/Sumo.yml", "kApproachStopMm"))
 
     def test_through_local_variable(self):
         # const int scanPower = ... kScanPower ...; → .spin(scanPower)
-        self.assertIn(("3_探索_%d往復目_往路", "spin"), self.methods("src/Plans/Sumo.cpp", "kScanPower"))
+        self.assertIn(("3_探索_%d往復目_往路", "spin"), self.methods("params/Sumo.yml", "kScanPower"))
 
     def test_through_helper_function(self):
         # .until(touchedLine, ...) の中で使う値
-        self.assertIn(("3_探索_%d往復目_往路", "until"), self.methods("src/Plans/Sumo.cpp", "kLineValidFromDeg"))
+        self.assertIn(("3_探索_%d往復目_往路", "until"),
+                      self.methods("params/Sumo.yml", "kLineValidFromDeg"))
 
     def test_inside_step_method(self):
         # src/Moves.cpp の turnTo の中の値は、turnTo を使う区間につながる
-        self.assertIn(("2_姿勢補正", "turnTo"), self.methods("src/Moves.cpp", "kTurnBrake"))
-        self.assertIn(("8_直線_500mm", "untilColor"), self.methods("src/Color.hpp", "kBlueMinH"))
+        self.assertIn(("2_姿勢補正", "turnTo"), self.methods("params/Moves.yml", "kTurnBrake"))
+        self.assertIn(("8_直線_500mm", "untilColor"), self.methods("params/Color.yml", "kBlueMinH"))
 
     def test_generated_step_names(self):
-        steps = {u["step"] for u in self.uses[("src/Plans/Rally.cpp", "kStartGridX")]}
+        steps = {u["step"] for u in self.uses[("params/Rally.yml", "kStartGridX")]}
         self.assertIn("R%d_%d_%s_%s_直進", steps)
 
     def test_simulator_values_are_not_in_steps(self):
         for (path, _), uses in self.uses.items():
-            if path.startswith("tools/"):
+            if self.source[path].startswith("tools/"):
                 self.assertEqual(uses, [])
-        self.assertNotIn(("3_探索", "untilNear"), self.methods("src/Moves.cpp", "kColorHits"))
+        self.assertNotIn(("3_探索", "untilNear"), self.methods("params/Moves.yml", "kColorHits"))
 
 
 if __name__ == "__main__":

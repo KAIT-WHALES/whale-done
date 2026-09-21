@@ -2,7 +2,7 @@
 //
 // 走らせると「指示した値」と「走行体が表示した値」が並んだ行が出る。その行を
 // `make calib` の画面に貼り、メジャーで測った実際の値を入れると、補正値
-// （kDistanceScale / kHeadingScale / kSonarBiasMm）を計算して src へ書き戻す。
+// （kDistanceScale / kHeadingScale / kSonarBiasMm）を計算して params/*.yml へ書き戻す。
 // 手順は doc/calibration.md。
 //
 // 測るのは4つ。
@@ -22,25 +22,9 @@ namespace kait {
 
 namespace {
 
-// ══ 実機で合わせる値 ═══════════════════════════════════════════════
-// 測り方の設定。どれも「測定のしかた」なので、走りには影響しない。
-constexpr int kCalibTrials = 3;  // 各測定を何回くり返すか（ばらつきを見るので2回以上）
-// 出力を切ってから滑って止まるまで待つ秒数。ここが短いと、まだ動いている途中の値を出してしまう
-constexpr double kCalibSettleSec = 0.8;
-
-// 1. 直進。長く走らせるほど倍率が正確に出るが、まっすぐ測れる場所が要る。
-constexpr double kCalibStraightMm = 1000.0;  // 進むよう指示する距離 [mm]
-constexpr int kCalibStraightPower = 40;      // 本番の走りと同じパワーで測る（滑り方が変わる）
-
-// 3. 回転。2回転させると、1回転ぶんのずれが2倍になって読み取りやすい。
-constexpr double kCalibSpinDeg = 720.0;  // 回るよう指示する角度 [度]
-constexpr int kCalibSpinPower = 35;      // 実機は35未満だとその場旋回できない（src/Moves.cpp）
-
-// 4. 距離センサ。決めた距離に物を置いてから測る。
-constexpr bool kCalibMeasureSonar = true;   // false にすると距離センサの測定を飛ばす
-constexpr double kCalibSonarSec = 2.0;      // 1回の測定で読み続ける秒数
-constexpr double kCalibSonarPlaceMm = 200.0;  // 物を置く距離 [mm]（ログに出るだけ）
-// ═════════════════════════════════════════════════════════════════
+// 実機で合わせる値は params/Calib.yml にある。
+// 編集は make params（ブラウザ）か params/Calib.yml を直接。下のヘッダは make build が作り直す。
+#include "generated/Calib.params.hpp"
 
 // 区間をまたいで覚えておく値（台本の中ではクラスを作らない）。
 // 区間が変わると stepMm / stepDeg は0に戻るので、起動からの積算（travelledMm / rotatedDeg）の
