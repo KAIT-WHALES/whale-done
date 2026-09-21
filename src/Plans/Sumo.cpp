@@ -121,14 +121,18 @@ constexpr double kApproachMaxMm = 400.0;  // 距離センサが不安定なと�
 // 6. 押し出し
 constexpr int kPushPower = 50;
 
-// 6'. 代替フロー（ソナーでボトルが見つからなかったとき）: 土俵を3本のレーンで掃いて押し出す。
-// レーンは黒線に垂直で、外向き（円のある側へ）→ 戻り → 外向きの順。最後が外向きなので、
-// そのまま左ラインへ向かえる。走行体の位置は、探索の原点（車軸）から見て、
-// 前＝黒線の進行方向、側＝円のある側で表す。
-//   レーンの前方向の位置は、円の中心（前 181mm）を挟んで、kSweepLaneMm 間隔で 3 本。
-//   アームの掃く幅（アーム幅70mm + ボトル直径66mm = 136mm）で、円の中のボトル（中心は円の中心から
-//   150mm以内）を覆う。上のレーンは、アーム先端（車軸の前 約105mm）が緑エリア（前 389mm）に
-//   入らない位置にする。
+// 6'. 代替フロー（ソナーでボトルが見つからなかったとき）: 土俵を kSweepLanes 本のレーンで
+// 掃いて押し出す。
+// レーンは黒線に垂直で、外向き（円のある側へ）→ 戻り → 外向き … と交互に並ぶ。奇数本にして
+// 最後を外向きで終える（そのまま左ラインへ向かえる）。走行体の位置は、探索の原点（車軸）から
+// 見て、前＝黒線の進行方向、側＝円のある側で表す。
+//   レーンの前方向の位置は、kSweepTopLaneMm（前端）から kSweepLaneMm 間隔で後ろへ並べる。
+//   前端は、アーム先端（車軸の前 約105mm）が緑エリア（前 389mm）に入らない位置に決めてあるので、
+//   レーンを増やしたぶんは後ろへ伸びる。5本なら -89 / 1 / 91 / 181 / 271mm で、いちばん後ろの
+//   レーンは探索の原点より後ろにある（そこまでバックしてから掃き始める）。
+//   アームの掃く幅（アーム幅70mm + ボトル直径66mm = 136mm）で、円の中のボトル（中心は円の中心
+//   ＝前181mmから150mm以内＝前31〜331mm）を覆う。3本（91〜271mm）だと、アーム先端が車軸より
+//   前にあるぶん、円の手前側が掃き残しになりうるので、後ろへ2本足して5本にしてある。
 //   外向きは、車軸が側 kSweepOutMm まで進む。円の遠い縁は側 425mm、左の黒線の右縁は側 569mm
 //   なので、アーム先端が黒線の手前に収まる長さにしてある。
 //   戻りは、外向きの終点から、側 -46mm（右ラインの少し向こう）まで進む。次の外向きのレーンで、
@@ -136,14 +140,18 @@ constexpr int kPushPower = 50;
 constexpr bool kSweepFallback = true;      // 見つからなかったとき代替フローを走る（false なら掃かずに左ラインへ渡るだけ）
 constexpr bool kSweepOnly = false;          // true: ソナー探索を飛ばして、往復走行だけを走る（単体テスト用。通常は false）
 constexpr int kSweepPower = 50;
-constexpr double kSweepLaneMm = 90.0;      // レーンの間隔（円の中心から前後へ）
+constexpr int kSweepLanes = 5;             // レーンの本数。最後が外向きで終わるように奇数にする
+constexpr double kSweepLaneMm = 90.0;      // レーンの間隔（前端から後ろへ）
+constexpr double kSweepTopLaneMm = 271.0;  // 前端のレーンの位置（車軸の前方向[mm]。アーム先端が緑エリアに入らない上限）
 constexpr double kSweepOutMm = 430.0;      // 外向きのレーンで、車軸が進む距離
-constexpr double kSweepBackMm = 476.0;     // 戻りと、最後の外向きのレーンで、車軸が進む距離
+constexpr double kSweepBackMm = 476.0;     // 2本目から先のレーン（戻り・外向きとも）で、車軸が進む距離
 constexpr double kSweepToLineMaxMm = 150.0;  // 最後のレーンのあと、左ラインを探して進む距離の上限
 // 出力を切ってから止まるまでに転がる距離。直進の距離からこの分を引く。これを見込まないと、
 // 前進のたびに転がった分が積み重なって、レーンが前へずれる（20mmで、上のレーンが約70mmずれる）。
 // 20はシミュレータの値。実機は、直進のあとの停止位置を測って合わせる。
 constexpr double kSweepCoastMm = 20.0;
+// 偶数本だと最後のレーンが戻り（黒線のほう）で終わり、そのまま左ラインへ進めない。
+static_assert(kSweepLanes % 2 == 1, "kSweepLanes は奇数にすること（最後のレーンを外向きで終える）");
 
 // 7〜9. ライン復帰（ゴールへ向かうため、左ラインの右エッジに乗る）
 constexpr int kCrossFieldPower = 40;
@@ -608,70 +616,83 @@ void makeSumoPlan(Plan& plan) {
       .straight(kPushPower)
       .untilBlackLine();
 
-  // 6'. ボトルが見つからなかったときの代替フロー。ソナーを使わず、土俵を3本のレーンで掃く。
-  //     外向き（円のある側へ）→ 戻り → 外向き。レーンは円の外まで延ばすので、当たったボトルは
-  //     円の外へ出る。向きはジャイロで保つ（車輪が先に当たって回されても戻る）。
-  //     ぶつかったボトルは、進む向きの側（まだ掃いていない側）へ弾かれやすいので、
-  //     レーンは前へ進む順（91 → 181 → 271mm）に並べる。
-  const Until skipSweep = [] { return !kSweepOnly && (bottleFound || !kSweepFallback); };
-  const auto headForward = [] { return sumoZeroDeg; };
-  const auto headOut = [side] { return sumoZeroDeg + side * 90.0; };   // 円のある側（外向き）
-  const auto headBack = [side] { return sumoZeroDeg - side * 90.0; };  // 黒線のほう（戻り）
-  const double firstLaneMm = kCircleCenterFwdMm - kSweepLaneMm;
+  // 6'/7. ボトルが見つからなかったときに走る道は、掃引（6'）と左ラインへ渡るだけ（7）の
+  //     二択で、どちらを走るかは切り替え（kSweepFallback / kSweepOnly）でコンパイル時に決まる。
+  //     走らないほうは組み立てない。区間の数がそのままヒープに効くため
+  //     （実機のヒープは32KBしかない。doc/design/memory.md）。
+  if (kSweepFallback || kSweepOnly) {
+    // 6'. ソナーを使わず、土俵を kSweepLanes 本のレーンで掃く。外向き（円のある側へ）→ 戻り
+    //     → 外向き … と交互に進む。レーンは円の外まで延ばすので、当たったボトルは円の外へ出る。
+    //     向きはジャイロで保つ（車輪が先に当たって回されても戻る）。
+    //     ぶつかったボトルは、進む向きの側（まだ掃いていない側）へ弾かれやすいので、
+    //     レーンは後ろから前へ進む順（-89 → 1 → 91 → 181 → 271mm）に並べる。
+    //     前端のレーンは緑エリアの手前に固定なので、レーンを増やしたぶんは後ろへ伸びる。
+    //     いちばん後ろのレーンは探索の原点より後ろにあるので、まずそこまでバックしてから掃き始める。
+    const Until skipSweep = [] { return !kSweepOnly && bottleFound; };
+    const std::function<double()> headForward = [] { return sumoZeroDeg; };
+    const std::function<double()> headOut = [side] { return sumoZeroDeg + side * 90.0; };   // 円のある側
+    const std::function<double()> headBack = [side] { return sumoZeroDeg - side * 90.0; };  // 黒線のほう
+    const double firstLaneMm = kSweepTopLaneMm - (kSweepLanes - 1) * kSweepLaneMm;
+    // 最初のレーンが探索の原点より後ろなら、その分だけバックして着く（前ならそのまま進む）。
+    const int firstLanePower = firstLaneMm < 0.0 ? -kSweepPower : kSweepPower;
+    const double firstLaneRunMm = std::max(0.0, std::abs(firstLaneMm) - kSweepCoastMm);
 
-  plan.step("6a_掃引_最初のレーンへ")
-      .skipIf(skipSweep)
-      .straightByGyro(kSweepPower, headForward)
-      .untilMm(firstLaneMm - kSweepCoastMm);
-  plan.step("6b_掃引_1_向く").skipIf(skipSweep).turnTo(headOut);
-  plan.step("6c_掃引_1_外へ")
-      .skipIf(skipSweep)
-      .straightByGyro(kSweepPower, headOut)
-      .untilMm(kSweepOutMm - kSweepCoastMm);
-  plan.step("6d_掃引_2へ_向く").skipIf(skipSweep).turnTo(headForward);
-  plan.step("6e_掃引_2へ_ずらす")
-      .skipIf(skipSweep)
-      .straightByGyro(kSweepPower, headForward)
-      .untilMm(kSweepLaneMm - kSweepCoastMm);
-  plan.step("6f_掃引_2_向く").skipIf(skipSweep).turnTo(headBack);
-  plan.step("6g_掃引_2_戻る")
-      .skipIf(skipSweep)
-      .straightByGyro(kSweepPower, headBack)
-      .untilMm(kSweepBackMm - kSweepCoastMm);
-  plan.step("6h_掃引_3へ_向く").skipIf(skipSweep).turnTo(headForward);
-  plan.step("6i_掃引_3へ_ずらす")
-      .skipIf(skipSweep)
-      .straightByGyro(kSweepPower, headForward)
-      .untilMm(kSweepLaneMm - kSweepCoastMm);
-  plan.step("6j_掃引_3_向く").skipIf(skipSweep).turnTo(headOut);
-  plan.step("6k_掃引_3_外へ")
-      .skipIf(skipSweep)
-      .straightByGyro(kSweepPower, headOut)
-      .untilMm(kSweepBackMm - kSweepCoastMm);
-  // 最後のレーンで、カラーセンサ（アーム先端）は左ラインの手前にある。そのまま進んで線を見つける。
-  plan.step("6l_掃引_左ラインへ")
-      .skipIf(skipSweep)
-      .straight(kCrossFieldPower)
-      .untilBlackLine()
-      .untilMm(kSweepToLineMaxMm);
+    plan.step("6_掃引_最初のレーンへ")
+        .skipIf(skipSweep)
+        .straightByGyro(firstLanePower, headForward)
+        .untilMm(firstLaneRunMm);
 
-  // 7. ボトルが見つからなかったときは、押し出しの代わりに左ラインまで渡る
-  //    （ゴールは左ラインの先にあるので、見つからなくてもゴールへは向かう）。
-  //    右ラインの上から出るので、離れるまでは黒線を見ない。
-  //    代替フロー（6'）を走るときは、そちらが左ラインまで進むので、ここは飛ばす。
-  auto found = [] { return bottleFound || kSweepFallback || kSweepOnly; };
-  plan.step("7_未発見_左ラインへ向く")
-      .skipIf(found)
-      .turnTo([side] { return sumoZeroDeg - side * -90.0; });
+    for (int lane = 1; lane <= kSweepLanes; ++lane) {
+      const bool outward = (lane % 2 == 1);  // 奇数のレーンが外向き（最後のレーンも外向きで終わる）
+      const std::function<double()>& headLane = outward ? headOut : headBack;
+      char name[48];
 
-  plan.step("7_未発見_左ラインへ渡る")
-      .skipIf(found)
-      .straight(kCrossFieldPower)
-      .untilBlackLine(kLeaveRightLineMm)  // 左ラインを検知
-      .untilMm(kCrossFieldMaxMm);
+      std::snprintf(name, sizeof(name), "6_掃引_%d_向く", lane);
+      plan.step(name).skipIf(skipSweep).turnTo(headLane);
+
+      // 1本目は右ラインの上から外へ出るぶん短い。2本目から先は、折り返したぶんだけ長く走る。
+      std::snprintf(name, sizeof(name), outward ? "6_掃引_%d_外へ" : "6_掃引_%d_戻る", lane);
+      plan.step(name)
+          .skipIf(skipSweep)
+          .straightByGyro(kSweepPower, headLane)
+          .untilMm((lane == 1 ? kSweepOutMm : kSweepBackMm) - kSweepCoastMm);
+
+      if (lane == kSweepLanes) {
+        break;  // 最後のレーンのあとは、次のレーンへずらさずに左ラインへ向かう
+      }
+      std::snprintf(name, sizeof(name), "6_掃引_%dへ_向く", lane + 1);
+      plan.step(name).skipIf(skipSweep).turnTo(headForward);
+      std::snprintf(name, sizeof(name), "6_掃引_%dへ_ずらす", lane + 1);
+      plan.step(name)
+          .skipIf(skipSweep)
+          .straightByGyro(kSweepPower, headForward)
+          .untilMm(kSweepLaneMm - kSweepCoastMm);
+    }
+
+    // 最後のレーンで、カラーセンサ（アーム先端）は左ラインの手前にある。そのまま進んで線を見つける。
+    plan.step("6_掃引_左ラインへ")
+        .skipIf(skipSweep)
+        .straight(kCrossFieldPower)
+        .untilBlackLine()
+        .untilMm(kSweepToLineMaxMm);
+  } else {
+    // 7. 掃引を切っているときは、押し出しの代わりに左ラインまで渡るだけにする
+    //    （ゴールは左ラインの先にあるので、見つからなくてもゴールへは向かう）。
+    //    右ラインの上から出るので、離れるまでは黒線を見ない。
+    const Until found = [] { return bottleFound; };
+    plan.step("7_未発見_左ラインへ向く")
+        .skipIf(found)
+        .turnTo([side] { return sumoZeroDeg - side * -90.0; });
+
+    plan.step("7_未発見_左ラインへ渡る")
+        .skipIf(found)
+        .straight(kCrossFieldPower)
+        .untilBlackLine(kLeaveRightLineMm)  // 左ラインを検知
+        .untilMm(kCrossFieldMaxMm);
+  }
 
   // 8〜9. ライン復帰。ゴールへはLコースなら右エッジ（Rコースは左エッジ）をなぞって下る。
-  //    6・7は左ラインの手前側の縁で止まるので、そのまま向き直るとセンサは手前側（左エッジ側）に
+  //    6・6'・7は左ラインの手前側の縁で止まるので、そのまま向き直るとセンサは手前側（左エッジ側）に
   //    落ちる。先に線を越えてから下流へ向き直り、センサを線の向こう側（右エッジ側）に置く。
   //    ここで終わり、makeGoalPlan へ渡す。
   plan.step("8_線を越える")
