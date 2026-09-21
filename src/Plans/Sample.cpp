@@ -1,8 +1,7 @@
 // 台本の書き方の見本。新しい難所を作るときはこのファイルをコピーする。
 //
 // 覚えることは2つだけ。
-//   1. どう走るか   … straight / straightByEncoder / straightByGyro / straightByBoth
-//                     / lineTrace / spin / turnTo / stay
+//   1. どう走るか   … straight / lineTrace / spin / turnTo / stay
 //   2. いつ止まるか … until で始まるもの（何個でも書ける。書いた順が優先度）
 //
 // 書き方の一覧は src/Plan.hpp の先頭にある。
@@ -14,26 +13,6 @@ void makeSamplePlan(Plan& plan) {
   // 300mm まっすぐ進む
   plan.step("1_前進")
       .straight(40)
-      .untilMm(300.0);
-
-  // 同じ300mmを、左右のエンコーダが同じだけ回るように直しながら進む。
-  // .straight は左右に同じ出力を出すだけなので、個体差や床のすべりで少しずつ曲がる。
-  // まっすぐ走ってほしいときはこちらを使う。
-  plan.step("1b_まっすぐ前進")
-      .straightByEncoder(40)
-      .untilMm(300.0);
-
-  // ジャイロで走り出しの向きを保ちながら進む。押されて曲がっても元の進路へ戻る。
-  // .straightByGyro(40, 0) のように向きを渡すと、その向き（turnToと同じ絶対角）を保つ。
-  plan.step("1c_向きを保って前進")
-      .straightByGyro(40)
-      .untilMm(300.0);
-
-  // 合わせわざ。エンコーダの滑らかさとジャイロのほんとうの向きを両方つかう。
-  // 横ずれは .straightByGyro と互角で、走りのガタつきだけ小さい。
-  // ふだんは .straightByGyro でよく、実機のジャイロが暴れるときに使う。
-  plan.step("1d_合わせわざで前進")
-      .straightByBoth(40)
       .untilMm(300.0);
 
   // その場で右に90度回る。回りすぎないよう、3秒たったらあきらめる保険もつける。
