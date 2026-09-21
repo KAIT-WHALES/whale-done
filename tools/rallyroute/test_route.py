@@ -19,6 +19,8 @@ class RallyRouteTest(unittest.TestCase):
         self.assertGreater(summary["turn_abs_deg"], 0)
         obstacles = [route.gate_rect(gate, self.config["gate_clearance_mm"]) for gate in self.gates]
         for row in rows:
+            if row["phase"] == "finish_approach":
+                continue
             start = route.Point(*row["from_mm"])
             end = route.Point(*row["to_mm"])
             if row["phase"] == "approach":

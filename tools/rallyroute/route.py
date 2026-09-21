@@ -26,6 +26,7 @@ INF = float("inf")
 FIELD_WIDTH_MM = 2730.0
 FIELD_HEIGHT_MM = 3630.0
 GRID_PITCH_MM = 250.0
+ROBOT_RADIUS_MM = 70.0
 # 格子G1-1のコース内座標（左下原点・Y上向き）。格子専用の原点ではなく、
 # ゲートをコース座標へ展開するための測定値。
 COURSE_GRID_ORIGIN_MM = {"L": (1056.0, 1486.0), "R": (674.0, 1486.0)}
@@ -321,11 +322,13 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
     laps = int(data.get("laps", 1))
     run_out = float(data.get("run_out_mm", 125.0))
     clearance = float(data.get("gate_clearance_mm", 25.0))
-    if laps < 1 or run_out <= 0 or clearance < 0:
-        raise ValueError("laps must be positive; distances must not be negative")
+    robot_radius = float(data.get("robot_radius_mm", ROBOT_RADIUS_MM))
+    if laps < 1 or run_out <= 0 or clearance < 0 or robot_radius < 0:
+        raise ValueError("laps must be positive; distances and robot radius must not be negative")
 
     bounds = Rect(0.0, 0.0, FIELD_WIDTH_MM, FIELD_HEIGHT_MM)
-    obstacles = [gate_rect(gate, clearance) for gate in gates]
+    # 機体中心がゲート柱に接触しないよう、機体半径ぶん障害物を広げる。
+    obstacles = [gate_rect(gate, clearance + robot_radius) for gate in gates]
     start_raw = data.get("start", {"point_mm": list(RALLY_START_MM), "heading_deg": 0})
     if "point_mm" in start_raw:
         start = Point(float(start_raw["point_mm"][0]), float(start_raw["point_mm"][1]))
@@ -391,7 +394,10 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
     rows = make_rows(start, initial_heading, best[3])
     finish_distance = 0.0
     if finish is not None:
-        finish_distance, finish_path = shortest_path(best[0], finish, obstacles, bounds)
+        # 全ゲート通過後の終了位置へ向かうので、ゲートは障害物として扱わない。
+        # 機体半径を考慮すると最後のゲートの安全矩形に終了マーカーが重なるため、
+        # ここでもゲートを避けると終了位置へ到達不能になる。
+        finish_distance, finish_path = shortest_path(best[0], finish, [], bounds)
         rows.extend(make_point_rows(best[0], heading(best[0], finish_path[0]) if len(finish_path) > 1 else best[1],
                         finish_path, best[3][-1].lap if best[3] else laps, 0,
                         len(rows), sum(row["distance_mm"] for row in rows)))

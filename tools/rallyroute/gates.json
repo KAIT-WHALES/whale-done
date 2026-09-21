@@ -3,6 +3,7 @@
   "laps": 1,
   "run_out_mm": 125,
   "gate_clearance_mm": 25,
+  "robot_radius_mm": 70,
   "start": {
     "point_mm": [2237.3, 1051.8],
     "heading_deg": 0

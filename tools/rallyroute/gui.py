@@ -102,6 +102,7 @@ DEFAULT_CONFIG = {
     "laps": 1,
     "run_out_mm": 125,
     "gate_clearance_mm": 25,
+    "robot_radius_mm": route.ROBOT_RADIUS_MM,
     "start": {"point_mm": list(route.RALLY_START_MM), "heading_deg": 0},
     "finish": {"point_mm": list(route.RALLY_FINISH_MM), "heading_deg": -90},
     "gates": [
@@ -233,6 +234,9 @@ def normalize_config(raw):
     clearance = as_float(raw.get("gate_clearance_mm", 25), "安全余裕")
     if not 0 <= clearance <= 250:
         raise GuiError("安全余裕は0〜250mmです")
+    robot_radius = as_float(raw.get("robot_radius_mm", route.ROBOT_RADIUS_MM), "機体半径")
+    if not 0 <= robot_radius <= 500:
+        raise GuiError("機体半径は0〜500mmです")
 
     start = raw.get("start") or {}
     point = start.get("point_mm") or DEFAULT_CONFIG["start"]["point_mm"]
@@ -281,6 +285,7 @@ def normalize_config(raw):
         "laps": int(laps),
         "run_out_mm": number(run_out),
         "gate_clearance_mm": number(clearance),
+        "robot_radius_mm": number(robot_radius),
         # point_mm は選択中コースの左下原点。L/Rで同じコース内座標を使う。
         "start": {"point_mm": [number(start_x), number(start_y)], "heading_deg": number(heading)},
         "finish": None if finish_config is None else {
@@ -431,6 +436,7 @@ def dump_config(config):
         f'  "laps": {json.dumps(config["laps"])},\n'
         f'  "run_out_mm": {json.dumps(config["run_out_mm"])},\n'
         f'  "gate_clearance_mm": {json.dumps(config["gate_clearance_mm"])},\n'
+        f'  "robot_radius_mm": {json.dumps(config["robot_radius_mm"])},\n'
         '  "start": {\n'
         f'    "point_mm": [{json.dumps(start["point_mm"][0])}, {json.dumps(start["point_mm"][1])}],\n'
         f'    "heading_deg": {json.dumps(start["heading_deg"])}\n'

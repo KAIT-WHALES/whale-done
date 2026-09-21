@@ -226,6 +226,7 @@
     <div class="field-row"><label for="laps">周回数</label><input id="laps" type="number" min="1" max="9" step="1"></div>
     <div class="field-row"><label for="runOut">ゲート中心から入口(mm)</label><input id="runOut" type="number" min="1" max="500" step="5"></div>
     <div class="field-row"><label for="clearance">他ゲートの安全余裕(mm)</label><input id="clearance" type="number" min="0" max="250" step="5"></div>
+    <div class="field-row"><label for="robotRadius">機体半径(mm)</label><input id="robotRadius" type="number" min="0" max="500" step="5"></div>
 
     <h2>開始 / 終了の位置と向き</h2>
     <div class="field-row"><label for="startX">開始X(mm)</label><input id="startX" type="number" min="0" max="2730" step="5"></div>
@@ -682,6 +683,7 @@ function fillInputs() {
   $("laps").value = config.laps;
   $("runOut").value = config.run_out_mm;
   $("clearance").value = config.gate_clearance_mm;
+  $("robotRadius").value = config.robot_radius_mm;
   $("startX").value = config.start.point_mm[0];
   $("startY").value = config.start.point_mm[1];
   $("heading").value = config.start.heading_deg;
@@ -694,6 +696,7 @@ function readInputs() {
   config.laps = Number($("laps").value);
   config.run_out_mm = Number($("runOut").value);
   config.gate_clearance_mm = Number($("clearance").value);
+  config.robot_radius_mm = Number($("robotRadius").value);
   config.start = {
     point_mm: [Number($("startX").value), Number($("startY").value)],
     heading_deg: Number($("heading").value),
