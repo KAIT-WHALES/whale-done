@@ -28,7 +28,16 @@ Step& Step::move(Move how) {
   return *this;
 }
 
+// 終了条件は1〜3個が普通。1個ぶんから増やし直すとそのたび確保が要るので、
+// はじめに2個ぶん取っておく（実機のヒープは32KBしかない。doc/design/memory.md）。
+void Step::reserveConditions() {
+  if (conditions_.capacity() == 0) {
+    conditions_.reserve(2);
+  }
+}
+
 Step& Step::until(Until condition, const char* reason) {
+  reserveConditions();
   conditions_.push_back(Condition{std::move(condition), reason});
   return *this;
 }
@@ -52,12 +61,32 @@ Step& Step::untilSec(double sec) {
 }
 
 Step& Step::onStart(std::function<void()> action) {
-  onStarts_.push_back(std::move(action));
+  // ふつう1区間に1つなので、入れ物を持たず直に置く。2つ目が来たときだけ繋ぐ
+  // （走り方が内部で1つ使うので、台本で書くと2つになる区間がある）。
+  if (!onStart_) {
+    onStart_ = std::move(action);
+    return *this;
+  }
+  onStart_ = [first = std::move(onStart_), second = std::move(action)] {
+    first();
+    second();
+  };
   return *this;
 }
 
 Step& Step::watch(std::function<void()> action) {
-  watches_.push_back(std::move(action));
+  // 観測は「けっして成立しない終了条件」として条件の列に相乗りさせる（reasonはnullptr）。
+  // 区間ごとに入れ物をもう1つ持たずに済む。並べた観測どうしの順は書いた順のまま。
+  reserveConditions();
+  auto at = conditions_.begin();
+  while (at != conditions_.end() && at->reason == nullptr) {
+    ++at;
+  }
+  conditions_.insert(at, Condition{[action = std::move(action)] {
+                                     action();
+                                     return false;
+                                   },
+                                   nullptr});
   return *this;
 }
 
@@ -73,15 +102,13 @@ Step& Step::keepMoving() {
 }
 
 void Step::begin() {
-  for (auto& action : onStarts_) {
-    action();
+  if (onStart_) {
+    onStart_();
   }
 }
 
 const char* Step::run() {
-  for (auto& action : watches_) {
-    action();
-  }
+  // 観測（reasonがnullptr）は列の先頭に入っているので、書いた順のまま先に走る
   for (auto& condition : conditions_) {
     if (condition.check()) {
       return condition.reason;

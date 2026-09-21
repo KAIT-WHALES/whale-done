@@ -108,6 +108,11 @@ constexpr double kDepartureBackExtraMm = 300.0;
 constexpr double kHandoverMaxSec = 20.0;   // 5.団子の青へ の保険
 // ═════════════════════════════════════════════════════════════════
 
+// 区間名の置き場。Step は名前を const char* のまま持つ（src/Plan.hpp）ので、
+// 実行中ずっと生きているところに置く必要がある。区間ごとに std::string を持たせると
+// そのぶん実機のヒープを食う。周回ぶんを展開するこの台本では数が多いので効く。
+char gStepNames[kOptimizedRouteCount * 2][16];
+
 double gFieldZeroDeg = 0.0;  // 基準方位。ラリー場に入った直後に記録する
 
 double insuranceSec(double mm) {
@@ -152,8 +157,8 @@ void makeRallyPlan(Plan& plan) {
     }
     prev = routePoint;
 
-    char turnName[48];
-    std::snprintf(turnName, sizeof(turnName), "R1_最適経路_%zu_向き", i + 1);
+    char* turnName = gStepNames[i * 2];
+    std::snprintf(turnName, sizeof(gStepNames[0]), "R%zu_向き", i + 1);
 
     // 期限を過ぎたらこの2区間ごと飛ばす。残りの周回が飛んで4の離脱へ落ちる。
     plan.step(turnName)
@@ -161,8 +166,8 @@ void makeRallyPlan(Plan& plan) {
         .turnTo([h] { return normalizeDeg(gFieldZeroDeg + robot().courseSign() * h); },
                 kTurnPower, kTurnToleranceDeg);
 
-    char straightName[48];
-    std::snprintf(straightName, sizeof(straightName), "R1_最適経路_%zu_直進", i + 1);
+    char* straightName = gStepNames[i * 2 + 1];
+    std::snprintf(straightName, sizeof(gStepNames[0]), "R%zu_直進", i + 1);
     plan.step(straightName)
       .skipIf(deadlineOver)
       .straight(kDrivePower)

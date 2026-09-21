@@ -3,7 +3,6 @@
 #include <cstddef>
 #include <deque>
 #include <functional>
-#include <string>
 #include <vector>
 
 #include "Color.hpp"
@@ -132,6 +131,10 @@ enum class Edge { Right, Left };
 
 class Step {
  public:
+  // name は区間より長生きするもの（台本に直に書いた文字列）を渡すこと。実体はここでは
+  // 持たない。std::string にすると区間ごとにヒープを食う（Condition::reason と同じ決まり。
+  // 実機のヒープは32KBしかない。doc/design/memory.md）。名前を実行時に組み立てる台本は、
+  // 置き場を自分で用意する（手本は src/Plans/Rally.cpp の gStepNames）。
   explicit Step(const char* name) : name_(name) {}
   ~Step();
 
@@ -205,8 +208,16 @@ class Step {
     return &box->value;
   }
 
-  const char* name() const { return name_.c_str(); }
-  bool hasCondition() const { return !conditions_.empty(); }
+  const char* name() const { return name_; }
+  bool hasCondition() const {
+    // .watch() も条件の列に入っているので、本物の終了条件（reasonがある）だけ数える
+    for (const Condition& condition : conditions_) {
+      if (condition.reason != nullptr) {
+        return true;
+      }
+    }
+    return false;
+  }
   bool shouldSkip() const { return skip_ && skip_(); }
   bool stopAtEnd() const { return stopAtEnd_; }
   void begin();
@@ -216,10 +227,14 @@ class Step {
  private:
   // reason は台本の中に書いた文字列（const char*）をそのまま指す。std::string で
   // 持つと区間ごとにヒープを食う（実機のヒープは32KBしかない。doc/design/memory.md）。
+  // reason が nullptr のものは .watch()（けっして成立しない＝観測するだけ）。
+  // 観測のために入れ物をもう1つ持つより、この列に相乗りするほうが実機のヒープに優しい。
   struct Condition {
     Until check;
     const char* reason;
   };
+
+  void reserveConditions();
 
   // newState() が確保した覚え書きを数珠つなぎにしておく頭。区間ごとに1本だけ持てば
   // よいので、個数ぶんの入れ物（vector）は要らない。
@@ -228,11 +243,10 @@ class Step {
     void (*destroy)(StateBox*);
   };
 
-  std::string name_;
+  const char* name_;
   Move move_;
   std::vector<Condition> conditions_;
-  std::vector<std::function<void()>> onStarts_;
-  std::vector<std::function<void()>> watches_;
+  std::function<void()> onStart_;
   Until skip_;
   StateBox* states_ {nullptr};
   bool stopAtEnd_ {true};
