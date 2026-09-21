@@ -1,0 +1,29 @@
+{
+  "venue": "",
+  "treadMm": 120,
+  "straight": [],
+  "spin": [
+    {
+      "trial": 1,
+      "cmdDeg": 720,
+      "shownDeg": 724.9,
+      "actualDeg": 740
+    },
+    {
+      "trial": 2,
+      "cmdDeg": 720,
+      "shownDeg": 725.5,
+      "actualDeg": 740
+    }
+  ],
+  "sonar": [],
+  "history": [
+    {
+      "at": "2026-09-21T12:29:50+09:00",
+      "venue": "",
+      "applied": {
+        "kHeadingScale": 1.020408
+      }
+    }
+  ]
+}

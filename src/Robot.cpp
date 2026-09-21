@@ -33,7 +33,7 @@ constexpr bool kInvertHeading = false;
 // メジャーの実測距離 ÷ 走行体が表示した距離 を入れる（滑っていれば1.0未満になる）。
 constexpr double kDistanceScale = 1.0;
 // ジャイロの角度も同じようにずれる。実測の回転角 ÷ 走行体が表示した回転量 を入れる。
-constexpr double kHeadingScale = 1.0;
+constexpr double kHeadingScale =  1.020408;
 // ═════════════════════════════════════════════════════════════════
 
 Robot* g_robot = nullptr;
