@@ -97,7 +97,7 @@ constexpr double kRightLineXMm = 907.9;
 // 走る速さ。ラリーは周回ぶんの時間が効くので、直進・ライントレースともここで上げる。
 // 上げると1区間あたりの滑りとオーバーランが増える（デッドレコニングの誤差が積もる）ので、
 // 試走会で 50〜60 のあいだで詰める。変えたら kMmPerSec も一緒に直すこと。
-constexpr int kDrivePower = 55;
+constexpr int kDrivePower = 75;
 constexpr double kMinLegMm = 1.0;  // これより短い区間は作らない（同じ点が続いたとき）
 // 区間開始時に予定値と実測値を1行だけ出す。試走会で誤差を見るとき true にする。
 // true のあいだは区間ごとに .onStart() が1つ増え、捕獲（点・距離・方位で約40バイト）と
