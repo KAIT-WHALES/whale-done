@@ -71,20 +71,18 @@ docs: セットアップ手順を doc/setup.md に分離する
 `src/generated/*.params.hpp` を作り直し、各ファイルはそれを include している
 （生成物なので git には入れない）。
 
-値を1つ足すときは、対応する yml の `groups` に次の3〜5行を足すだけでよい。
+値を1つ足すときは、対応する yml の `groups` に次の2〜3行を足すだけでよい。
 
 ```yaml
       - name: "kPushPower"
-        type: "int"          # int / double / bool
-        note: |              # 上の説明コメント（省いてよい）
-          押し当てるときの出力。
+        note: 押し当てるときの出力（省いてよい）
         value: 40
-        comment: "0〜100"    # 行末コメント（省いてよい）
 ```
 
-式（`kA * 2` など）は `value` の代わりに `expr: "kA * 2"` と書く。`make params` の画面では
-表示だけされ、編集はできない。yml の書き方は `params/README.md`、画面の使い方は
-`doc/design/plan-guide.md` §12。
+`type`（int/double/bool）は書かない。`value` の書き方（`40`=int、`40.0`=double、`true/false`=bool）
+から決まる。式（`kA * 2` など）は `value` の代わりに `expr: "kA * 2"` と書く（このときだけ
+`type` が要る）。`make params` の画面では式は表示だけされ、編集はできない。
+yml の書き方は `params/README.md`、画面の使い方は `doc/design/plan-guide.md` §12。
 
 試走会ごとの値ひとそろいは `params/presets/*.yml` に保存できる（`make params` の
 「プリセット保存」「プリセット読込」）。

@@ -365,7 +365,7 @@ make params  # http://localhost:8765/ が開く（終了は Ctrl+C）
 値の正本は `params/*.yml` で、C++ の `constexpr` は `make build` / `make test` / `make sim` が
 そこから作ります（`src/generated/*.params.hpp`）。yml の書き方は `params/README.md`。
 
-- `note:` に書いた説明はそのまま画面に出ます。`ponytail:` で始まる行は「暫定値」として目立たせます。
+- `note:` に書いた説明はそのまま画面に出ます。
 - 「コミットから変えた値だけ」にすると、試走会で動かした値だけを並べて見られます。
   「コミット時 40 ↺」を押すとその値に戻せます。
 - 「プリセット保存」で、そのときの値ひとそろいを `params/presets/<名前>.yml` に残せます。
@@ -392,7 +392,7 @@ make sim SIM_ARGS="--plans Sumo,Goal"  # 走らせる台本を選ぶ
 ```
 
 **動きは近似です。** 走行体の寸法・パワーと速さの関係などは「シミュレータ」欄の値（`params/World.yml`）で
-決まります。`ponytail:` の付いた値は目測なので、実機を測って合わせるほど実機に近い動きになります。
+決まります。実機を測って合わせるほど実機に近い動きになります（未実測の値は note にその旨を書いてあります）。
 センサの見え方もコース画像の色から作ったもので、実機のセンサの値ではありません。
 
 **画面に出したい値は、その台本の yml に1つずつ書きます。** C++ に直に書いた `constexpr` は
@@ -401,14 +401,10 @@ make sim SIM_ARGS="--plans Sumo,Goal"  # 走らせる台本を選ぶ
 ```yaml
 # params/Sumo.yml
   - params:
-      - name: "kPushPower"
-        type: "int"          # int / double / bool
-        note: |
-          説明（ここに書いたコメントは画面にも出る）
+      - name: "kPushPower"     # value を見て int/double/bool が決まるので type は書かなくてよい
+        note: "説明（画面にも出る）"
         value: 40
-        comment: "行末のコメントも出る"
       - name: "kPushMaxMm"
-        type: "double"
         value: 300.0
 ```
 

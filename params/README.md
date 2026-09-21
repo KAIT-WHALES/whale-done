@@ -50,13 +50,10 @@ header: "src/generated/Lap.params.hpp"     # 作られるヘッダ（file が in
 groups:                                    # 空行で区切られるまとまり。画面でもこの順に出る
   - params:
       - name: "kLapEnd1Mm"
-        type: "double"                     # int / double / bool
-        note: |                            # 値の上に出る説明（省いてよい。複数行でよい）
-          区間の終了位置 [mm]。
-        value: 520.0
-        comment: "1_直線の終了位置"         # 行末に出る一言（省いてよい）
+        note: "区間の終了位置 [mm]。1_直線の終了位置"  # 値の上に出る説明（省いてよい）
+        value: 520.0                       # int/double/bool は書かなくてよい（value から分かる）
       - name: "kSeg1Mm"
-        type: "double"
+        type: "double"                     # expr のときだけ、値が無いので type が要る
         expr: "kLapEnd1Mm"                 # 式。画面では表示だけで、編集できない
     note_after: |                          # まとまりの最後に置く説明（省いてよい）
       詳しくは doc/design/plan-guide.md。
@@ -66,6 +63,11 @@ groups:                                    # 空行で区切られるまとま�
 - `name` は C++ の名前そのまま。ファイルをまたいで同じ名前があってもよい（別の名前空間に入る）。
 - 1つの yml の中で同じ `name` を二度書くと `make build` が止まる。
 - `value` と `expr` は、どちらか一方だけ書く。
+- `type` は基本は書かない。`value: 40` なら int、`value: 40.0` なら double、
+  `value: true/false` なら bool と YAML の書き方から決まる（**double にしたいなら
+  必ず小数点を書く**。`40` は int になる）。`expr` は値を持たないので type が要る。
+- `note` は1行でも、`|` を使った複数行でもよい。行末の一言だけ書きたいときも `note` に書く
+  （`comment` という別項目は無い。統合してある）。
 - 読み書きは PyYAML。Docker イメージには入っているので、`make params` や `make build` は
   そのまま動く（手元の python3 に無ければ自動で Docker の中で動かす）。
   ホストで直接動かしたいなら `sudo apt install python3-yaml`（または `pip install pyyaml`）。

@@ -3,120 +3,86 @@
 # このファイルが値の正本。make build / make test / make sim が
 # src/generated/Sumo.params.hpp を作り直し、C++ 側はそれを読む。
 # ブラウザで編集するなら make params。
-title: "ET相撲の台本"
-file: "src/Plans/Sumo.cpp"
-header: "src/generated/Sumo.params.hpp"
+title: ET相撲の台本
+file: src/Plans/Sumo.cpp
+header: src/generated/Sumo.params.hpp
 groups:
-  - params:
-      - name: "kMovePower"
-        type: "int"
-        note: |
-          1. 移動（ライントレース）
-        value: 30
-      - name: "kMoveMm"
-        type: "double"
-        value: 190.0
-  - params:
-      - name: "kScanPower"
-        type: "int"
-        note: |
-          3. ボトル探索（黒線に挟まれた180度を、止まらず旋回しながら1往復する）
-          旋回は遅いほどソナーがボトルに滞在する時間が延びて、凹みが厚く出る。
-          ただし25はその場旋回の動き出し（実機で確かめた不感帯）ちょうどで、
-          下げすぎると片輪だけ動く／まったく回らない。30はその少し上。
-        value: 30
-      - name: "kMaxScanDeg"
-        type: "double"
-        value: 180.0
-        comment: "片道の上限。黒線が来なければここで折り返す／終える"
-      - name: "kDetectMaxMm"
-        type: "double"
-        note: |
-          探索中の距離はTRAW（getRawDistance）で読む。DISTLは弱いエコーを-1に落とすので、
-          曲面で黒ラベルのボトルが見えないことがある。
-          TRAW換算のmmは実測とのずれが大きいので、絶対値のしきい値で「近い／遠い」を判定しない。
-          ここで使うのは、同じ往復のサンプルどうしの比較（いちばん近い帯はどこか）だけ。
-        value: 1000.0
-        comment: "これより遠いエコーは土俵の外（壁など）とみなして捨てる"
-      - name: "kLineValidFromDeg"
-        type: "double"
-        note: |
-          黒線を「片道ぶん回りきった合図」として認めはじめる角度。
-          探索を始める時点で走行体は黒線の上にいて、その場旋回でカラーセンサが描くのは
-          回転中心のまわりの小さな円なので、少し回ったくらいではまだ線の上＝黒のまま。
-          ここが小さいと出だしで即座に成立してしまう。片道は180度なので、
-          その手前まで回ってからでないと合図として受け付けない。
-        value: 120.0
-  - params:
-      - name: "kDentTolMm"
-        type: "double"
-        note: |
-          3. 凹み（＝ボトル）の切り出し。sumo-probe-detect の findDentCenter と同じ手順。
-          ソナーのビームには幅があるので、ボトルは角度方向に幅のある「凹み」として現れる。
-          最小値の角度をそのまま採ると、平らな凹みの底では最初に当たったサンプル（＝手前の端）が
-          選ばれて中心から大きくずれる（あちらの実測で40度に置いたボトルが23度と出ていた）。
-        value: 5.0
-        comment: "最短距離からこの差までを「凹みの底」とみなす"
-      - name: "kDentGapDeg"
-        type: "int"
-        value: 8
-        comment: "これ未満の切れ目は同じ凹みとして繋ぐ"
-  - params:
-      - name: "kBearingOffsetDeg"
-        type: "double"
-        note: |
-          3. 向き直る角度の補正[度]。プラスで左へ、マイナスで右へ寄せる（headingDeg と同じ向き）。
-          ソナーの取付角と走行体の正面のずれを吸収する。実機で左へ5度行き過ぎたので -5。
-          機体に固定のずれなので、探索を左右どちらにまわしても、L/Rコースどちらでも同じだけ効く。
-          （L/Rで逆にズレるなら原因は取付角ではなく探索方向がらみなので、
-            scanDirSign を掛けて反転させる形に変えること）
-        value: -5.0
-  - params:
-      - name: "kApproachPower"
-        type: "int"
-        note: |
-          4. ボトルへの接近
-        value: 60
-      - name: "kApproachStopMm"
-        type: "double"
-        value: 60.0
-        comment: "距離センサでここまで近づいたら止まる（目標50mm+余裕10mm）"
-      - name: "kApproachMaxMm"
-        type: "double"
-        value: 400.0
-        comment: "距離センサが不安定なときの保険"
-  - params:
-      - name: "kPushPower"
-        type: "int"
-        note: |
-          6. 押し出し
-        value: 40
-  - params:
-      - name: "kCrossFieldPower"
-        type: "int"
-        note: |
-          7〜9. ライン復帰（ゴールへ向かうため、左ラインの右エッジに乗る）
-        value: 40
-      - name: "kLeaveRightLineMm"
-        type: "double"
-        value: 50.0
-        comment: "未発見時、右ラインから離れるまでは黒線を見ない"
-      - name: "kCrossFieldMaxMm"
-        type: "double"
-        note: |
-          ponytail: 右ラインから左ラインまでの距離が未実測のための保険。試走会で実測して差し替える。
-        value: 590.0
-      - name: "kCrossLinePower"
-        type: "int"
-        value: 30
-      - name: "kCrossLineMm"
-        type: "double"
-        note: |
-          ponytail: カラーセンサと回転中心の距離が未実測のための暫定値（その距離＋線幅＋余裕のつもり）。
-          下流へ向き直ったときセンサが線の向こう側（白）に来る長さにする。短すぎると手前側に落ちて
-          右エッジを拾えない（なぞると線から離れていく）ので、迷ったら長めにする。
-        value: 50.0
-      - name: "kDownstreamDeg"
-        type: "double"
-        value: 180.0
-        comment: "下流（ガレージ側）＝基準の真後ろ"
+- params:
+  - name: kMovePower
+    note: |
+      1. 移動（ライントレース）
+    value: 30
+  - name: kMoveMm
+    value: 190.0
+- params:
+  - name: kScanPower
+    note: |
+      3. ボトル探索の旋回出力。25はその場旋回の動き出しの不感帯（実機値）ちょうどなので、その少し上にする
+    value: 30
+  - name: kMaxScanDeg
+    note: |
+      片道の上限。黒線が来なければここで折り返す／終える
+    value: 180.0
+  - name: kDetectMaxMm
+    note: |
+      探索中はTRAW(getRawDistance)で距離を読み、同じ往復内の相対比較にのみ使う。これより遠いエコーは土俵の外として捨てる
+    value: 1000.0
+  - name: kLineValidFromDeg
+    note: |
+      黒線を「片道回りきった合図」として認め始める角度（出だしの誤検知を避けるため片道180度の手前から）
+    value: 120.0
+- params:
+  - name: kDentTolMm
+    note: |
+      3. 凹み(=ボトル)の切り出し。最短距離からこの差までを凹みの底とみなす（sumo-probe-detectのfindDentCenterと同じ手順）
+    value: 5.0
+  - name: kDentGapDeg
+    note: |
+      これ未満の切れ目は同じ凹みとして繋ぐ
+    value: 8
+- params:
+  - name: kBearingOffsetDeg
+    note: |
+      3. 向き直る角度の補正[度]（+左/-右）。ソナー取付角のずれを吸収する固定オフセット。実機で-5
+    value: -5.0
+- params:
+  - name: kApproachPower
+    note: |
+      4. ボトルへの接近
+    value: 60
+  - name: kApproachStopMm
+    note: |
+      距離センサでここまで近づいたら止まる（目標50mm+余裕10mm）
+    value: 60.0
+  - name: kApproachMaxMm
+    note: |
+      距離センサが不安定なときの保険
+    value: 400.0
+- params:
+  - name: kPushPower
+    note: |
+      6. 押し出し
+    value: 40
+- params:
+  - name: kCrossFieldPower
+    note: |
+      7〜9. ライン復帰（左ラインの右エッジに乗ってゴールへ向かう）
+    value: 40
+  - name: kLeaveRightLineMm
+    note: |
+      未発見時、右ラインから離れるまでは黒線を見ない
+    value: 50.0
+  - name: kCrossFieldMaxMm
+    note: |
+      右ラインから左ラインまでの距離。未実測の暫定値。試走会で実測して差し替える
+    value: 590.0
+  - name: kCrossLinePower
+    value: 30
+  - name: kCrossLineMm
+    note: |
+      カラーセンサと回転中心の距離＋線幅＋余裕の暫定値。短すぎると右エッジを拾えないので迷ったら長めに
+    value: 50.0
+  - name: kDownstreamDeg
+    note: |
+      下流（ガレージ側）＝基準の真後ろ
+    value: 180.0

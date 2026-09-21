@@ -133,7 +133,6 @@ def to_items(doc, lines):
                 "type": param["type"],
                 "value": gen.cpp_value(param),
                 "editable": "value" in param,
-                "comment": (param.get("comment") or "").strip(),
                 "line": lines.get(param["name"], 0),
             })
         for line in (group.get("note_after") or "").rstrip("\n").split("\n"):

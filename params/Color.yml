@@ -2,59 +2,43 @@
 #
 # このファイルが値の正本。make build / make test / make sim が
 # src/generated/Color.params.hpp を作り直し、C++ 側はそれを読む。
+# HSV(色相/彩度/明度)のしきい値で色を判定する。
 # ブラウザで編集するなら make params。
-title: "色の判定"
-file: "src/Color.hpp"
-header: "src/generated/Color.params.hpp"
+title: 色の判定
+file: src/Color.hpp
+header: src/generated/Color.params.hpp
 groups:
-  - params:
-      - name: "kBlackMaxV"
-        type: "int"
-        note: |
-          カラーセンサのHSVは h:0-359度（色相）, s:0-100%（鮮やかさ）, v:0-100%（明るさ）。
-
-          判定の順番は「暗いか」→「色みが無いか」→「どの色相か」。
-          色みの薄いところ（灰色）は無理に色を決めず None にする。
-        value: 12
-        comment: "これより暗ければ黒"
-      - name: "kWhiteMaxS"
-        type: "int"
-        value: 15
-        comment: "色みがこれ以下で"
-      - name: "kWhiteMinV"
-        type: "int"
-        value: 60
-        comment: "これより明るければ白"
-      - name: "kChromaMinS"
-        type: "int"
-        value: 30
-        comment: "色みがこれ未満なら灰色とみなし、色を決めない"
-  - params:
-      - name: "kRedMinH"
-        type: "int"
-        note: |
-          色相の範囲。赤は0度をまたぐので下限と上限が逆に見える。
-        value: 340
-        comment: "340度〜360度、または"
-      - name: "kRedMaxH"
-        type: "int"
-        value: 20
-        comment: "0度〜20度が赤"
-      - name: "kYellowMinH"
-        type: "int"
-        value: 40
-      - name: "kYellowMaxH"
-        type: "int"
-        value: 75
-      - name: "kGreenMinH"
-        type: "int"
-        value: 90
-      - name: "kGreenMaxH"
-        type: "int"
-        value: 175
-      - name: "kBlueMinH"
-        type: "int"
-        value: 190
-      - name: "kBlueMaxH"
-        type: "int"
-        value: 260
+- params:
+  - name: kBlackMaxV
+    note: |
+      明度がこれ以下なら黒
+    value: 12
+  - name: kWhiteMaxS
+    note: |
+      白。彩度がこれ以下 かつ 明度がkWhiteMinV以上
+    value: 15
+  - name: kWhiteMinV
+    value: 60
+  - name: kChromaMinS
+    note: |
+      彩度がこれ未満なら色を判定せずNoneにする（灰色）
+    value: 30
+- params:
+  - name: kRedMinH
+    note: |
+      赤は0度をまたぐ範囲（340〜360、または0〜kRedMaxH）
+    value: 340
+  - name: kRedMaxH
+    value: 20
+  - name: kYellowMinH
+    value: 40
+  - name: kYellowMaxH
+    value: 75
+  - name: kGreenMinH
+    value: 90
+  - name: kGreenMaxH
+    value: 175
+  - name: kBlueMinH
+    value: 190
+  - name: kBlueMaxH
+    value: 260

@@ -3,24 +3,22 @@
 # このファイルが値の正本。make build / make test / make sim が
 # src/generated/Robot.params.hpp を作り直し、C++ 側はそれを読む。
 # ブラウザで編集するなら make params。
-title: "走行体（車輪とジャイロ）"
-file: "src/Robot.cpp"
-header: "src/generated/Robot.params.hpp"
+title: 走行体（車輪とジャイロ）
+file: src/Robot.cpp
+header: src/generated/Robot.params.hpp
 groups:
-  - params:
-      - name: "kWheelDiameterMm"
-        type: "double"
-        value: 56.0
-        comment: "車輪の直径 [mm]"
-      - name: "kMmPerCount"
-        type: "double"
-        note: |
-          エンコーダ1カウントあたりの進む距離 [mm]（SPIKEのモータは1回転=360カウント）
-        expr: "kWheelDiameterMm * 3.14159265358979 / 360.0"
-  - params:
-      - name: "kInvertHeading"
-        type: "bool"
-        note: |
-          ジャイロの符号。「その場で左に回すと headingDeg が増える」が前提。
-          実機で逆になっていたら true にする。
-        value: false
+- params:
+  - name: kWheelDiameterMm
+    note: |
+      車輪の直径 [mm]
+    value: 56.0
+  - name: kMmPerCount
+    type: double
+    note: |
+      エンコーダ1カウントあたりの距離 [mm]（1回転=360カウント）
+    expr: kWheelDiameterMm * 3.14159265358979 / 360.0
+- params:
+  - name: kInvertHeading
+    note: |
+      ジャイロの符号。その場で左に回すとheadingDegが増える前提。逆ならtrue
+    value: false

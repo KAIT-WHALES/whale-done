@@ -57,21 +57,39 @@ def yml_files():
     return sorted(p for p in PARAMS_DIR.glob("*.yml"))
 
 
+def infer_type(value):
+    """value の YAML としての型から C++ の型を決める（bool は int を兼ねるので先に見る）。"""
+    if isinstance(value, bool):
+        return "bool"
+    if isinstance(value, int):
+        return "int"
+    if isinstance(value, float):
+        return "double"
+    return None
+
+
 def check_type(param, where):
-    type_ = param.get("type")
-    if type_ not in ("int", "double", "bool"):
-        raise GenError(f"{where}: type は int / double / bool のどれかです（{type_}）")
+    """value / expr と type の整合を確かめ、type が省かれていれば value から埋める。
+
+    value があるときの type は書かなくてよい（YAML 自体が int/double/bool を区別できるため）。
+    expr は値を持たないので、type は必ず書く。
+    """
     if ("value" in param) == ("expr" in param):
         raise GenError(f"{where}: value か expr のどちらか一方を書いてください")
     if "expr" in param:
+        type_ = param.get("type")
+        if type_ not in ("int", "double", "bool"):
+            raise GenError(f"{where}: expr の値は type（int / double / bool）が要ります")
         return
     value = param["value"]
-    if type_ == "bool" and not isinstance(value, bool):
-        raise GenError(f"{where}: bool の値は true か false です（{value!r}）")
-    if type_ == "int" and (isinstance(value, bool) or not isinstance(value, int)):
-        raise GenError(f"{where}: int の値は整数です（{value!r}）")
-    if type_ == "double" and (isinstance(value, bool) or not isinstance(value, (int, float))):
-        raise GenError(f"{where}: double の値は数です（{value!r}）")
+    inferred = infer_type(value)
+    if inferred is None:
+        raise GenError(f"{where}: value は数か true/false で書いてください（{value!r}）")
+    type_ = param.get("type")
+    if type_ is not None and type_ != inferred:
+        raise GenError(f"{where}: type（{type_}）が value の型（{inferred}）と違います。"
+                        "type は省いてよい")
+    param["type"] = inferred
 
 
 def load_doc(path, text=None):
@@ -157,9 +175,7 @@ def header_text(doc):
         body = []
         for param in group["params"]:
             body += note_lines(param.get("note"))
-            decl = f"constexpr {param['type']} {param['name']} = {cpp_value(param)};"
-            comment = (param.get("comment") or "").strip()
-            body.append(f"{decl}  // {comment}" if comment else decl)
+            body.append(f"constexpr {param['type']} {param['name']} = {cpp_value(param)};")
         body += note_lines(group.get("note_after"))
         if body:
             blocks.append("\n".join(body))

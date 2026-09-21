@@ -2,100 +2,87 @@
 #
 # このファイルが値の正本。make build / make test / make sim が
 # tools/sim/generated/World.params.hpp を作り直し、C++ 側はそれを読む。
+# 実機には入らない。実機を測って合わせるほどアニメーションが近づく。
 # ブラウザで編集するなら make params。
-title: "シミュレータの世界"
-file: "tools/sim/World.cpp"
-header: "tools/sim/generated/World.params.hpp"
+title: シミュレータの世界
+file: tools/sim/World.cpp
+header: tools/sim/generated/World.params.hpp
 groups:
-  - params:
-      - name: "kTreadMm"
-        type: "double"
-        note: |
-          シミュレータの走行体。実機を測って合わせるほど、アニメーションが実機に近づく。
-          ponytail: 寸法は未実測の暫定値。試走会で走行体を測って差し替える。
-        value: 120.0
-        comment: "左右の車輪の間隔"
-      - name: "kWheelDiameterMm"
-        type: "double"
-        value: 56.0
-        comment: "車輪の直径（src/Robot.cpp と同じ実物）"
-      - name: "kColorSensorMm"
-        type: "double"
-        value: 70.0
-        comment: "車軸からカラーセンサまで（前が正）"
-      - name: "kSonarMm"
-        type: "double"
-        value: 90.0
-        comment: "車軸から距離センサまで"
-      - name: "kBodyFrontMm"
-        type: "double"
-        value: 110.0
-        comment: "車軸から車体の前端まで（ボトルを押す面）"
-      - name: "kBodyRearMm"
-        type: "double"
-        value: 70.0
-        comment: "車軸から車体の後端まで"
-      - name: "kBodyWidthMm"
-        type: "double"
-        value: 140.0
-        comment: "車体の幅"
-  - params:
-      - name: "kWheelDegPerSecPerPower"
-        type: "double"
-        note: |
-          車輪の速さは（パワー − 動き出しに要るパワー）× この値。摩擦のぶんが引かれるので、
-          動き出しぎりぎりのパワーではゆっくりしか動かない。
-          ponytail: 目測。パワー40でまっすぐ1秒走らせて進んだ距離から合わせる
-          （速さ[mm/秒] = (40 − kDriveDeadband) × この値 × 3.14 × 車輪の直径 / 360）。
-        value: 14.0
-        comment: "車輪の回転の速さ [度/秒]"
-      - name: "kDriveDeadband"
-        type: "int"
-        value: 10
-        comment: "前後に走るとき、これ未満のパワーでは動かない"
-      - name: "kSpinDeadband"
-        type: "int"
-        value: 25
-        comment: "その場旋回はこれ未満だと動かない（実機で確かめた値）"
-      - name: "kMotorLagSec"
-        type: "double"
-        value: 0.08
-        comment: "パワーを変えてから速さが追いつくまで"
-  - params:
-      - name: "kArmDegPerSecPerPower"
-        type: "double"
-        note: |
-          アーム
-        value: 6.0
-      - name: "kArmMinPowerUp"
-        type: "int"
-        value: 20
-        comment: "上げるときは重力に逆らうぶん多く要る"
-      - name: "kArmMinPowerDown"
-        type: "int"
-        value: 8
-      - name: "kArmMinDeg"
-        type: "double"
-        value: -5.0
-        comment: "下限（ここで機械的に止まる）"
-      - name: "kArmMaxDeg"
-        type: "double"
-        value: 110.0
-      - name: "kArmForwardDeg"
-        type: "double"
-        value: 45.0
-        comment: "これより上げるとカラーセンサが前を向く"
-      - name: "kColorReachMm"
-        type: "double"
-        value: 30.0
-        comment: "前を向いたカラーセンサがボトルの色を読める距離（車体の前端から）"
-  - params:
-      - name: "kSonarHalfAngleDeg"
-        type: "double"
-        note: |
-          距離センサ
-        value: 12.0
-        comment: "見える範囲（正面から左右それぞれ）"
-      - name: "kSonarMaxMm"
-        type: "double"
-        value: 2000.0
+- params:
+  - name: kTreadMm
+    note: |
+      左右の車輪の間隔。未実測の暫定値。試走会で走行体を測って差し替える
+    value: 120.0
+  - name: kWheelDiameterMm
+    note: |
+      車輪の直径（src/Robot.cppと同じ実物）
+    value: 56.0
+  - name: kColorSensorMm
+    note: |
+      車軸からカラーセンサまで（前が正）
+    value: 70.0
+  - name: kSonarMm
+    note: |
+      車軸から距離センサまで
+    value: 90.0
+  - name: kBodyFrontMm
+    note: |
+      車軸から車体の前端まで（ボトルを押す面）
+    value: 110.0
+  - name: kBodyRearMm
+    note: |
+      車軸から車体の後端まで
+    value: 70.0
+  - name: kBodyWidthMm
+    note: |
+      車体の幅
+    value: 140.0
+- params:
+  - name: kWheelDegPerSecPerPower
+    note: |
+      車輪の回転速さ[度/秒] = (パワー−動き出しに要るパワー)×この値。目測（パワー40で1秒走った距離から算出）
+    value: 14.0
+  - name: kDriveDeadband
+    note: |
+      前後に走るとき、これ未満のパワーでは動かない
+    value: 10
+  - name: kSpinDeadband
+    note: |
+      その場旋回はこれ未満だと動かない（実機で確かめた値）
+    value: 25
+  - name: kMotorLagSec
+    note: |
+      パワーを変えてから速さが追いつくまで
+    value: 0.08
+- params:
+  - name: kArmDegPerSecPerPower
+    note: |
+      アームの回転速さ [度/秒/パワー]
+    value: 6.0
+  - name: kArmMinPowerUp
+    note: |
+      上げるときは重力に逆らうぶん多く要る
+    value: 20
+  - name: kArmMinPowerDown
+    value: 8
+  - name: kArmMinDeg
+    note: |
+      下限（ここで機械的に止まる）
+    value: -5.0
+  - name: kArmMaxDeg
+    value: 110.0
+  - name: kArmForwardDeg
+    note: |
+      これより上げるとカラーセンサが前を向く
+    value: 45.0
+  - name: kColorReachMm
+    note: |
+      前を向いたカラーセンサがボトルの色を読める距離（車体の前端から）
+    value: 30.0
+- params:
+  - name: kSonarHalfAngleDeg
+    note: |
+      距離センサが見える範囲（正面から左右それぞれ）
+    value: 12.0
+  - name: kSonarMaxMm
+    value: 2000.0

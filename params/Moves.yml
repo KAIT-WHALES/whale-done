@@ -3,176 +3,111 @@
 # このファイルが値の正本。make build / make test / make sim が
 # src/generated/Moves.params.hpp を作り直し、C++ 側はそれを読む。
 # ブラウザで編集するなら make params。
-title: "走り方"
-file: "src/Moves.cpp"
-header: "src/generated/Moves.params.hpp"
+title: 走り方
+file: src/Moves.cpp
+header: src/generated/Moves.params.hpp
 groups:
-  - params:
-      - name: "kStraightKp"
-        type: "double"
-        note: |
-          まっすぐ走る補正（.straightByEncoder / .straightByGyro / .straightByBoth）。
-          3つとも中身は同じで、「走り出しからどれだけ曲がったか」を何で測るかだけが違う。
-          測った向きを目標に近づけるよう、左右の車輪へ出力を振り分ける。
-        value: 2.0
-        comment: "向きのズレ1度あたり、振り分ける出力"
-      - name: "kStraightKd"
-        type: "double"
-        value: 0.1
-        comment: "回っている速さ[度/秒]を抑える強さ（turnToのkTurnBrakeと同じ役割）"
-  - params:
-      - name: "kStraightFixMax"
-        type: "int"
-        note: |
-          左右へ振り分ける出力の上限。大きすぎると補正のたびに蛇行し、
-          power より大きいと片側が逆回転する。
-        value: 30
-  - params:
-      - name: "kStraightCountPerDeg"
-        type: "double"
-        note: |
-          左右のエンコーダの差[カウント]を、曲がった角度[度]に直す値。
-          実機では、その場でちょうど1回転させて（左のカウント − 右のカウント）÷ 360 で測れる。
-          ponytail: 車輪の直径56mm・左右の車輪の間隔120mmからの計算値。実機で測って差し替える。
-        value: 4.3
-  - params:
-      - name: "kStraightGyroFollow"
-        type: "double"
-        note: |
-          .straightByBoth（合わせわざ）が、エンコーダで測った角度を、ジャイロの向きへ
-          どれだけの速さで寄せるか（1周期＝8msあたりの割合。0〜1）。
-          毎周期はエンコーダの増分で滑らかに進めつつ、ずっとジャイロの向きへ引き戻すので、
-          車輪がすべってエンコーダが嘘をついても、少し遅れてジャイロの向きに直る。
-          0.50で、ジャイロに追いつくまでおよそ0.016秒（8ms ÷ 0.50）。
-          大きくするほどジャイロそのもの（値の暴れも拾う）に、小さくするほど
-          エンコーダそのもの（すべりも信じる）に近づく。
-          シミュレータで条件を振って30回比べたところ、小さくする（0.1以下）ほど車輪の
-          すべりに弱くなり、.straightByGyro より横ずれが大きくなった。0.5でようやく
-          横ずれは互角、走行中のふらつきだけ .straightByGyro より小さい。
-        value: 0.5
-  - params:
-      - name: "kLineKp"
-        type: "double"
-        note: |
-          ライントレース（黒と白の中間の明るさをなぞる）。.lineTrace(power, edge) の既定値。
-          きついカーブなど、この値のままでは曲がりきれない区間だけ
-          .lineTrace(power, edge, kp, ki, kd) でその区間だけの値を渡す。
-        value: 0.5
-        comment: "明るさのズレに対する曲がり方の強さ"
-      - name: "kLineKi"
-        type: "double"
-        value: 0.0
-      - name: "kLineKd"
-        type: "double"
-        value: 0.0
-  - params:
-      - name: "kTurnFullPowerDeg"
-        type: "double"
-        note: |
-          向き直り（turnTo）。目標との差[度]と、回っている速さ[度/秒]から出力を決める
-        value: 40.0
-        comment: "これだけズレていれば最大パワー"
-      - name: "kTurnBrake"
-        type: "double"
-        value: 0.1
-        comment: "回りすぎを抑える強さ"
-      - name: "kTurnFixDeg"
-        type: "double"
-        value: 165.0
-        comment: "真後ろ付近では回る向きを固定する"
-      - name: "kMinTurnPower"
-        type: "int"
-        note: |
-          目標に近づくほどP制御の出力が下がり、静止摩擦に負けて目標手前で止まってしまう対策。
-          実機ではその場旋回は出力25未満だと動かなかったため、35まで底上げする（実測値）。
-          turnTo の既定の power（src/Plan.hpp）もこれと同じ35にしてある。power がこれ以下だと
-          比例制御の効く幅が無く、常に±35で回る（既定のままだとそうなる）。目標の手前で
-          減速させたいなら、台本で power をこれより大きく渡す。
-        value: 35
-      - name: "kTurnMaxSec"
-        type: "double"
-        note: |
-          向き直りの保険。turnTo は目標に着くまで終わらないので、車輪が引っかかると区間が終わらず、
-          以降の区間まで巻き添えになる（skipIf は区間の開始時にしか見ないので、期限でも抜けられない）。
-        value: 5.0
-  - params:
-      - name: "kArmFullPowerDeg"
-        type: "double"
-        note: |
-          アームの角度合わせ（armTo）。考え方はturnToと同じ（差と速さから出力を決める）。
-          アームには「向こう側」が無いので、turnToにある±180度の正規化・向き固定は無い。
-        value: 40.0
-      - name: "kArmBrake"
-        type: "double"
-        value: 0.14
-      - name: "kArmMinPowerUp"
-        type: "int"
-        note: |
-          目標に近づくほどP制御の出力が下がり、静止摩擦（＋上げる向きは重力）に負けて
-          目標手前で止まってしまう対策。これより小さい出力は、この値まで底上げする。
-          上げる向きは重力に逆らうぶん、下げる向きより多く要る。
-        value: 25
-        comment: "実機で調整。それでも上がりきらないなら power 自体も上げる"
-      - name: "kArmMinPowerDown"
-        type: "int"
-        value: 15
-        comment: "実機で調整"
-  - params:
-      - name: "kArmStallDegPerSec"
-        type: "double"
-        note: |
-          アームの押し当て検知（untilArmStall）。機械的な下限へ押し当てるときのように、
-          目標角度まで届かないまま止まる使い方で、届くのを待たずに次の区間へ進むために使う。
-          出力は出ているのにエンコーダがほとんど動かない状態が続いたら「押し当たった」とみなす。
-        value: 20.0
-        comment: "これ以下の速さなら止まっているとみなす"
-      - name: "kArmStallHits"
-        type: "int"
-        value: 15
-        comment: "続けてこの周期ぶん（8ms×15＝約0.12秒）で成立"
-      - name: "kArmStallIgnoreSec"
-        type: "double"
-        value: 0.2
-        comment: "動き出す前に成立しないよう、開始直後は見ない"
-  - params:
-      - name: "kColorHits"
-        type: "int"
-        note: |
-          色の検知（untilColor / untilColorCount / untilPastColor）。何周期続けて同じ色を見たら成立とするか。
-          3で24ms・走行7.5mm程度（実機ではノイズで1〜2周期途切れることがあり、実測で3に決めた）。
-          色そのものの判定に使うしきい値は src/Color.hpp にある。
-        value: 3
-      - name: "kColorGapHits"
-        type: "int"
-        note: |
-          マーカーに差し掛かっている最中、ノイズで一瞬（kColorGapHits未満）途切れても
-          数え直さない猶予（実測値）。これが無いと、途切れるたびに数え直して
-          kColorHits回に届かず、検知が遅れたり不安定になったりする。
-        value: 10
-      - name: "kPastColorBlackHits"
-        type: "int"
-        note: |
-          マーカーを抜けた判定（untilPastColor）。マーカーの先で黒線に戻ったことを、
-          黒を続けてこの回数見たことで確かめる。ライントレース中の一瞬の白では抜けたとしない。
-        value: 5
-      - name: "kPastColorGapHits"
-        type: "int"
-        note: |
-          同じく抜けた判定の保険。ライントレースはセンサを線の縁に保つので、黒と白の中間（灰色）
-          ばかりで黒がまとまって見えないことがある（シミュレータで実測）。そのときのために、
-          その色を見なくなった状態がこの回数続いたら抜けたとみなす。マーカーの上での一瞬の
-          途切れより十分長く、次のマーカーまでの間隔より十分短くする（8ms×40＝約0.3秒）。
-        value: 40
-  - params:
-      - name: "kSonarHits"
-        type: "int"
-        note: |
-          距離センサの検知（untilNear/untilClose）。何周期続けて近くに物が見えたら
-          成立とするか（実測値）。
-          untilNear は TRAW（getRawPresence）でエコーの有無だけを見る（距離のmm値は使わない。
-          TRAWの往復時間から求めた距離は実測とずれが大きく、しきい値で絞ると探索中にボトルを
-          見失うため）。DISTL（getDistance）は黒ラベルの力士ボトルの弱いエコーを見落とすことが
-          あり、探索中は角度も定まらないため使わない。untilClose は正面から近づく接近区間用で、
-          実測距離が欲しいのでDISTLを使う（両者を混ぜると切り替えのたびに50ms待つため、
-          区間の中では片方に統一する）。
-        value: 1
+- params:
+  - name: kStraightKp
+    note: |
+      まっすぐ走る補正の比例ゲイン（straightByEncoder/Gyro/Bothで共通）
+    value: 2.0
+  - name: kStraightKd
+    note: |
+      旋回速度を抑えるゲイン（turnToのkTurnBrakeと同役）
+    value: 0.1
+- params:
+  - name: kStraightFixMax
+    note: |
+      左右へ振り分ける出力の上限（大きすぎると蛇行、powerより大きいと片側が逆回転）
+    value: 30
+- params:
+  - name: kStraightCountPerDeg
+    note: |
+      左右エンコーダ差を角度に直す値。その場で1回転させ(左カウント-右カウント)÷360で実測
+    value: 4.3
+- params:
+  - name: kStraightGyroFollow
+    note: |
+      straightByBothで、エンコーダ角度をジャイロへ寄せる速さ(0〜1、8msあたり)。実測で0.5が良好
+    value: 0.5
+- params:
+  - name: kLineKp
+    note: |
+      ライントレースのP(明るさのズレへの曲がり方)。lineTraceの既定値
+    value: 0.5
+  - name: kLineKi
+    value: 0.0
+  - name: kLineKd
+    value: 0.0
+- params:
+  - name: kTurnFullPowerDeg
+    note: |
+      turnTo。これだけズレていれば最大パワー
+    value: 40.0
+  - name: kTurnBrake
+    note: |
+      turnTo。回りすぎを抑える強さ
+    value: 0.1
+  - name: kTurnFixDeg
+    note: |
+      turnTo。真後ろ付近では回る向きを固定する角度
+    value: 165.0
+  - name: kMinTurnPower
+    note: |
+      静止摩擦対策の最低出力（実測35。turnToの既定power(src/Plan.hpp)と同じ値）
+    value: 35
+  - name: kTurnMaxSec
+    note: |
+      turnToの保険。引っかかって終わらない場合の時間切れ
+    value: 5.0
+- params:
+  - name: kArmFullPowerDeg
+    note: |
+      armTo。turnToと同じ考え方（±180度の正規化・向き固定は無し）
+    value: 40.0
+  - name: kArmBrake
+    value: 0.14
+  - name: kArmMinPowerUp
+    note: |
+      アームを上げる方向の最低出力（重力に逆らう分、下げるより大きめ。実機で調整）
+    value: 25
+  - name: kArmMinPowerDown
+    note: |
+      アームを下げる方向の最低出力。実機で調整
+    value: 15
+- params:
+  - name: kArmStallDegPerSec
+    note: |
+      untilArmStallの押し当て検知。これ以下の速さなら止まっているとみなす
+    value: 20.0
+  - name: kArmStallHits
+    note: |
+      押し当て検知が連続で成立する周期数（8ms×15＝約0.12秒）
+    value: 15
+  - name: kArmStallIgnoreSec
+    note: |
+      動き出す前に誤検知しないよう見ない時間
+    value: 0.2
+- params:
+  - name: kColorHits
+    note: |
+      色検知が連続で成立する周期数（3で約24ms/7.5mm。実測で決定）
+    value: 3
+  - name: kColorGapHits
+    note: |
+      色の途切れを無視する猶予（ノイズ対策。実測値）
+    value: 10
+  - name: kPastColorBlackHits
+    note: |
+      マーカーを抜けたと判定する黒の連続検知数
+    value: 5
+  - name: kPastColorGapHits
+    note: |
+      抜け判定の保険。灰色が続く場合向けの猶予（8ms×40＝約0.3秒）
+    value: 40
+- params:
+  - name: kSonarHits
+    note: |
+      距離センサの検知が連続で成立する周期数。untilNearはTRAW(エコー有無)、untilCloseはDISTL(実測距離)を使う
+    value: 1

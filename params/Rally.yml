@@ -3,105 +3,73 @@
 # このファイルが値の正本。make build / make test / make sim が
 # src/generated/Rally.params.hpp を作り直し、C++ 側はそれを読む。
 # ブラウザで編集するなら make params。
-title: "ETラリーの台本"
-file: "src/Plans/Rally.cpp"
-header: "src/generated/Rally.params.hpp"
+title: ETラリーの台本
+file: src/Plans/Rally.cpp
+header: src/generated/Rally.params.hpp
 groups:
-  - params:
-      - name: "kLaps"
-        type: "int"
-        note: |
-          3周＝9回の通過ぶん、向き直りのデッドレコニング誤差が積算する（doc/rally.md
-          「まだ決まっていないこと」）。周回ごとの基準取り直しなど誤差を抑える対策はまだ入れて
-          いないため、まず1周を確実に取ることを優先する（doc自身の優先順位）。誤差対策を
-          入れた、または試走で1周ぶんのズレが小さいと分かったら増やす。
-        value: 1
-  - params:
-      - name: "kRunOutMm"
-        type: "double"
-        note: |
-          ponytail: 走行体規定書が手元に無いための暫定値（全長＋余裕のつもり）。
-          試走会で走行体の全長を実測し、全長＋数cmの余裕に差し替える。
-          黒線に近い列/行（G1・G5）のゲートでは、この値が帯（kFieldMarginMm）より大きくても
-          buildRoute() が格子＋帯の中に収めるので、黒線の向こうを目指すことはない。
-        value: 200.0
-  - params:
-      - name: "kDrivePower"
-        type: "int"
-        value: 40
-  - params:
-      - name: "kBlackLineToGridMm"
-        type: "double"
-        note: |
-          黒線から格子(1列目)までの帯[mm]（コース寸法データで実測。doc/rally.md「座標系と原点」）。
-          1.基準取り直しは黒線の上（コース右端側のライン）で終わるので、格子の交点にぴったり
-          乗っているわけではなく、いちばん近い列（Lコースなら黒線に一番近いG5列）からこの帯ぶん外にある。
-        value: 180.0
-      - name: "kStartGridX"
-        type: "double"
-        expr: "5.0 + kBlackLineToGridMm / kGridPitchMm"
-      - name: "kStartGridY"
-        type: "double"
-        note: |
-          ponytail: シミュレータのキャリブレーション済みコース画像上で「1.基準取り直し」が実際に
-          止まった位置から逆算した値で、実機の値ではない。デリバリーがスタート側を向いて終わるように
-          なった（doc/delivery.md 手順7）ので、1.基準取り直しはスタート側の青線（赤エリアの前）で
-          止まるようになり、以前の3.6（デリバリーがガレージ側を向いていたころの値）から変わった。
-          デリバリーの終了位置はボトルの色によらず同じなので、この値が色で変わることはない。
-          試走会で実測して差し替える。
-        value: 0.76
-  - params:
-      - name: "kEntryHeadingOffsetDeg"
-        type: "double"
-        note: |
-          基準方位を記録するとき走行体が向いている方向。縦の+y（コース図の下＝格子の5行目の側）を
-          向いていれば 0、上を向いていれば 180。デリバリーは青エリアの前の青線をスタート側（上）へ
-          抜けて終わるようになった（doc/delivery.md 手順7）ので 180。
-          ponytail: 試走会で実機の向きを見て確かめる。
-        value: 180.0
-  - params:
-      - name: "kRallyDeadlineSec"
-        type: "double"
-        note: |
-          ponytail: 120秒の無料時間から相撲・フィニッシュぶんを引いた目測の暫定値。
-          試走会で1周にかかる実測時間を見て差し替える。
-        value: 90.0
-  - params:
-      - name: "kMmPerSec"
-        type: "double"
-        note: |
-          ponytail: kDrivePowerでの走行速度の目測。区間の時間切れ保険（untilSec）を
-          距離から見積もるのに使う。300（当初の目測）は実際よりだいぶ速く見積もっていて、
-          長い区間（例: R1_3の入口）で本来の距離に届く前に保険が働いて止まってしまっていた。
-          シミュレータで測った速さ（kDrivePower=40で約205mm/秒）をもとに、届く前に止まらない
-          よう少し低めに置く。試走会で実測して差し替える。
-        value: 180.0
-      - name: "kInsuranceMarginSec"
-        type: "double"
-        value: 1.0
-        comment: "見積り時間に足す余裕"
-  - params:
-      - name: "kRecoverMaxSec"
-        type: "double"
-        value: 10.0
-        comment: "1.基準取り直しの保険"
-      - name: "kZeroRecordSec"
-        type: "double"
-        value: 0.1
-        comment: "2.基準方位を記録するだけの短い区間"
-  - params:
-      - name: "kDepartureHeadingOffsetDeg"
-        type: "double"
-        note: |
-          離脱時に向く方向（Lコース）。ET相撲の右ラインは格子の x 負側（コース図の左、G1 の側）にあり、
-          基準方位(+y＝下向き＝0度)から見ると右手側なので -90度（src/Plans/RallyRoute.hpp の headingTo と
-          同じ規約）。Rコースは鏡像なので、台本の中で符号を反転する。
-        value: -90.0
-      - name: "kDepartureMaxSec"
-        type: "double"
-        value: 10.0
-        comment: "4.離脱の保険"
-      - name: "kHandoverMaxSec"
-        type: "double"
-        value: 20.0
-        comment: "5.団子の青へ の保険"
+- params:
+  - name: kLaps
+    note: |
+      周回数。デッドレコニングの誤差が積算するため、まず1周を確実に取る方針（誤差対策後や実測で余裕が分かれば増やす）
+    value: 1
+- params:
+  - name: kRunOutMm
+    note: |
+      コース離脱後に直進する距離。走行体全長＋余裕の暫定値。試走会で全長を実測して差し替える
+    value: 200.0
+- params:
+  - name: kDrivePower
+    value: 40
+- params:
+  - name: kBlackLineToGridMm
+    note: |
+      黒線から格子1列目までの帯[mm]（コース寸法から実測）
+    value: 180.0
+  - name: kStartGridX
+    type: double
+    expr: 5.0 + kBlackLineToGridMm / kGridPitchMm
+  - name: kStartGridY
+    note: |
+      基準取り直しの停止位置（格子座標）。シミュレータのコース画像から逆算した暫定値。試走会で実測して差し替える
+    value: 0.76
+- params:
+  - name: kEntryHeadingOffsetDeg
+    note: |
+      基準方位を記録するときの向き（+y方向=0、逆向きなら180）。デリバリーの終了向きに合わせて180
+    value: 180.0
+- params:
+  - name: kRallyDeadlineSec
+    note: |
+      ラリー全体の時間切れ保険[秒]。120秒の無料時間から相撲・フィニッシュ分を引いた目測。試走会で実測して差し替える
+    value: 90.0
+- params:
+  - name: kMmPerSec
+    note: |
+      kDrivePowerでの走行速度の見積り[mm/秒]（untilSecの時間切れ保険を距離から見積もるのに使う）。シミュレータ実測(約205)を目安に低めに設定。試走会で実測して差し替える
+    value: 180.0
+  - name: kInsuranceMarginSec
+    note: |
+      見積り時間に足す余裕[秒]
+    value: 1.0
+- params:
+  - name: kRecoverMaxSec
+    note: |
+      1.基準取り直しの保険
+    value: 10.0
+  - name: kZeroRecordSec
+    note: |
+      2.基準方位を記録するだけの短い区間
+    value: 0.1
+- params:
+  - name: kDepartureHeadingOffsetDeg
+    note: |
+      離脱時に向く方向（Lコース）。基準方位から見て右手側のため-90度。Rコースは台本内で符号反転
+    value: -90.0
+  - name: kDepartureMaxSec
+    note: |
+      4.離脱の保険
+    value: 10.0
+  - name: kHandoverMaxSec
+    note: |
+      5.団子の青への保険
+    value: 20.0

@@ -18,25 +18,20 @@ header: "src/generated/Sample.params.hpp"
 groups:
   - params:
       - name: "kMovePower"
-        type: "int"
         note: |
           1. 移動
         value: 40
       - name: "kMoveMm"
-        type: "double"
+        note: 進む距離
         value: 100.0
-        comment: "進む距離"
   - params:
       - name: "kNegative"
-        type: "double"
-        note: |
-          ponytail: 暫定値。
+        note: 暫定値。
         value: -90.0
       - name: "kDerived"
         type: "double"
         expr: "kMoveMm * 2.0"
       - name: "kInvert"
-        type: "bool"
         value: false
     note_after: |
       この下に足す。
@@ -53,7 +48,9 @@ class YmlTest(unittest.TestCase):
         self.assertEqual(first[1]["value"], 100.0)
         self.assertIs(data["groups"][1]["params"][2]["value"], False)
         self.assertEqual(first[0]["note"], "1. 移動\n")
+        self.assertEqual(first[1]["note"], "進む距離")
         self.assertEqual(data["groups"][1]["note_after"], "この下に足す。\n")
+        self.assertNotIn("type", first[0])  # value があれば type は省いてよい
 
     def test_every_yml_in_the_repo_is_readable(self):
         files = sorted((params.ROOT / "params").rglob("*.yml"))
@@ -75,25 +72,46 @@ class GenTest(unittest.TestCase):
     def setUp(self):
         self.doc = gen.load_doc(Path("Sample.yml"), SAMPLE)
 
-    def test_header_keeps_comments_and_order(self):
+    def test_header_keeps_notes_and_order(self):
         text = gen.header_text(self.doc)
         self.assertIn("// 1. 移動\nconstexpr int kMovePower = 40;\n", text)
-        self.assertIn("constexpr double kMoveMm = 100.0;  // 進む距離\n", text)
+        self.assertIn("// 進む距離\nconstexpr double kMoveMm = 100.0;\n", text)
         self.assertIn("constexpr double kDerived = kMoveMm * 2.0;\n", text)
         self.assertIn("constexpr bool kInvert = false;\n", text)
         self.assertIn("// この下に足す。\n", text)
         self.assertNotIn("//\n", text)  # 説明の無い値に空のコメント行を作らない
 
-    def test_int_written_as_double(self):
+    def test_type_is_inferred_from_value(self):
+        params = gen.params_of(self.doc)
+        self.assertEqual(params["kMovePower"]["type"], "int")
+        self.assertEqual(params["kMoveMm"]["type"], "double")
+        self.assertEqual(params["kInvert"]["type"], "bool")
+
+    def test_explicit_type_must_match_the_inferred_one(self):
+        with self.assertRaises(gen.GenError):
+            gen.load_doc(Path("S.yml"), SAMPLE.replace(
+                '- name: "kMovePower"', '- name: "kMovePower"\n        type: "double"'))
+        # 一致していれば書いてもよい（value を省いた expr は必須のまま）
+        doc = gen.load_doc(Path("S.yml"), SAMPLE.replace(
+            '- name: "kMovePower"', '- name: "kMovePower"\n        type: "int"'))
+        self.assertEqual(gen.params_of(doc)["kMovePower"]["type"], "int")
+
+    def test_expr_still_needs_an_explicit_type(self):
+        with self.assertRaises(gen.GenError):
+            gen.load_doc(Path("S.yml"), SAMPLE.replace('        type: "double"\n        expr:', '        expr:'))
+
+    def test_double_needs_a_decimal_point(self):
+        # 小数点が無いと int と推定される。double にしたいなら 100.0 と書く（40 は書けない）
         doc = gen.load_doc(Path("S.yml"), SAMPLE.replace("value: 100.0", "value: 100"))
-        self.assertIn("kMoveMm = 100.0;", gen.header_text(doc))
+        self.assertEqual(gen.params_of(doc)["kMoveMm"]["type"], "int")
+        self.assertIn("kMoveMm = 100;", gen.header_text(doc))
 
     def test_refuses_broken_yml(self):
         for bad in ('title: "x"\n',                                        # file / header が無い
                     SAMPLE.replace('header: "src/', 'header: "../../src/'),  # リポジトリの外へ書こうとする
-                    SAMPLE.replace('type: "int"', 'type: "long"'),          # 型が違う
-                    SAMPLE.replace("value: 40", 'value: "yes"'),            # int に文字列
-                    SAMPLE.replace('type: "bool"\n        value: false', 'type: "bool"\n        value: 0'),
+                    SAMPLE.replace("value: 40", 'value: "yes"'),            # int に文字列（型が推定できない）
+                    SAMPLE.replace('- name: "kInvert"\n        value: false',
+                                   '- name: "kInvert"\n        type: "bool"\n        value: 0'),  # 明示した型と食い違う
                     SAMPLE.replace('expr: "kMoveMm * 2.0"', "value: 1.0\n        expr: \"x\""),
                     SAMPLE.replace('- name: "kInvert"', '- name: "kMoveMm"')):  # 同じ名前が二度
             with self.assertRaises(gen.GenError):
