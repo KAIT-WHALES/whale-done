@@ -1,0 +1,31 @@
+# 相撲の向きを合わせ込む台本（src/Plans/SumoAim.cpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# src/generated/SumoAim.params.hpp を作り直し、C++ 側はそれを読む。
+# ブラウザで編集するなら make params。
+title: 向きの合わせ込みの台本
+file: src/Plans/SumoAim.cpp
+header: src/generated/SumoAim.params.hpp
+groups:
+- params:
+  - name: kAimTrials
+    note: |
+      何回くり返すか。1回ごとに走行体とボトルを置き直す。多いほど平均は安定するが、区間が増えるぶんヒープ（32KB）を食う（doc/design/memory.md）
+    value: 3
+- params:
+  - name: kAimNudgeDeg
+    note: |
+      a / d（本体の左右ボタン）を1回押すごとに向きを直す角度[度]
+    value: 1.0
+  - name: kAimCoarseDeg
+    note: |
+      A / D を1回押すごとに向きを直す角度[度]。大きく寄せるときに使う
+    value: 5.0
+  - name: kAimTurnPower
+    note: |
+      手で直すときの旋回出力。25はその場旋回の動き出しの不感帯（実機値）ちょうどなので、その少し上にする。上げるほど行き過ぎる
+    value: 30
+  - name: kAimToleranceDeg
+    note: |
+      指示した角度にこれだけ近づいたら止まる[度]。ここを小さくしても、不感帯より弱くは回せない
+    value: 0.5

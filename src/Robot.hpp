@@ -12,6 +12,7 @@
 #include "Device/ColorSensor.hpp"
 #include "Device/Display.hpp"
 #include "Device/GyroSensor.hpp"
+#include "Device/Keyboard.hpp"
 #include "Device/MotorController.hpp"
 #include "Device/UltrasonicSensor.hpp"
 
@@ -42,6 +43,7 @@ struct Robot {
   MotorController motor;
   Display display;
   Button button;
+  Keyboard keyboard;  // PCのキーボード（Bluetoothシリアル）。調整用の台本だけが使う
   UltrasonicSensor sonar;
   Clock clock;
   FILE* log {nullptr};  // Bluetoothシリアル。ログは print() から出す

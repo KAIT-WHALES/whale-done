@@ -58,6 +58,7 @@ docs: セットアップ手順を doc/setup.md に分離する
 | `src/Device/` | SPIKEAPIのラッパ。壊れたとき以外は触らない |
 | `test/test_plan.cpp` | 区間の実行順序のテスト（`make test`、実機不要） |
 | `src/Plans/Calib.cpp` | 誤差の測定（`doc/calibration.md`）。本番の台本とは混ぜない |
+| `src/Plans/SumoAim.cpp` | 相撲でボトルの方を向く角度の合わせ込み（`doc/sumo-aim.md`）。本番の台本とは混ぜない |
 | `params/*.yml` | 実機で合わせる値の**正本**。`params/presets/` は試走会ごとの値ひとそろい |
 | `tools/params/` | パラメータ調整GUI（`make params`）と yml → C++ の生成（`gen.py`）。PCで動くだけ |
 | `tools/calib/` | 誤差のキャリブレーション（`make calib`）。実機で測ったずれから補正値を計算して params/*.yml へ書き戻す |
@@ -92,6 +93,8 @@ yml の書き方は `params/README.md`、画面の使い方は `doc/design/plan-
 距離・角度・距離センサのずれ（`kDistanceScale` / `kHeadingScale` / `kSonarBiasMm`）は
 手で決めない。実機で測って `make calib` に計算させる。「距離がずれる」「回りすぎる」と
 相談されたら、まず `doc/calibration.md` の手順を示すこと。
+相撲で「ボトルの方を向いた先がずれる」「ボトルを取りに行くと横をかすめる」と相談されたら、
+`kBearingOffsetDeg` を手で書き換えさせず、`doc/sumo-aim.md` の合わせ込みの手順を示すこと。
 まっすぐ走らないという相談は別で、`straight()`（`.straightByBoth`）が向きを保つ側の話なので、
 固定の左右差を足す補正は作らないこと。
 

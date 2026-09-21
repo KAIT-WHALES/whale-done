@@ -4,6 +4,8 @@
 
 typedef int ER;
 typedef int ID;
+typedef int ER_UINT;
+typedef unsigned int uint_t;
 typedef uint32_t RELTIM;
 #define E_OK 0
 

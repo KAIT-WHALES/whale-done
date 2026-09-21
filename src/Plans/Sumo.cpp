@@ -109,17 +109,12 @@ bool touchedLine() {
 
 }  // namespace
 
-void makeSumoPlan(Plan& plan) {
-  // Lコース=-1 / Rコース=+1。フィールドがLコースと線対称なので、
-  // 向きにこの符号を掛けるだけで両コースに対応できる。
-  const double side = robot().courseSign();
-
+// 1〜3。団子の青から探索して、ボトルの方位へ向くまで。
+// 本番(makeSumoPlan)と、向きの合わせ込み(makeSumoAimPlan、src/Plans/SumoAim.cpp)の
+// 両方がここを呼ぶ。合わせ込みが台本の写しを持つと、そこで測った角度が本番に効かなくなる。
+void addSumoSearchSteps(Plan& plan) {
   // 探索はLコースなら左まわり、Rコースなら右まわり（.spin は +で右まわり）
   const int scanPower = robot().leftCourse ? kScanPower : -kScanPower;
-
-  // ボトルが見つからなかったら、以降の区間は飛ばして終わる。
-  // （見つからないまま押し出しに行くと、ボトルのない方向へ突っ込むため）
-  auto notFound = [] { return !bottleFound; };
 
   // 1. 団子の青（ETラリーの終了位置）から、決めた距離だけライントレースする。
   //    団子は右ラインの丸マーカー4つ（上から青・赤・黄・緑）で、その一番上の青から始める。
@@ -168,6 +163,17 @@ void makeSumoPlan(Plan& plan) {
   plan.step("3_探索_方位へ向く")
       .onStart(decideBottleBearing)
       .turnTo([] { return sumoZeroDeg + scanDirSign * bottleBearingDeg + kBearingOffsetDeg; });
+}
+
+// 4〜6。ボトルへ近づいて、黒線まで押し出すところまで。ここも合わせ込みから呼ぶ。
+void addSumoPushSteps(Plan& plan) {
+  // Lコース=-1 / Rコース=+1。フィールドがLコースと線対称なので、
+  // 向きにこの符号を掛けるだけで両コースに対応できる。
+  const double side = robot().courseSign();
+
+  // ボトルが見つからなかったら、以降の区間は飛ばして終わる。
+  // （見つからないまま押し出しに行くと、ボトルのない方向へ突っ込むため）
+  auto notFound = [] { return !bottleFound; };
 
   // 4. ボトルへまっすぐ近づく。3で凹みの中心を向いているので実測距離（DISTL）で止まれる。
   //    本命は距離センサ、保険が走行距離。
@@ -187,6 +193,33 @@ void makeSumoPlan(Plan& plan) {
       .skipIf(notFound)
       .straight(kPushPower)
       .untilBlackLine();
+}
+
+// 3でボトルが見つかったか。向きの合わせ込みが、手動で直す区間を飛ばすかどうかに使う。
+bool sumoBottleFound() {
+  return bottleFound;
+}
+
+// いま入っている向きの補正[度]（params/Sumo.yml の kBearingOffsetDeg）。
+// 合わせ込みが「この値をいくつにすればよいか」を出すのに使う。
+double sumoBearingOffsetDeg() {
+  return kBearingOffsetDeg;
+}
+
+// 3が向き直ろうとした向き[度]。turnTo は許容差（既定9度）の中で止まるので、
+// 実際に向いた角度とは少しずれる。合わせ込みは「実際の向き」ではなくこちらとの差を測る
+// （そうしないと、毎回ちがう向き直りの残り角がそのまま補正値に混ざる）。
+double sumoBottleTargetDeg() {
+  return normalizeDeg(sumoZeroDeg + scanDirSign * bottleBearingDeg + kBearingOffsetDeg);
+}
+
+void makeSumoPlan(Plan& plan) {
+  // Lコース=-1 / Rコース=+1。フィールドがLコースと線対称なので、
+  // 向きにこの符号を掛けるだけで両コースに対応できる。
+  const double side = robot().courseSign();
+
+  addSumoSearchSteps(plan);  // 1〜3. 団子の青から探索して、ボトルの方位へ向く
+  addSumoPushSteps(plan);    // 4〜6. ボトルへ近づいて、黒線まで押し出す
 
   // TODO: 3でボトルが見つからなかったときの代替フロー（円の総当たり走査）は未実装。
   //       いまは4〜6を飛ばし、7で押し出しの代わりに左ラインまで渡ってゴールへ向かう。

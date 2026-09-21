@@ -52,6 +52,7 @@ void main_task(intptr_t unused) {
   kait::makeSumoPlan(plan);   // 団子の青から始まり、左ラインで下流を向いて終わる
   kait::makeGoalPlan(plan);   // 相撲の終わりからガレージへ。止まると競技が終わるので必ず最後
   //kait::makeCalibPlan(plan);  // 誤差の測定だけをする（doc/calibration.md）。ほかの台本と混ぜない
+  //kait::makeSumoAimPlan(plan);  // 相撲の向きの合わせ込みだけをする（doc/sumo-aim.md）。ほかの台本と混ぜない
 
   const int heapAfterPlan = kait::freeHeapBytes();
   kait::robot().print("ヒープ残り（台本の組み立て後）: %dバイト（組み立てに%dバイト使った）\n",
