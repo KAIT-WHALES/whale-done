@@ -121,14 +121,17 @@ void makeBottleCarryPlan(Plan& plan) {
   // 5. ドロップゾーンの方へ旋回する（L/Rコースで向きが反転する）。
   //    運搬(4)のライントレースでどれだけ曲がっていても、そのときの向きから
   //    見た相対90度で曲がる（絶対角度の90度ではない）。
+  // turnTo は許容誤差（既定9度）の内側に入った時点で終わるため、そのまま次の直進が
+  // 走り出しの向きを保つだけだと最大9度分ズレを引き継ぐ（doc/design/plan-guide.md）。
+  // turnTo と直進の両方に同じ目標角を渡し、直進中も寄せ続けることでズレを縮める。
+  auto zoneTargetDeg = [side] { return normalizeDeg(preTurnDeg + side * kZoneTurnDeg); };
   plan.step("5_ゾーンへ旋回")
       .onStart([] { preTurnDeg = robot().headingDeg; })
-      .turnTo([side] { return normalizeDeg(preTurnDeg + side * kZoneTurnDeg); },
-              kZoneTurnPower);
+      .turnTo(zoneTargetDeg, kZoneTurnPower);
 
   // 6. ボトルを置く位置まで前進する。
   plan.step("6_ゾーンへ前進")
-      .straight(kZoneEntryPower)
+      .straightByBoth(kZoneEntryPower, zoneTargetDeg)
       .untilMm(kZoneEntryMm);
 
 
