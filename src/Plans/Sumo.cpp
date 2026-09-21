@@ -106,7 +106,8 @@ constexpr double kDentTolMm = 30.0;  // 最短距離からこの差までを「�
 constexpr int kDentGapDeg = 10;      // これ未満の切れ目は同じ凹みとして繋ぐ
 
 // 3. 向き直る角度の補正[度]。プラスで左へ、マイナスで右へ寄せる（headingDeg と同じ向き）。
-// ソナーの取付角と走行体の正面のずれを吸収する。実機で左へ5度行き過ぎたので -5。
+// ソナーの取付角と走行体の正面のずれを吸収する。いまは補正なし（0）。
+// 実機で行き過ぎる向きが見えたら、その分だけここに入れる（以前は -5 にしていた）。
 // 機体に固定のずれなので、探索を左右どちらにまわしても、L/Rコースどちらでも同じだけ効く。
 // （L/Rで逆にズレるなら原因は取付角ではなく探索方向がらみなので、
 //   scanDirSign を掛けて反転させる形に変えること）
@@ -133,7 +134,7 @@ constexpr int kPushPower = 50;
 //   戻りは、外向きの終点から、側 -46mm（右ラインの少し向こう）まで進む。次の外向きのレーンで、
 //   円の近い縁のボトルもアーム先端より先に置くため。
 constexpr bool kSweepFallback = false;     // 見つからなかったとき代替フローを走る（false なら従来どおり左ラインへ渡る）
-constexpr bool kSweepOnly = true;          // true: ソナー探索を飛ばして、往復走行だけを走る（単体テスト用。通常は false）
+constexpr bool kSweepOnly = false;          // true: ソナー探索を飛ばして、往復走行だけを走る（単体テスト用。通常は false）
 constexpr int kSweepPower = 50;
 constexpr double kSweepLaneMm = 90.0;      // レーンの間隔（円の中心から前後へ）
 constexpr double kSweepOutMm = 430.0;      // 外向きのレーンで、車軸が進む距離
