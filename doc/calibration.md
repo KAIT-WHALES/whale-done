@@ -9,9 +9,9 @@
 
 | 補正値 | 置き場所 | 直すもの |
 |---|---|---|
-| `kDistanceScale` | `src/Robot.cpp` | 走った距離。`untilMm` と `robot().stepMm` が効く |
-| `kHeadingScale` | `src/Robot.cpp` | 回った角度。`untilDeg` と `turnTo` が効く |
-| `kSonarBiasMm` | `src/Moves.cpp` | `untilClose` が見る距離センサ（DISTL）の読みのずれ |
+| `kDistanceScale` | `params/Robot.yml` | 走った距離。`untilMm` と `robot().stepMm` が効く |
+| `kHeadingScale` | `params/Robot.yml` | 回った角度。`untilDeg` と `turnTo` が効く |
+| `kSonarBiasMm` | `params/Moves.yml` | `untilClose` が見る距離センサ（DISTL）の読みのずれ |
 
 どれも 1.0 / 0.0 が「無補正」で、既定値はそれである。測る前と後で走りが変わるので、
 **補正値を入れ替えたら台本のパラメータ（`make params`）も見直す。**
@@ -19,7 +19,7 @@
 **まっすぐさ（走っている間に曲がるぶん）には補正値を置かない。** `straight()` は
 `.straightByBoth`（`src/Moves.cpp`）で走り出しの向きを保つので、左右のモータの差は
 走りながら直っている。測った曲がりは「保ててるか」の確認として画面に出るだけで、
-`src` には書き戻さない。
+`params/*.yml` には書き戻さない。
 
 ## 用意するもの
 
@@ -43,8 +43,8 @@
 make build && make upload
 ```
 
-測り方の設定（何回くり返すか、何mm走らせるか）は `src/Plans/Calib.cpp` の
-「実機で合わせる値」にある。`make params` の画面からも変えられる。
+測り方の設定（何回くり返すか、何mm走らせるか）は `params/Calib.yml` にある。
+`make params` の画面からも変えられる。
 
 ## 2. 実機で測る
 
@@ -97,7 +97,7 @@ make calib     # http://localhost:8767/ が開く
 1. ログを貼って「読み取る」
 2. 黄色い欄（メジャーで測った値）を入れる
 3. 「補正値」に出た提案を見る。⚠ が出たら、**書き戻す前に読む**
-4. チェックを入れて「選んだ値を src に書き戻す」
+4. チェックを入れて「選んだ値を params/*.yml に書き戻す」
 5. `make build && make upload`
 
 入れた測定値は `tools/calib/measurements.json` に残る（会場ごとの記録になるので、

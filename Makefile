@@ -9,6 +9,7 @@ FORCE ?= 0
 UPLOAD_DO_BUILD ?= 0
 SKIP_USB_SETUP ?= 0
 PARAMS_PORT ?= 8765
+RALLY_PORT ?= 8766
 # 8766 は ETラリーのゲート配置GUI（別ブランチの make rally）が使う予定なので空けてある
 CALIB_PORT ?= 8767
 
@@ -100,16 +101,16 @@ RUN_DIRECT = [ "$(IN_DOCKER)" = "1" ] || [ "$(USE_DOCKER)" = "0" ]
 # 失敗時はコンパイラ行を出さず、error / fatal / No rule だけ（ヒットしなければ末尾）
 SHOW_BUILD_ERRORS = echo "build failed. 全文: build.log"; grep -E 'fatal error:|: error:|undefined reference|No rule to make target' build.log || tail -n 20 build.log
 
-.PHONY: help detail docker-image native-setup usb-setup build test params calib sim clean clean-cache upload sync-drivers
+.PHONY: help detail docker-image native-setup usb-setup build test params params-gen calib rally sim clean clean-cache upload sync-drivers
 
 help:
 	@echo "コマンド一覧:"
 	@echo "  make build                asp.binを作る"
 	@echo "  make test                 台本の仕組みをPCで動かして確かめる"
-	@echo "  make params               実機で合わせる値をブラウザで調整する（走行シミュレーションつき）"
+	@echo "  make params               実機で合わせる値（params/*.yml）をブラウザで調整する（走行シミュレーションつき）"
 	@echo "  make calib                実機で測った誤差から補正値を計算して書き戻す"
 	@echo "  make sim                  台本をPCで走らせて、区間ごとの結果を出す（SIM_ARGS=\"--plans Sumo,Goal\"）"
-	@echo "  make clean                build配下の生成物を消す"
+	@echo "  make clean                build配下と生成ヘッダを消す"
 	@echo "  make upload               asp.binを実機へ書く"
 	@echo ""
 	@echo "現在の実行モード:"
@@ -123,6 +124,7 @@ endif
 
 detail:
 	@echo "あまり使わないコマンド:"
+	@echo "  make params-gen           params/*.yml からC++のヘッダを作り直す（build/test/simが自動で行う）"
 	@echo "  make sync-drivers         ドライバAPIをdrivers/にコピーする"
 	@echo "  make clean-cache          SPIKE-RTのDockerキャッシュを消す"
 	@echo "  make docker-image         Dockerイメージをビルドする"
@@ -134,6 +136,7 @@ detail:
 	@echo "  APP_IMG=<name>            SPIKE-RT のプロジェクト名（既定: このディレクトリ名）"
 	@echo "  SKIP_USB_SETUP=1          make upload 時の usb-setup.bat 自動実行を省略する"
 	@echo "  PARAMS_PORT=<port>        make params のポート（既定: 8765）"
+	@echo "  RALLY_PORT=<port>         make rally のポート（既定: 8766）"
 	@echo "  CALIB_PORT=<port>         make calib のポート（既定: 8767）"
 	@echo ""
 	@echo "使い方:"
@@ -179,7 +182,7 @@ native-setup:
 		ln -sfn "$$cur" "$$app_dest"; \
 	fi
 
-build: docker-image native-setup
+build: docker-image native-setup params-gen
 	@if [ "$(FROM_HOST)" != "1" ]; then \
 		if [ "$(BUILD_BACKEND)" = "native" ]; then echo "building... (spike-rt: $(SPIKE_RT_DIR))"; \
 		elif [ "$(BUILD_BACKEND)" = "docker" ]; then echo "building... (docker)"; \
@@ -188,6 +191,7 @@ build: docker-image native-setup
 	@if [ "$(IN_DOCKER)" = "1" ]; then \
 		mkdir -p "$(FAST_DIR)"; \
 		rm -rf "$(FAST_DIR)/src"; \
+		rm -rf "$(FAST_DIR)/build"; \
 		cp -a "$(PROJECT_SRC)/app.cpp" "$(PROJECT_SRC)/app.cdl" "$(PROJECT_SRC)/app.cfg" "$(PROJECT_SRC)/app.h" "$(PROJECT_SRC)/Makefile.inc" "$(FAST_DIR)/"; \
 		cp -a "$(PROJECT_SRC)/src" "$(FAST_DIR)/"; \
 		for d in $$(find "$(FAST_DIR)/build" -name '*.d' 2>/dev/null); do \
@@ -208,7 +212,7 @@ build: docker-image native-setup
 	@if [ "$(FROM_HOST)" != "1" ]; then echo "Generated: $(SPIKE_WORKSPACE_DIR)/asp.bin"; fi
 
 # 台本の実行順序と色の判定をPCのg++で動かす（実機もSPIKE-RTも要らない）
-test:
+test: params-gen
 	@mkdir -p build
 	@g++ -std=gnu++17 -Wall -o build/test_plan test/test_plan.cpp
 	@./build/test_plan
@@ -216,7 +220,7 @@ test:
 	@./build/test_color
 	@g++ -std=gnu++17 -Wall -o build/test_rally test/test_rally.cpp
 	@./build/test_rally
-	@if python3 -c "" >/dev/null 2>&1; then \
+	@if python3 -c "import yaml" >/dev/null 2>&1; then \
 		python3 tools/params/test_params.py 2>build/test_params.log && echo "test_params: OK" || \
 			{ cat build/test_params.log; exit 1; }; \
 		python3 tools/calib/test_calib.py 2>build/test_calib.log && echo "test_calib: OK" || \
@@ -224,7 +228,7 @@ test:
 		python3 tools/sim/test_sim.py 2>build/test_sim.log && echo "test_sim: OK" || \
 			{ cat build/test_sim.log; exit 1; }; \
 	else \
-		echo "test_params / test_calib / test_sim: python3 が無いので飛ばした"; \
+		echo "test_params / test_calib / test_sim: python3 と PyYAML が揃っていないので飛ばした"; \
 	fi
 
 # 台本をPCで走らせる（実機のコードを偽のSPIKE APIでビルドし、コース画像の上で動かす。tools/sim/）
@@ -233,16 +237,42 @@ SIM_ARGS ?=
 sim:
 	@python3 tools/sim/sim.py $(SIM_ARGS)
 
-# パラメータ調整GUI（src の「実機で合わせる値」ブロックをブラウザで編集する。tools/params/）
-# python3 があればそれで、無ければ Docker の中で起動する（イメージに python3 が入っている）。
+# params/*.yml（実機で合わせる値の正本）から C++ のヘッダを作り直す。
+# 実機は起動時にファイルを読めないので、値は constexpr のままコンパイルする。
+# 生成先は src/generated/ と tools/sim/generated/（gitには入れない）。
+params-gen:
+	@if python3 -c "import yaml" >/dev/null 2>&1; then \
+		python3 tools/params/gen.py; \
+	elif [ "$(IN_DOCKER)" = "1" ]; then \
+		echo "ERROR: コンテナの中に python3 と PyYAML がありません。" >&2; \
+		exit 2; \
+	else \
+		echo "python3 と PyYAML が揃っていないので Docker の中で params/*.yml を展開します"; \
+		$(MAKE) --no-print-directory docker-image USE_DOCKER=1 && \
+		$(DOCKER_EXEC) python3 tools/params/gen.py; \
+	fi
+
+# パラメータ調整GUI（params/*.yml をブラウザで編集する。tools/params/）
+# python3 と PyYAML があればそれで、無ければ Docker の中で起動する（イメージに入っている）。
 params:
-	@if python3 -c "" >/dev/null 2>&1; then \
+	@if python3 -c "import yaml" >/dev/null 2>&1; then \
 		python3 tools/params/params.py --port $(PARAMS_PORT); \
 	else \
-		echo "python3 が見つからないので Docker の中で起動します"; \
+		echo "python3 と PyYAML が揃っていないので Docker の中で起動します"; \
 		$(MAKE) --no-print-directory docker-image USE_DOCKER=1 && \
 		$(DOCKER_COMPOSE) run --rm -p 127.0.0.1:$(PARAMS_PORT):$(PARAMS_PORT) builder \
 			python3 tools/params/params.py --host 0.0.0.0 --port $(PARAMS_PORT) --no-browser; \
+	fi
+
+# ETラリーのゲート配置GUI（格子を押してゲートを置き、経路を計算する）
+rally:
+	@if python3 -c "" >/dev/null 2>&1; then \
+		python3 tools/rallyroute/gui.py --port $(RALLY_PORT); \
+	else \
+		echo "python3 が見つからないので Docker の中で起動します"; \
+		$(MAKE) --no-print-directory docker-image USE_DOCKER=1 && \
+		$(DOCKER_COMPOSE) run --rm -p 127.0.0.1:$(RALLY_PORT):$(RALLY_PORT) builder \
+			python3 tools/rallyroute/gui.py --host 0.0.0.0 --port $(RALLY_PORT) --no-browser; \
 	fi
 
 # 誤差のキャリブレーション（実機で測ったずれから補正値を計算して src へ書き戻す。tools/calib/）
@@ -258,6 +288,7 @@ calib:
 	fi
 
 clean: docker-image native-setup
+	@rm -rf src/generated tools/sim/generated
 	@if $(RUN_DIRECT); then \
 		$(MAKE) -C $(SPIKE_WORKSPACE_DIR) clean; \
 	else \

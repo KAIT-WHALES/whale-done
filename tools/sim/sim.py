@@ -25,15 +25,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SIM = ROOT / "tools" / "sim"
 OUT = ROOT / "build" / "sim"
+sys.path.insert(0, str(ROOT / "tools" / "params"))
+import gen  # noqa: E402  params/*.yml から実機で合わせる値のヘッダを作る
 
 COURSE_WIDTH_MM = 5460.0
 
 # 開始位置。カラーセンサを置く点 (x, y) [mm] と向き [度]（0=右、90=上）。Lコースの値で、
 # Rコースは左右を反転する。座標は tools/sim/course/course.png（1画素=2mm）の上のもの。
+# rally は「青エリアの前の青線」の上（コース資料でラリー座標(2237.3,1051.8)＝画像y2590）。
+# src/Plans/Rally.cpp の kStartPointL と同じ点なので、動かすときは両方そろえる。
 PRESETS = {
     "start": {"label": "スタート", "pose": (2519, 330, -90)},
     "lap": {"label": "LAPの青（デリバリーの始まり）", "pose": (319, 2609, -90)},
-    "rally": {"label": "ラリー場の右ライン（デリバリーの終わり）", "pose": (2237, 2525, 90)},
+    "rally": {"label": "ラリー場の右ライン（デリバリーの終わり）", "pose": (2237, 2590, 90)},
     "sumo": {"label": "団子の青（相撲の始まり）", "pose": (907, 2269, 90)},
 }
 
@@ -42,12 +46,13 @@ RALLY_X_RANGE = (907, 2237)
 
 # 格子(G1-1)のコース画像上の実座標 [mm]（course.png から実測。列の間隔はdoc/rally.mdの
 # 実測値=250mmと一致し、キャリブレーションが合っていることの裏付けになっている）。
-# Rコースは鏡像配置。gridToMm() は「Rコースのgx」を(6-gx)としてローカル座標(0〜1000)を作るので、
-# ローカル座標の向きはL/Rで同じ（0が近い側の端、1000が遠い側の端）だが、実座標での原点は
-# 逆側になる（COURSE_WIDTH_MM - 1056 が右端の実座標で、そこから1000mm分だけ内側へ戻った点が
-# ローカル0に当たる）。（src/Plans/RallyRoute.hpp の gridToMm() が返すローカル座標に、
-# この原点を足すと実座標になる）。
-RALLY_GRID_ORIGIN_MM = {"L": (1056.0, 2144.0), "R": (COURSE_WIDTH_MM - 1056.0 - 1000.0, 2144.0)}
+# rallyroute と同じコース左下原点の座標を使う。画像上の全体座標へ移すのはここだけ。
+RALLY_FIELD_MM = 2730.0
+# 画像の高さ[mm]（1821画素×2）。コースの下端が画像の下端に合っているので、
+# ラリーの座標（左下原点・Y上向き）から画像の座標へはこの高さで折り返す。
+# 規約のフィールド高さ3630ではなく画像の高さを使う（12mmずれて、団子マーカーの
+# 上に乗るような近い判断を間違える）。
+RALLY_FIELD_HEIGHT_MM = 3642.0
 
 # 置いておくボトル（Lコース）。キャリーボトルはピックアップポジション（LAPの下の灰色の点）、
 # 力士ボトルは灰色の円の中。色と位置は画面で変えられる。
@@ -159,6 +164,10 @@ def build(overrides=None):
     cxx = os.environ.get("CXX", "g++")
     if shutil.which(cxx) is None:
         raise SimError(f"{cxx} が見つかりません（シミュレータはPCの g++ でビルドします）")
+    try:
+        gen.generate()  # params/*.yml → src/generated/ ・ tools/sim/generated/
+    except gen.GenError as e:
+        raise SimError(f"params/*.yml が読めません: {e}") from None
     work = sync_work(overrides)
     objdir = OUT / "obj"
     objdir.mkdir(parents=True, exist_ok=True)
@@ -213,10 +222,14 @@ def rally_gates():
     local = json.loads(r.stdout)
     out = {}
     for course, gates in local.items():
-        ox, oy = RALLY_GRID_ORIGIN_MM[course]
+        def course_xy(point):
+            x, y = point
+            if course == "R":
+                x += RALLY_FIELD_MM
+            return [x, RALLY_FIELD_HEIGHT_MM - y]
         out[course] = [{"order": g["order"], "color": g["color"],
-                        "leg1": [g["leg1"][0] + ox, g["leg1"][1] + oy],
-                        "leg2": [g["leg2"][0] + ox, g["leg2"][1] + oy]} for g in gates]
+                        "leg1": course_xy(g["leg1"]),
+                        "leg2": course_xy(g["leg2"])} for g in gates]
     return out
 
 

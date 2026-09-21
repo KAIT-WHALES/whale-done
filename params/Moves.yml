@@ -1,0 +1,140 @@
+# 走り方（src/Moves.cpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# src/generated/Moves.params.hpp を作り直し、C++ 側はそれを読む。
+# ブラウザで編集するなら make params。
+title: 走り方
+file: src/Moves.cpp
+header: src/generated/Moves.params.hpp
+groups:
+- params:
+  - name: kStraightKp
+    note: |
+      まっすぐ走る補正の比例ゲイン（straightByEncoder/Gyro/Bothで共通）
+    value: 2.0
+  - name: kStraightKd
+    note: |
+      旋回速度を抑えるゲイン（turnToのkTurnBrakeと同役）
+    value: 0.1
+- params:
+  - name: kStraightFixMax
+    note: |
+      左右へ振り分ける出力の上限（大きすぎると蛇行、powerより大きいと片側が逆回転）
+    value: 30
+- params:
+  - name: kStraightCountPerDeg
+    note: |
+      左右エンコーダ差を角度に直す値。その場で1回転させ(左カウント-右カウント)÷360で実測
+    value: 4.3
+- params:
+  - name: kStraightGyroFollow
+    note: |
+      straightByBothで、エンコーダ角度をジャイロへ寄せる速さ(0〜1、8msあたり)。実測で0.5が良好
+    value: 0.5
+- params:
+  - name: kLineKp
+    note: |
+      ライントレースのP(明るさのズレへの曲がり方)。lineTraceの既定値
+    value: 0.5
+  - name: kLineKi
+    value: 0.0
+  - name: kLineKd
+    value: 0.0
+- params:
+  - name: kTurnFullPowerDeg
+    note: |
+      turnTo。これだけズレていれば最大パワー
+    value: 40.0
+  - name: kTurnBrake
+    note: |
+      turnTo。回りすぎを抑える強さ
+    value: 0.1
+  - name: kTurnFixDeg
+    note: |
+      turnTo。真後ろ付近では回る向きを固定する角度
+    value: 165.0
+  - name: kMinTurnPower
+    note: |
+      静止摩擦対策の最低出力（実測35。turnToの既定power(src/Plan.hpp)と同じ値）
+    value: 35
+  - name: kTurnMaxSec
+    note: |
+      turnToの保険。引っかかって終わらない場合の時間切れ
+    value: 5.0
+- params:
+  - name: kSpinCenterFix
+    note: |
+      その場旋回(spin/turnTo)の回転中心ズレ補正。左右の摩擦差で機体が前後に流れるのを、
+      前後の移動量(forwardMm)が開始時のままになるよう左右出力を足し引きして戻す。実機で暴れるならfalse
+    value: true
+  - name: kSpinCenterKp
+    note: |
+      前後のズレ[mm]に対する出力
+    value: 3.0
+  - name: kSpinCenterKd
+    note: |
+      前後の速さ[mm/秒]に対する出力（戻しすぎを抑える）
+    value: 0.1
+  - name: kSpinCenterMaxPower
+    note: |
+      補正で足し引きする出力の上限（回る動きを壊さない範囲）
+    value: 15
+  - name: kSpinCenterDeadMm
+    note: |
+      これ以下のズレは直さない（エンコーダの粗さで小刻みに揺れないように）
+    value: 1.0
+- params:
+  - name: kArmFullPowerDeg
+    note: |
+      armTo。turnToと同じ考え方（±180度の正規化・向き固定は無し）
+    value: 40.0
+  - name: kArmBrake
+    value: 0.14
+  - name: kArmMinPowerUp
+    note: |
+      アームを上げる方向の最低出力（重力に逆らう分、下げるより大きめ。実機で調整）
+    value: 25
+  - name: kArmMinPowerDown
+    note: |
+      アームを下げる方向の最低出力。実機で調整
+    value: 15
+- params:
+  - name: kArmStallDegPerSec
+    note: |
+      untilArmStallの押し当て検知。これ以下の速さなら止まっているとみなす
+    value: 20.0
+  - name: kArmStallHits
+    note: |
+      押し当て検知が連続で成立する周期数（8ms×15＝約0.12秒）
+    value: 15
+  - name: kArmStallIgnoreSec
+    note: |
+      動き出す前に誤検知しないよう見ない時間
+    value: 0.2
+- params:
+  - name: kColorHits
+    note: |
+      色検知が連続で成立する周期数（3で約24ms/7.5mm。実測で決定）
+    value: 3
+  - name: kColorGapHits
+    note: |
+      色の途切れを無視する猶予（ノイズ対策。実測値）
+    value: 10
+  - name: kPastColorBlackHits
+    note: |
+      マーカーを抜けたと判定する黒の連続検知数
+    value: 5
+  - name: kPastColorGapHits
+    note: |
+      抜け判定の保険。灰色が続く場合向けの猶予（8ms×40＝約0.3秒）
+    value: 40
+- params:
+  - name: kSonarHits
+    note: |
+      距離センサの検知が連続で成立する周期数。untilNearはTRAW(エコー有無)、untilCloseはDISTL(実測距離)を使う
+    value: 1
+  - name: kSonarBiasMm
+    note: |
+      untilCloseが見るDISTLの読みのずれ[mm]（読みにこれを足してしきい値と比べる。手前で止まらないなら負の値）。
+      測り方はmake calib（doc/calibration.md）。0.0なら無補正
+    value: 0.0

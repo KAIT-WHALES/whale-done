@@ -2,112 +2,22 @@
 //
 // 走る順番・調整値はこのファイルを上から読めば分かる。
 // 書き方の一覧は src/Plan.hpp の先頭にある。
-#include <memory>
-
 #include "Plans.hpp"
 
 namespace kait {
 
 namespace {
 
-// ══ 実機で合わせる値 ═══════════════════════════════════════════════
-// doc/delivery.md 冒頭の警告どおり、以下は動画から読み取った暫定値であり
-// 実測値ではない。試走会で実測して差し替える前提。
-
-// 1. アーム上げ
-// 上げる前に一度止まって、走ってきた慣性を抜く。走行中のまま上げると
-// 重心が持ち上がった瞬間に前へつんのめって転ぶため。
-constexpr double kPreArmRaiseSettleSec = 1.0;
-// 原点合わせ後の機械的下限を0度とする。実機確認に合わせて130度まで上げる。
-constexpr double kArmRaisedDeg = 180.0;
-constexpr int kArmPower = 80;
-constexpr double kArmRaiseTimeoutSec = 8.0;
-
-// 2. ボトル色識別（アームを上げたまま直進する。ライントレースは不可）
-constexpr int kPickupPower = 40;
-constexpr double kPickupMaxMm = 400.0;
-// 何tick続けて同じ色を見たら確定するかは src/Moves.cpp の kColorHits（青線の検知も同じ）
-
-// 3. アーム下げ（機械的な0より深く狙って下限へ押し当て、確実にコース面へ戻す。実測値）
-// ボトルを掴んだ後は、原点位置（完全に下がった位置）へ戻す。
-// 下限へ押し当てる形なので、ボトルの重さなどで目標角度まで届かないことがある。
-// 押し当たって止まったら（.untilArmStall）そこで次へ進み、時間切れはその保険。
-constexpr double kArmLoweredDeg = 0.0;
-constexpr double kArmLowerTimeoutSec = 2.0;
-
-// 4. 運搬（青線を数えながらライントレースし、ボトルの色に応じた本数目で曲がる）
-constexpr int kCarryPower = 45;
-constexpr int kYellowLineCount = 1;
-constexpr int kBlueLineCount = 2;
-constexpr int kRedLineCount = 3;
-constexpr int kFallbackLineCount = 1;  // 判別失敗時（デリバリー1点狙い）
-
-// 4-b. きついカーブ。powerを下げるだけでは曲がりきれなかったため、
-// このカーブだけP（とD）を通常のライントレース（src/Moves.cppのkLineKp等）より強めてある。
-constexpr double kCurveKp = 0.85;
-constexpr double kCurveKi = 0.0;
-constexpr double kCurveKd = 0.03;
-
-// 4. ゾーンへ旋回・進入
-constexpr double kZoneTurnDeg = -90.0;
-constexpr int kZoneTurnPower = 40;
-constexpr int kZoneEntryPower = 40;
-constexpr double kZoneEntryMm = 150.0;
-
-// 4-a1. エッジ切り替えのときの、その場での小さなずらし。
-// 「いまの向きから何度ずらすか」であって、絶対の向きではない
-// （turnTo は絶対の向きなので、ここで使うとライントレースでずれたぶんまで
-// 戻そうとして大きく回ってしまう）。
-constexpr double kEdgeSwitchDeg = 5.0;  // ずらす角度。実機で合わせる
-constexpr int kEdgeSwitchPower = 40;    // その場旋回は25未満だと動かない（src/Moves.cpp）
-constexpr double kEdgeSwitchTimeoutSec = 1.5;  // 保険。回れていなくても区間を抜ける
-
-// 5. リリース後退
-// 黒線／青線はカラーセンサ（車軸より前）で見つけるので、見つけた時点では車体が
-// 線より下がりすぎている。そのぶんを戻す距離。実機で合わせる。
-constexpr double kAfterReleaseForwardMm = 10.0;
-constexpr int kReleasePower = 30;
-constexpr double kIgnoreLineBelowMm = 20.0;  // 後退直後はまだゾーン上にいるので黒線判定を無視する
-constexpr double kMaxReleaseBackMm = 300.0;
-
-// 6. 姿勢復帰
-constexpr int kFinishTurnPower = 40;
-
-// 7. 青エリアの前の青線へ戻る。どの色のゾーンへ運んだあとでも、同じ青線を
-// 同じ向き（スタート側）へ抜けたところで終わらせる。
-constexpr int kReturnPower = 35;
-// 黄のとき、いま乗っている青線（運んだ先の青線）を数えないよう、検知を始める前に
-// ライントレースで進む距離。これが無いと、その青線を抜けた時点で成立してしまい、
-// 黄のドロップゾーンの前で止まる。青線1本ぶん（約100mm）より長く、
-// 次の青線に届かない長さにする。実機で合わせる。
-constexpr double kSkipOwnBlueLineMm = 200.0;
-// 赤のとき、その場で180度回る前に青線から離しておく距離。180度回るとカラーセンサが
-// 車軸をまたいで反対側（車軸〜センサの2倍ぶん）へ移るので、離さずに回るとセンサが
-// 青線を飛び越してしまい、回ったあとのライントレースでその青線を見つけられない。
-// 「センサが移る距離（車軸〜センサの2倍）＋下の kSettleAfterSpinMm」より長く、
-// 青線の間隔（約300mm）＋青線1本ぶんより短くする。
-constexpr double kClearBlueLineMm = 250.0;
-// 赤のとき、向き直したあと検知を始めるまでにライントレースで走る距離。旋回直後は
-// 機体が線からずれていて、青線の上にいるのに線の外（白）を見続けることがあり、
-// そのまま検知すると青線の上で成立してしまう。線をなぞり直してから検知を始める。
-// 上の kClearBlueLineMm と合わせて、検知の開始が青線を通り過ぎない長さにする。
-constexpr double kSettleAfterSpinMm = 100.0;
-// 保険：この距離まで走っても目的の青線を抜けられなければ打ち切る。
-// いちばん長いのは黄（青線2本ぶん＝約410mm）なので、それより長くしておく。
-constexpr double kReturnMaxMm = 600.0;
-
-// 9. 赤のときの180度の向き直し。左右を逆転させたその場旋回で回す（ジャイロの目標角へ
-// 向き直る turnTo だと、真後ろは左右どちらへ回っても同じ距離で回る向きが決まらないため）。
-constexpr int kFinishSpinPower = 40;
-constexpr double kFinishSpinDeg = 180.0;
-constexpr double kFinishSpinMaxSec = 5.0;  // 回りきらなかったときの保険（turnTo の時間切れと同じ役目）
-
-// 10. 停止
-constexpr double kStopSec = 0.5;
-// ═════════════════════════════════════════════════════════════════
+// 実機で合わせる値は params/BottleCarry.yml にある。
+// 編集は make params（ブラウザ）か params/BottleCarry.yml を直接。下のヘッダは make build が作り直す。
+#include "generated/BottleCarry.params.hpp"
 
 // 手順2で確定したボトルの色。確定しなければ None のまま（手順4はフォールバックの本数で曲がる）。
 Color bottleColor = Color::None;
+
+// ゾーンへ旋回する直前の向き。手順6の姿勢復帰で戻す先として使う。
+// 区間をまたぐ値なので台本ファイルの変数に置く（AGENTS.md・src/Plan.hpp）。
+double preTurnDeg = 0.0;
 
 // ボトルの色から、曲がるべき青線の本数目を決める。
 // 判別失敗（None・黒・白・緑）はデリバリー1点狙いで黄と同じ2本目に倒す。
@@ -138,15 +48,12 @@ int deliveryBlueLineCount() {
 
 void makeBottleCarryPlan(Plan& plan) {
   // Lコース=-1 / Rコース=+1。ドロップゾーンへ曲がる向きに掛ける。
-  const double side = robot().courseSign();
+  const float side = robot().courseSign();
 
   // なぞるエッジ。走り出しはLコースが左エッジ、Rコースが右エッジ。
   const Edge startEdge = (side == 1.0) ? Edge::Left : Edge::Right;
   // 1本目の青線を越えたら、そこから先は反対側のエッジをなぞる。
   const Edge flippedEdge = (startEdge == Edge::Left) ? Edge::Right : Edge::Left;
-
-  // ゾーンへ旋回する直前の向き。姿勢復帰(6)で戻す先として使う。
-  auto preTurnDeg = std::make_shared<double>(0.0);
 
   // アームを上げる前に止まり、ライントレースの慣性を抜く。
   plan.step("アーム上げ前に慣性を抜く")
@@ -215,8 +122,8 @@ void makeBottleCarryPlan(Plan& plan) {
   //    運搬(4)のライントレースでどれだけ曲がっていても、そのときの向きから
   //    見た相対90度で曲がる（絶対角度の90度ではない）。
   plan.step("5_ゾーンへ旋回")
-      .onStart([preTurnDeg] { *preTurnDeg = robot().headingDeg; })
-      .turnTo([preTurnDeg, side] { return normalizeDeg(*preTurnDeg + side * kZoneTurnDeg); },
+      .onStart([] { preTurnDeg = robot().headingDeg; })
+      .turnTo([side] { return normalizeDeg(preTurnDeg + side * kZoneTurnDeg); },
               kZoneTurnPower);
 
   // 6. ボトルを置く位置まで前進する。
@@ -249,7 +156,7 @@ void makeBottleCarryPlan(Plan& plan) {
   // 8. 線の向き（運搬してきた向き＝スタート側）へ向き直す。9はライントレースで
   //    青線を抜けて終わるので、その走り出しの姿勢を作る。
   plan.step("8_姿勢復帰")
-      .turnTo([preTurnDeg] { return *preTurnDeg; }, kFinishTurnPower);
+      .turnTo([] { return preTurnDeg; }, kFinishTurnPower);
 
   // 9. どの色のゾーンへ運んだあとでも、青エリアの前の青線（kBlueLineCount本目）を
   //    スタート側（コースの上＝運搬してきた向き）へライントレースで抜けたところで終わる。

@@ -144,7 +144,7 @@
         （<a href="/sheet" target="_blank" rel="noopener">A4の型紙</a>を等倍で印刷しておくと、角度と距離をそのまま読める）</li>
       <li>Bluetoothシリアルに出た <code>CALIB</code> の行を下に貼り、「読み取る」を押す</li>
       <li>メジャーで測った値（黄色い欄）を入れる</li>
-      <li>「src に書き戻す」で補正値を保存し、<code>make build</code> → <code>make upload</code></li>
+      <li>「params/*.yml に書き戻す」で補正値を保存し、<code>make build</code> → <code>make upload</code></li>
     </ol>
     <p class="note" style="margin-top:8px">測り方の詳しい手順は <code>doc/calibration.md</code>。台本は <code>src/Plans/Calib.cpp</code>。</p>
   </section>
@@ -189,7 +189,7 @@
     <div id="notes"></div>
   <div id="results"><p class="empty">まだ計算できる測定値がありません。</p></div>
     <div class="row">
-      <button class="btn primary" id="apply" disabled>選んだ値を src に書き戻す</button>
+      <button class="btn primary" id="apply" disabled>選んだ値を params/*.yml に書き戻す</button>
       <span class="note">書き戻したら <code>make build</code> → <code>make upload</code>。値は <code>make params</code> の画面でも見える。</span>
     </div>
   </section>
@@ -420,7 +420,7 @@ document.addEventListener("click", async (event) => {
       show(e.message, true);
     }
   } else if (button.id === "apply") {
-    if (!confirm(`${chosen.size}個の値を src に書き戻します。よいですか？`)) return;
+    if (!confirm(`${chosen.size}個の値を params/*.yml に書き戻します。よいですか？`)) return;
     try {
       const answer = await post("/api/apply", { data, keys: [...chosen] });
       data = answer.data;
