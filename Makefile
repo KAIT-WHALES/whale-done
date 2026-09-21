@@ -220,6 +220,8 @@ test: params-gen
 	@./build/test_color
 	@g++ -std=gnu++17 -Wall -o build/test_rally test/test_rally.cpp
 	@./build/test_rally
+	@g++ -std=gnu++17 -Wall -o build/test_rightangle test/test_rightangle.cpp
+	@./build/test_rightangle
 	@if python3 -c "import yaml" >/dev/null 2>&1; then \
 		python3 tools/params/test_params.py 2>build/test_params.log && echo "test_params: OK" || \
 			{ cat build/test_params.log; exit 1; }; \

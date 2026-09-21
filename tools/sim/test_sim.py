@@ -81,6 +81,62 @@ class SimTest(unittest.TestCase):
                     self.assertTrue(lo - 100 <= end[1] <= hi + 100,
                                     f"{s['name']} がラリー場の外（x={end[1]:.0f}）で終わった")
 
+    def rally_right_angle(self, course):
+        """直角だけで走るラリー（src/Plans/RallyRightAngle.cpp）を走らせる。
+        app.cpp では Rally と二択なのでコメントにしてある。シミュレータの写しだけ外す。"""
+        app = (sim.ROOT / "app.cpp").read_text(encoding="utf-8")
+        app = app.replace("//kait::makeRallyRightAnglePlan", "kait::makeRallyRightAnglePlan")
+        self.assertIn("  kait::makeRallyRightAnglePlan(plan);", app,
+                      "app.cpp の makeRallyRightAnglePlan の行が変わった")
+        return sim.run(course=course, plans=["RallyRightAngle"], start="rally", max_sec=120,
+                       overrides={"app.cpp": app})
+
+    def test_rally_right_angle_reaches_the_dango(self):
+        # 直角だけで走る版も、ラリー場の右ラインから団子の青まで、L/Rどちらも走り切ること。
+        # 経路は走る前に組み立てる（表を貼り替えない）ので、Rコースでも鏡像の座標で走る。
+        for course in ("L", "R"):
+            with self.subTest(course=course):
+                result = self.rally_right_angle(course)
+                steps = {s["name"]: s for s in sim.steps_of(result)}
+                self.assertEqual(result["meta"]["end"], "台本を最後まで走った")
+                self.assertEqual(steps["7_団子の青へ"]["reason"], "青を検知")
+                # 直進はすべて「距離に到達」で終わる（時間切れの保険で打ち切られていない）
+                for st in steps.values():
+                    if st["name"].endswith("_直進") and st["name"].startswith("R"):
+                        self.assertEqual(st["reason"], "距離に到達", st["name"])
+
+    def test_rally_right_angle_turns_are_all_right_angles(self):
+        # 向き直りが必ず90度であること（鋭角な旋回が無いこと）。
+        # ログの「向き直り: 目標 N度」を拾って、基準方位からの差が90度の倍数か見る。
+        for course in ("L", "R"):
+            with self.subTest(course=course):
+                result = self.rally_right_angle(course)
+                targets = [float(m.group(1))
+                           for _, line in result["log"]
+                           for m in [re.search(r"向き直り: 目標 (-?[\d.]+)度", line)] if m]
+                self.assertGreater(len(targets), 5)
+                for deg in targets:
+                    self.assertAlmostEqual(deg / 90.0, round(deg / 90.0), places=6,
+                                           msg=f"90度の倍数でない目標角 {deg}")
+
+    def test_rally_right_angle_stays_in_the_field(self):
+        # 直進がラリー場（相撲の右ライン〜コース右端側のライン）の中で終わること。
+        # 走行の駆け引き（保険の距離で少し行き過ぎるなど）を見込んで、境界には余裕を足す。
+        for course in ("L", "R"):
+            with self.subTest(course=course):
+                result = self.rally_right_angle(course)
+                lo, hi = sim.RALLY_X_RANGE
+                if course == "R":
+                    lo, hi = sim.mirror_x(hi), sim.mirror_x(lo)
+                frames = result["frames"]
+                runs = [s for s in sim.steps_of(result)
+                        if re.fullmatch(r"R\d+_直進", s["name"]) and not s.get("skipped")]
+                self.assertTrue(runs)
+                for s in runs:
+                    end = min(frames, key=lambda f: abs(f[0] - s["end"]))
+                    self.assertTrue(lo - 100 <= end[1] <= hi + 100,
+                                    f"{s['name']} がラリー場の外（x={end[1]:.0f}）で終わった")
+
     def test_plan_fits_in_the_hub_heap(self):
         # app.cpp の台本ぜんぶが、実機のヒープ（32KB）に収まること。
         #

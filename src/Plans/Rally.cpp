@@ -269,6 +269,11 @@ void makeRallyPlan(Plan& plan) {
       .untilSec(kHandoverMaxSec);
 }
 
+// 当日のゲート配置。ほかの台本（src/Plans/RallyRightAngle.cpp）も同じ表を使う。
+const Gate* rallyGates() {
+  return kGates;
+}
+
 std::vector<RallyGateView> rallyGateViews(bool leftCourse) {
   std::vector<RallyGateView> out;
   for (int i = 0; i < 3; ++i) {

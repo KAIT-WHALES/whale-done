@@ -1,0 +1,114 @@
+# 直角だけで走るETラリーの台本（src/Plans/RallyRightAngle.cpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# src/generated/RallyRightAngle.params.hpp を作り直し、C++ 側はそれを読む。
+# ブラウザで編集するなら make params。
+#
+# いまのラリー（src/Plans/Rally.cpp / params/Rally.yml）とは別のひとそろい。
+# ゲートの配置だけは Rally.cpp 先頭の表を共有するので、当日書き換えるのはあちら1か所でよい。
+title: ETラリーの台本（直角だけ）
+file: src/Plans/RallyRightAngle.cpp
+header: src/generated/RallyRightAngle.params.hpp
+groups:
+- params:
+  - name: kLaps
+    note: |
+      周回数。デッドレコニングの誤差が積算するため、まず1周を確実に取る方針。
+      2周目以降は「黄→赤の戻り」が増えて他のゲートに引っかかる配置が増えるので、
+      増やしたら make sim の地図で必ず確かめること
+    value: 1
+- params:
+  - name: kDrivePower
+    value: 40
+- params:
+  - name: kRunOutMm
+    note: |
+      ゲートの前後で直進する距離[mm]。走行体全体が通り抜けてから曲がるために要る。
+      格子ピッチ(250mm)の1.5倍にしてあるので、曲がる場所がちょうど格子の行と行のあいだ
+      （レーン）に乗り、ゲートの脚から125mm離れる。走行体の全長より短くしないこと
+    value: 375.0
+  - name: kGateLegClearanceMm
+    note: |
+      ゲートの脚（格子点に立つコの字の柱）に、これより近づく経路は選ばない[mm]。
+      走行体の半分の幅＋余裕。ゲートの開口は250mmなので、125mm以上にすると
+      「くぐること」自体が近すぎと数えられてしまう
+    value: 110.0
+- params:
+  - name: kTurnPower
+    note: |
+      向き直りの出力。ラリーは方位のズレが距離の先で効く（1度で1000mm先が17mmずれる）ので、
+      turnTo の既定(35)より大きくして、目標の手前で減速できるようにする
+    value: 50
+  - name: kTurnToleranceDeg
+    note: |
+      向き直りの許容誤差[度]。turnTo の既定(9度)では足りない
+    value: 2.0
+- params:
+  - name: kEntryHeadingOffsetDeg
+    note: |
+      基準方位を記録するときの向き（コース図の上＝スタート側を向いていれば0、逆向きなら180）。
+      デリバリーはライントレースでスタート側を向いて終わるので0
+    value: 0.0
+  - name: kZeroRecordSec
+    note: |
+      基準方位を記録するだけの短い区間[秒]
+    value: 0.1
+- params:
+  - name: kStartXMm
+    note: |
+      ラリーの開始位置＝経路の原点のx[mm]（Lコース。コース資料の実測値。Rコースは鏡像）。
+      デリバリーの終わりは、ラリー場の右ラインにある「青エリアの前の青線」の上
+    value: 2237.3
+  - name: kStartYMm
+    note: |
+      同じくy[mm]。ponytail: これは青線（＝カラーセンサ）の位置で、経路は機体中心の位置として
+      使うので、走り出しから70mm（センサの前出し分）ぶん後ろに居ることになる。
+      Rally.cpp も同じ扱い。試走会で実測して、ずらすかどうかを決めること
+    value: 1051.8
+  - name: kFinishXMm
+    note: |
+      離脱の起点のx[mm]（Lコース）。黒線＋カラーセンサ70mmより右、かつ格子1列目より左。
+      この幅は50mmほどしかない（doc/rally.md 手順3）
+    value: 1020.0
+  - name: kFinishYMm
+    note: |
+      同じくy[mm]。団子マーカー（青1369.8・赤1119.8、直径80mm）の上で黒線を跨ぐと
+      黒を見つけられないので、青と赤の中間をねらう
+    value: 1244.8
+  - name: kRightLineXMm
+    note: |
+      離脱で戻る黒線（ET相撲の右ライン）のx[mm]。コース資料の実測値。Rコースは鏡像
+    value: 907.9
+- params:
+  - name: kRallyDeadlineSec
+    note: |
+      ラリー全体の時間切れ保険[秒]。120秒の無料時間から相撲・フィニッシュ分を引いた目測。
+      試走会で実測して差し替える
+    value: 90.0
+  - name: kMmPerSec
+    note: |
+      kDrivePowerでの走行速度の見積り[mm/秒]（untilSecの時間切れ保険を距離から見積もるのに使う）。
+      シミュレータ実測(約205)を目安に低めに設定。試走会で実測して差し替える
+    value: 180.0
+  - name: kInsuranceMarginSec
+    note: |
+      見積り時間に足す余裕[秒]
+    value: 1.0
+- params:
+  - name: kDepartureExtraMm
+    note: |
+      離脱で走る距離の上限に足す余裕[mm]。上限が無いと、誤差で線を越えたときに
+      コースの端まで走り続ける
+    value: 300.0
+  - name: kDepartureBackExtraMm
+    note: |
+      線を越えていたときに下がって探し直す距離の上限に足す余裕[mm]
+    value: 300.0
+  - name: kDepartureMaxSec
+    note: |
+      離脱の保険[秒]
+    value: 10.0
+  - name: kHandoverMaxSec
+    note: |
+      団子の青への保険[秒]
+    value: 20.0
