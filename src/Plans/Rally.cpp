@@ -81,7 +81,7 @@ constexpr int kRepeatTimes = 2;               // 合計何回くり返されて�
 // ★方位の向きの決まりごと（ここを間違えると経路が左右反転する）
 // 経路の座標は「上から見た図・Y上向き」で、headingTo() は +X（右）が -90度＝左まわりが正。
 // 走行体の robot().headingDeg は左に回すと増える＝反時計回りが正なので、符号が逆になる。
-// Rコースでは点を鏡像化してからheadingTo()を計算するため、方位の反転も自動で反映される。
+// Lコースは周回の目標方位に courseSign() を掛けて左右を反転する（Rコースはそのまま）。
 
 // ラリーの開始位置（＝経路の原点）。デリバリーの終わりは、ラリー場の右ラインにある
 // 「青エリアの前の青線」の上（doc/rally.md 手順7・doc/delivery.md）。コース資料の実測値で
@@ -110,17 +110,6 @@ constexpr bool kRallyTracePose = false;
 // power は kMinTurnPower(35) より大きくする（src/Moves.cpp のコメント参照）。
 constexpr int kTurnPower = 50;
 constexpr double kTurnToleranceDeg = 2.0;
-
-// Rコースで、周回の目標方位を左右反転するか。ここが今いちばんの未決着（doc/rally.md）。
-//   false（いま）… 実機の試走でRコースが正しく走った側。Lコースは実機で未確認。
-//   true         … 幾何とシミュレータが正しいとする側（経路の点はLコースの座標なので、
-//                  鏡像のRコースでは反転が要る）。true にすると
-//                  tools/sim/test_sim.py の test_rally_goes_into_the_grid が L/R とも通る。
-// 実機のRが false で正しいなら、同じコードで走るLコースは鏡像に走っているはず。
-// 試走会ではまずLコースを1周だけ走らせて、どちらが正しいかを決めること
-// （手順は doc/rally.md「Rコースの方位の反転」）。
-// 反転が要ると分かったら、「4_離脱_向き直り」の courseSign() 側と食い違わないかも見る。
-constexpr bool kMirrorHeadingOnRightCourse = false;
 
 // 基準方位を記録するとき走行体が向いている方向。座標はY上向きなので、コース図の上
 // （スタート側＝格子の1行目の側＝+y）を向いていれば 0、下を向いていれば 180。
@@ -257,9 +246,9 @@ void makeRallyPlan(Plan& plan) {
     // turnTo は許容誤差（kTurnToleranceDeg）の内側に入った時点で終わるため、そのまま
     // 次の直進が走り出しの向きを保つだけだとズレを引き継ぐ（doc/design/plan-guide.md）。
     // turnTo と直進の両方に同じ目標角を渡し、直進中も寄せ続けることでズレを縮める。
-    // 方位の反転は kMirrorHeadingOnRightCourse（上の「実機で合わせる値」の帯）で切り替える。
-    // ★の決まりごとと、そこに書いた未決着の経緯を読んでから触ること。
-    const float sign = (!robot().leftCourse && kMirrorHeadingOnRightCourse) ? -1.0f : 1.0f;
+    // 経路の点はRコースで実機が正しく走った向きのまま使う。Lコースは左右が逆になるので、
+    // courseSign()（L=-1 / R=+1）で目標方位を反転する。Rコースの向きは変えない。
+    const float sign = robot().courseSign();
     auto legTargetDeg = [h, sign] { return normalizeDeg(gFieldZeroDeg + sign * h); };
     turnStep.skipIf(deadlineOver)
         .turnTo(legTargetDeg, kTurnPower, kTurnToleranceDeg);
