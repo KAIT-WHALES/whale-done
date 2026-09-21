@@ -32,34 +32,16 @@ constexpr const char* kColorNames[3] = {"赤", "青", "黄"};
 // L/Rそれぞれのコース座標をそのまま使う。走行時にXを鏡像化しない。
 // ゲート配置を変更したら、ツール（make rally）を再実行して更新する。
 constexpr Point kOptimizedRoute[] = {
-  {2237.3, 1611.0},
-  {1931.0, 1611.0},
-  {1931.0, 1361.0},
-  {1931.0, 1111.0},
-  {1431.0, 1111.0},
-  {1181.0, 1111.0},
-  {1181.0, 361.0},
-  {1681.0, 361.0},
-  {1681.0, 611.0},
-  {1681.0, 1611.0},
-  {1931.0, 1611.0},
-  {1931.0, 1361.0},
-  {1931.0, 1111.0},
-  {1431.0, 1111.0},
-  {1181.0, 1111.0},
-  {1181.0, 361.0},
-  {1681.0, 361.0},
-  {1681.0, 611.0},
-  {1681.0, 1611.0},
-  {1931.0, 1611.0},
-  {1931.0, 1361.0},
-  {1931.0, 1111.0},
-  {1431.0, 1111.0},
-  {1181.0, 1111.0},
-  {1181.0, 611.0},
-  {1681.0, 611.0},
-  {1681.0, 361.0},
-  {1020.0, 361.0},
+  {2237.3, 1617.3},
+  {1932.1, 1617.3},
+  {1932.1, 1369.8},
+  {1932.1, 1119.8},
+  {1432.1, 1119.8},
+  {1182.1, 1119.8},
+  {1182.1, 619.8},
+  {1682.1, 619.8},
+  {1682.1, 369.8},
+  {1020.0, 369.8},
   {1020.0, 1244.8},
   {1020.0, 1244.8},
 };
@@ -71,9 +53,12 @@ constexpr std::size_t kOptimizedRouteCount = sizeof(kOptimizedRoute) / sizeof(kO
 // くり返す並びは「同じ点に戻ってくる」こと。戻ってこないと、続きの区間が別の場所から引かれる。
 // make rally を実行し直したら、この3つも表に合わせて書き換える
 // （合っているかは tools/sim/test_sim.py の test_rally_repeat_matches_the_route が見張る）。
+// いまの表は1周ぶん（gates.json の laps=1 / params/Rally.yml の kLaps=1）なのでくり返しは無い。
+// 下の2つは「周回を増やしたらここから何点ぶんが1周になるか」の目安で、kRepeatTimes が1の
+// あいだは使われない（test_repeat_block_is_not_followed_by_another_copy が見張る）。
 constexpr std::size_t kRepeatFromPoint = 6;   // 何番目の点から（0始まり）
 constexpr std::size_t kRepeatPointCount = 9;  // 何点ぶんが
-constexpr int kRepeatTimes = 2;               // 合計何回くり返されているか（1ならくり返しなし）
+constexpr int kRepeatTimes = 1;               // 合計何回くり返されているか（1ならくり返しなし）
 
 // ★方位の向きの決まりごと（ここを間違えると経路が左右反転する）
 // 経路の座標は「上から見た図・Y上向き」で、headingTo() は +X（右）が -90度＝左まわりが正。
@@ -223,6 +208,12 @@ void makeRallyPlan(Plan& plan) {
     // turnTo は許容誤差（kTurnToleranceDeg）の内側に入った時点で終わるため、そのまま
     // 次の直進が走り出しの向きを保つだけだとズレを引き継ぐ（doc/design/plan-guide.md）。
     // turnTo と直進の両方に同じ目標角を渡し、直進中も寄せ続けることでズレを縮める。
+    // ponytail: Rコースでも方位は反転させない（実機で確かめた結果。反転させると逆に曲がる）。
+    // 経路の点はLコースの座標なので幾何的には反転が要るはずで、シミュレータもそう振る舞う
+    // （tools/sim/test_sim.py の test_rally_goes_into_the_grid が R で落ちるのはこのため）。
+    // 実機とシミュレータのどちらかがRコースの向きを取り違えている。試走会で
+    // 「4_離脱_向き直り」（courseSign() で反転している既存の区間）も一緒に見て、
+    // 反転が要るのか要らないのかを1か所に決めること。
     auto legTargetDeg = [h] { return normalizeDeg(gFieldZeroDeg + h); };
     turnStep.skipIf(deadlineOver)
         .turnTo(legTargetDeg, kTurnPower, kTurnToleranceDeg);
@@ -278,11 +269,10 @@ void makeRallyPlan(Plan& plan) {
   // 線には直角に乗るので、なぞる前に線と平行（＝基準方位。団子の青はスタート側にある）を向く。
   // 直角のままなぞり始めると線を跨いで白へ出てしまい、その場で回り続ける。
   // ここがラリーの終了位置で、ET相撲の開始位置（makeSumoPlan はここから始まる）。
+  // 団子はコース資料でL/Rとも同じ高さ（上から青1369.8・赤1119.8・黄869.8・緑619.8）。
+  // コースの鏡像は左右だけで上下は変わらないので、青はどちらのコースでもスタート側（+y）にある。
   plan.step("5_線に沿う")
-      // Rコースは同じラインのゴール側が反対向きになる。
-      .turnTo([] {
-        return normalizeDeg(gFieldZeroDeg + (robot().leftCourse ? 0.0 : 180.0));
-      }, kTurnPower, kTurnToleranceDeg);
+      .turnTo([] { return normalizeDeg(gFieldZeroDeg); }, kTurnPower, kTurnToleranceDeg);
 
   // なぞる縁はコースで変える。線に乗った時点でカラーセンサは線の右（Rコースは左）に居るので、
   // 線へ寄る向きへ曲がる縁を選ぶ（Lコースは右エッジ。Goal.cpp とは逆なので注意）。

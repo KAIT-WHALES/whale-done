@@ -29,12 +29,12 @@ class SimTest(unittest.TestCase):
                 result = sim.run(course=course, plans=["Rally"], start="rally", max_sec=90)
                 steps = {s["name"]: s for s in sim.steps_of(result)}
                 self.assertEqual(result["meta"]["end"], "台本を最後まで走った")
-                # 離脱が「黒線を見つけて」終わること。経路の終わり（tools/rallyroute の
-                # RALLY_FINISH_MM）は黒線から110mmほどしか離れていないので、ここは短くていい。
-                # 保険（距離・時間）で終わっていたら線を見つけられていない。
-                departure = steps["4_離脱_直進"]
-                self.assertEqual(departure["reason"], "黒線を検知")
-                self.assertGreater(departure["end"] - departure["start"], 0.1)
+                # 離脱で黒線を見つけていること。経路の終わり（tools/rallyroute の
+                # RALLY_FINISH_MM）は黒線から110mmほどしか離れていないので、積もった誤差で
+                # 線を越えてしまうこともある。そのときは次の区間が下がって見つける。
+                # どちらでも見つけられていなければ、このあと団子の青まで行けない。
+                self.assertIn("黒線を検知",
+                              [steps["4_離脱_直進"]["reason"], steps["4_離脱_線を探し直す"]["reason"]])
                 self.assertEqual(steps["5_団子の青へ"]["reason"], "青を検知")
                 # kMmPerSec が実際の速さより大きすぎると、長い区間で距離に届く前に
                 # 保険（時間切れ）が働いて止まってしまう。全部の直進区間が「距離に到達」で
