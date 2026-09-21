@@ -93,6 +93,17 @@ constexpr bool kRallyTracePose = false;
 constexpr int kTurnPower = 50;
 constexpr double kTurnToleranceDeg = 2.0;
 
+// Rコースで、周回の目標方位を左右反転するか。ここが今いちばんの未決着（doc/rally.md）。
+//   false（いま）… 実機の試走でRコースが正しく走った側。Lコースは実機で未確認。
+//   true         … 幾何とシミュレータが正しいとする側（経路の点はLコースの座標なので、
+//                  鏡像のRコースでは反転が要る）。true にすると
+//                  tools/sim/test_sim.py の test_rally_goes_into_the_grid が L/R とも通る。
+// 実機のRが false で正しいなら、同じコードで走るLコースは鏡像に走っているはず。
+// 試走会ではまずLコースを1周だけ走らせて、どちらが正しいかを決めること
+// （手順は doc/rally.md「Rコースの方位の反転」）。
+// 反転が要ると分かったら、「4_離脱_向き直り」の courseSign() 側と食い違わないかも見る。
+constexpr bool kMirrorHeadingOnRightCourse = false;
+
 // 基準方位を記録するとき走行体が向いている方向。座標はY上向きなので、コース図の上
 // （スタート側＝格子の1行目の側＝+y）を向いていれば 0、下を向いていれば 180。
 // デリバリーはライントレースでスタート側を向いて終わるので 0。
@@ -228,13 +239,10 @@ void makeRallyPlan(Plan& plan) {
     // turnTo は許容誤差（kTurnToleranceDeg）の内側に入った時点で終わるため、そのまま
     // 次の直進が走り出しの向きを保つだけだとズレを引き継ぐ（doc/design/plan-guide.md）。
     // turnTo と直進の両方に同じ目標角を渡し、直進中も寄せ続けることでズレを縮める。
-    // ponytail: Rコースでも方位は反転させない（実機で確かめた結果。反転させると逆に曲がる）。
-    // 経路の点はLコースの座標なので幾何的には反転が要るはずで、シミュレータもそう振る舞う
-    // （tools/sim/test_sim.py の test_rally_goes_into_the_grid が R で落ちるのはこのため）。
-    // 実機とシミュレータのどちらかがRコースの向きを取り違えている。試走会で
-    // 「4_離脱_向き直り」（courseSign() で反転している既存の区間）も一緒に見て、
-    // 反転が要るのか要らないのかを1か所に決めること。
-    auto legTargetDeg = [h] { return normalizeDeg(gFieldZeroDeg + h); };
+    // 方位の反転は kMirrorHeadingOnRightCourse（上の「実機で合わせる値」の帯）で切り替える。
+    // ★の決まりごとと、そこに書いた未決着の経緯を読んでから触ること。
+    const float sign = (!robot().leftCourse && kMirrorHeadingOnRightCourse) ? -1.0f : 1.0f;
+    auto legTargetDeg = [h, sign] { return normalizeDeg(gFieldZeroDeg + sign * h); };
     turnStep.skipIf(deadlineOver)
         .turnTo(legTargetDeg, kTurnPower, kTurnToleranceDeg);
 
