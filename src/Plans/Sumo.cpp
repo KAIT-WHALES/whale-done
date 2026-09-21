@@ -20,6 +20,12 @@ namespace {
 // 偶数本だと最後のレーンが戻り（黒線のほう）で終わり、そのまま左ラインへ進めない。
 static_assert(kSweepLanes % 2 == 1, "kSweepLanes は奇数にすること（最後のレーンを外向きで終える）");
 
+// 掃引はバックしない（実機で下がり過ぎたため）。前端のレーンは固定なので、本数と間隔を
+// 増やすといちばん後ろのレーンが探索の原点より後ろへ出る。そうなる設定はここで弾く。
+static_assert(kSweepTopLaneMm - (kSweepLanes - 1) * kSweepLaneMm >= 0.0,
+              "いちばん後ろのレーンが探索の原点より後ろになる（掃引はバックしない）。"
+              "kSweepLaneMm を小さくするか kSweepLanes を減らすこと");
+
 // 区間をまたいで使う値はここに置く。
 double sumoZeroDeg = 0.0;  // 相撲の基準の向き（団子の青の上で、黒ラインに沿って前を向いた向き）
 bool bottleFound = false;  // ボトルを見つけた
@@ -481,20 +487,18 @@ void makeSumoPlan(Plan& plan) {
     //     ぶつかったボトルは、進む向きの側（まだ掃いていない側）へ弾かれやすいので、
     //     レーンは後ろから前へ進む順（11 → 76 → 141 → 206 → 271mm）に並べる。
     //     前端のレーンは緑エリアの手前に固定なので、レーンを増やしたぶんは後ろへ伸びる。
-    //     いちばん後ろのレーンが探索の原点より後ろになるときだけ、そこまでバックしてから掃き始める
-    //     （既定の間隔65mmでは原点の前11mmなので、バックはしない）。
+    //     いちばん後ろのレーンも探索の原点より前にあり、バックはしない（上の static_assert）。
     const Until skipSweep = [] { return !kSweepOnly && bottleFound; };
     const std::function<double()> headForward = [] { return sumoZeroDeg; };
     const std::function<double()> headOut = [side] { return sumoZeroDeg + side * 90.0; };   // 円のある側
     const std::function<double()> headBack = [side] { return sumoZeroDeg - side * 90.0; };  // 黒線のほう
+    // いちばん後ろのレーンまで前進して掃き始める（原点より前なので、下がることはない）。
     const double firstLaneMm = kSweepTopLaneMm - (kSweepLanes - 1) * kSweepLaneMm;
-    // 最初のレーンが探索の原点より後ろなら、その分だけバックして着く（前ならそのまま進む）。
-    const int firstLanePower = firstLaneMm < 0.0 ? -kSweepPower : kSweepPower;
-    const double firstLaneRunMm = std::max(0.0, std::abs(firstLaneMm) - kSweepCoastMm);
+    const double firstLaneRunMm = std::max(0.0, firstLaneMm - kSweepCoastMm);
 
     plan.step("6_掃引_最初のレーンへ")
         .skipIf(skipSweep)
-        .straightByGyro(firstLanePower, headForward)
+        .straightByGyro(kSweepPower, headForward)
         .untilMm(firstLaneRunMm);
 
     for (int lane = 1; lane <= kSweepLanes; ++lane) {
