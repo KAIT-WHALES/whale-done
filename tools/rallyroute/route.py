@@ -35,7 +35,18 @@ FIELD_HEIGHT_MM = 3630.0
 # 画像・PDFのページ座標へ直すときはこちらを使う（FIELD_HEIGHT_MM を使うと10mmずれる）。
 PAGE_HEIGHT_MM = 3640.0
 GRID_PITCH_MM = 250.0
-ROBOT_RADIUS_MM = 70.0
+# 走る向きに対する機体の半幅[mm]（params/World.yml の kBodyWidthMm 140 の半分）。
+# まっすぐ走っているあいだ、柱の横をどこまで詰められるかはこの値で決まる
+# （前後に長いぶんは進む向きなので、横には効かない）。障害物はこの半幅＋clearance で広げる。
+BODY_HALF_WIDTH_MM = 70.0
+# 経路計算で機体を広げる量[mm]。まっすぐ走るぶんには半幅で足りるので既定は半幅と同じ。
+ROBOT_RADIUS_MM = BODY_HALF_WIDTH_MM
+# その場で回ると、回転中心から機体の角まで sqrt(kBodyFrontMm^2 + (kBodyWidthMm/2)^2)
+# = sqrt(110^2 + 70^2) = 130.4mm の円を掃く。ゲートの前後で向きを変えるのはこの円が
+# 柱に触れない場所＝ run_out_mm をこれより十分大きく取ること（いまは250mm）。
+TURN_SWEEP_MM = 130.4
+# くぐるゲートの開口(250mm)のうち、回転中心が通れるのは左右の柱から機体の半幅を引いた
+# 真ん中 250-140=110mm の帯だけ。その帯だけ空けて、外は塞いでおく（gate_rects）。
 # 格子G1-1のコース内座標（左下原点・Y上向き）。格子専用の原点ではなく、
 # ゲートをコース座標へ展開するための測定値。
 # course_geometry.json の「薄灰円 Ø22.5」＝ゲートポジションの実測で、L側の左上が
@@ -83,6 +94,11 @@ class Gate:
     name: str
     first: Point
     second: Point
+    # くぐる線を、通過軸と直角の向きへずらす量[mm]。開口は250mmしかなく、機体の幅は140mmなので
+    # 左右の余裕は55mmずつしか無い。実機がいつも同じ側をこすると分かったら、こすった側と
+    # 反対へ逃がす。正の向きは横ゲート（赤・黄）が+x、縦ゲート（青）が+y（Lコースの図で右/上）。
+    # Rコースでは+xだけ鏡像にする。
+    bias: float = 0.0
 
     @property
     def center(self) -> Point:
@@ -184,7 +200,8 @@ def read_config(path: Path) -> tuple[dict, list[Gate]]:
         if not isinstance(legs, list) or len(legs) != 2:
             raise ValueError(f"gate {index}: legs must contain two GX-Y positions")
         points = [grid_point(float(p[0]), float(p[1]), left_course) for p in legs]
-        gates.append(Gate(str(raw.get("name", f"gate-{index}")), points[0], points[1]))
+        gates.append(Gate(str(raw.get("name", f"gate-{index}")), points[0], points[1],
+                          float(raw.get("bias_mm", 0.0))))
     if len(gates) != 3:
         raise ValueError("ET Rally requires exactly three gates")
     return data, gates
@@ -266,6 +283,25 @@ def gate_rect(gate: Gate, clearance: float) -> Rect:
         max(gate.first.x, gate.second.x) + clearance,
         max(gate.first.y, gate.second.y) + clearance,
     )
+
+
+def gate_rects(gate: Gate, margin: float, corridor_half: float | None = None) -> list[Rect]:
+    """ゲートの通れない矩形。
+
+    corridor_half を渡すと、2本の柱のあいだ（開口）にその半幅ぶんの通り道を空けた
+    2つの矩形にする。これからくぐるゲート（と、いま出たゲート）に使う。
+    空けないと、黒線に近いゲートでは入口・出口が自分の矩形の中に入ってしまい、
+    経路が出ない。空けた帯の外は塞いだままなので、柱の横を掠める経路も出ない。
+    """
+    x1, x2 = sorted((gate.first.x, gate.second.x))
+    y1, y2 = sorted((gate.first.y, gate.second.y))
+    if corridor_half is None:
+        return [Rect(x1 - margin, y1 - margin, x2 + margin, y2 + margin)]
+    if abs(gate.first.y - gate.second.y) <= EPS:  # 横ゲート。開口はx方向
+        return [Rect(x1 - margin, y1 - margin, x1 + corridor_half, y2 + margin),
+                Rect(x2 - corridor_half, y1 - margin, x2 + margin, y2 + margin)]
+    return [Rect(x1 - margin, y1 - margin, x2 + margin, y1 + corridor_half),
+            Rect(x1 - margin, y2 - corridor_half, x2 + margin, y2 + margin)]
 
 
 def point_inside(rect: Rect, p: Point) -> bool:
@@ -497,15 +533,17 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
     bounds = rally_field(course)
     # 機体中心がゲート柱に接触しないよう、機体半径ぶん障害物を広げる。
     obstacles = [gate_rect(gate, clearance + robot_radius) for gate in gates]
-    # いま出たゲートと、これからくぐるゲートは別扱いで、機体半径ぶんだけ広げる。
-    # gate_clearance_mm は「他のゲートを避ける余裕」なので、出入りするゲート自身にまで
-    # 効かせると、余裕を大きく取ったときに入口・出口が自分のゲートの矩形の中に入ってしまい
-    # （特に黒線に近いゲートは、run_out ぶん外へ出した点が縁で止まるので必ずそうなる）、
-    # 経路が出なくなる。
-    tight = [gate_rect(gate, robot_radius) for gate in gates]
+    # いま出たゲートと、これからくぐるゲートは、柱のあいだに機体が通る帯を空けた形にする。
+    # 塞いだままだと、黒線に近いゲートでは入口・出口（run_out ぶん外へ出した点が縁で止まる）が
+    # 自分の矩形の中に入ってしまい、経路が出ない。帯の外は塞いだままなので、
+    # 柱の横を掠める経路は出ない。
+    opened = [gate_rects(gate, clearance + robot_radius, BODY_HALF_WIDTH_MM) for gate in gates]
 
     def leg_obstacles(*relaxed: int) -> list[Rect]:
-        return [tight[i] if i in relaxed else obstacles[i] for i in range(len(gates))]
+        out = []
+        for i in range(len(gates)):
+            out.extend(opened[i] if i in relaxed else [obstacles[i]])
+        return out
     start_raw = data.get("start", {"point_mm": list(RALLY_START_MM), "heading_deg": 0})
     if "point_mm" in start_raw:
         # 座標はゲートの格子番号と同じくLコースで書く（gates.json / Rally.cpp の決まり）。
@@ -531,7 +569,10 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
     candidate_table = []
     for gate in gates:
         axis = gate.axis
-        center = gate.center
+        # くぐる線を通過軸と直角にずらす（Gate.bias）。Rコースは鏡像なので+xだけ符号を返す。
+        perpendicular = Point(axis.y * (1.0 if course == "L" else -1.0), axis.x)
+        center = Point(gate.center.x + perpendicular.x * gate.bias,
+                       gate.center.y + perpendicular.y * gate.bias)
         candidates = []
         for side in (1, -1):
             entry = Point(center.x + axis.x * run_out * side, center.y + axis.y * run_out * side)

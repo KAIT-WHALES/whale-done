@@ -134,6 +134,13 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(gui.warnings_of(self.config), [])
 
 
+def gate_pillar(config, index):
+    """ゲートの柱の位置[mm]（Lコース座標）。どの配置でもここは必ず通れない。"""
+    legs = config["gates"][index]["legs"]
+    a = route.grid_point(legs[0][0], legs[0][1], True)
+    return [a.x, a.y]
+
+
 class ComputeTest(unittest.TestCase):
     def setUp(self):
         self.config = gui.load_config()
@@ -154,15 +161,19 @@ class ComputeTest(unittest.TestCase):
                                left["segments"][0]["from_mm"][1])
 
     def test_unreachable_setting_says_why_in_japanese(self):
-        config = dict(self.config, start={"point_mm": [1806, 1486], "heading_deg": 0})
+        # 柱の真上はどの配置でも必ず通れない。配置を変えてもこのテストが効くようにする。
+        config = dict(self.config, start={"point_mm": gate_pillar(self.config, 0), "heading_deg": 0})
         with self.assertRaisesRegex(gui.GuiError, "開始位置"):
             gui.compute(config)
 
     def test_the_committed_route_matches_the_committed_gates(self):
         """Rally.cpp の kGates と kOptimizedRoute がずれていないこと。"""
         source = gui.read_source()
-        config = dict(self.config, gates=[{"name": g["name"], "legs": g["legs"]}
-                                          for g in gui.read_gates(source)])
+        # ずらし量(bias_mm)は gates.json 側にしか無いので、そこから持ってくる。
+        config = dict(self.config,
+                      gates=[{"name": g["name"], "legs": g["legs"],
+                              "bias_mm": committed.get("bias_mm", 0)}
+                             for g, committed in zip(gui.read_gates(source), self.config["gates"])])
         points = [row["to_mm"] for row in gui.optimize(config, "L")[0]]
         self.assertEqual(gui.set_route(source, points), source)
 
@@ -252,13 +263,14 @@ class SaveTest(unittest.TestCase):
         self.assertEqual(self.cpp.read_text(encoding="utf-8"), before)
 
     def test_refuses_to_write_a_setting_with_no_route(self):
-        before = self.cpp.read_text(encoding="utf-8")
-        broken = dict(self.config, start={"point_mm": [1181, 496], "heading_deg": 0})
+        before_cpp = self.cpp.read_text(encoding="utf-8")
+        before_json = self.json.read_text(encoding="utf-8")
+        broken = dict(self.config, start={"point_mm": gate_pillar(self.config, 0), "heading_deg": 0})
         with self.assertRaises(gui.GuiError):
             gui.save(broken, ["json", "cpp"])
-        self.assertEqual(self.cpp.read_text(encoding="utf-8"), before)
-        self.assertEqual(json.loads(self.json.read_text(encoding="utf-8"))["gates"][0]["legs"],
-                         [[4, 1], [5, 1]])
+        # 経路が出ないときは、どちらのファイルも書き換えない。
+        self.assertEqual(self.cpp.read_text(encoding="utf-8"), before_cpp)
+        self.assertEqual(self.json.read_text(encoding="utf-8"), before_json)
 
     def test_refuses_unknown_target(self):
         with self.assertRaises(gui.GuiError):

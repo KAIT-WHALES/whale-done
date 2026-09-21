@@ -104,14 +104,14 @@ class RallyRouteTest(unittest.TestCase):
                                route.Point(route.FIELD_WIDTH_MM - gate.second.x, gate.second.y))
                      for gate in self.gates]
         data = dict(self.config)
-        data["start"] = {"point_mm": [1000, 800], "heading_deg": 0}
+        data["start"] = {"point_mm": list(route.RALLY_START_MM), "heading_deg": 0}
         rows, summary = route.run_optimizer(data, mirrored)
         self.assertTrue(rows)
         self.assertGreater(summary["distance_mm"], 0)
 
     def test_mirrored_course_reflects_start_heading(self):
         left_data = dict(self.config)
-        left_data["start"] = {"point_mm": [1000, 800], "heading_deg": 90}
+        left_data["start"] = {"point_mm": list(route.RALLY_START_MM), "heading_deg": 90}
         left_rows, _ = route.run_optimizer(left_data, self.gates)
         data = dict(left_data, course="R")
         right_gates = [route.Gate(gate.name,
@@ -120,12 +120,16 @@ class RallyRouteTest(unittest.TestCase):
                        for gate in self.gates]
         rows, _ = route.run_optimizer(data, right_gates)
         # 開始位置はLコースで書くので、Rコースではxが折り返る（ゲート・ラリー場と同じ扱い）。
-        self.assertEqual(rows[0]["from_mm"], [route.FIELD_WIDTH_MM - 1000.0, 800.0])
+        self.assertAlmostEqual(rows[0]["from_mm"][0],
+                               route.FIELD_WIDTH_MM - route.RALLY_START_MM[0])
         self.assertEqual(rows[0]["from_mm"][1], left_rows[0]["from_mm"][1])
 
     def test_start_inside_gate_has_actionable_error(self):
+        # 柱の真上はどの配置でも必ず通れない（柱のあいだの帯だけ空いている）ので、
+        # 配置を変えてもこのテストは効く。
         data = dict(self.config)
-        data["start"] = {"point_mm": [1806, 1486], "heading_deg": 0}
+        pillar = self.gates[0].first
+        data["start"] = {"point_mm": [pillar.x, pillar.y], "heading_deg": 0}
         with self.assertRaisesRegex(ValueError, "start is inside"):
             route.run_optimizer(data, self.gates)
 
