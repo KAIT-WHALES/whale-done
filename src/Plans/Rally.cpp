@@ -58,7 +58,6 @@ constexpr Point kOptimizedRoute[] = {
   {1901.0, 391.0},
   {1901.0, 581.0},
   {1823.7, 1359.8},
-  {1823.7, 1359.8},
 };
 constexpr std::size_t kOptimizedRouteCount = sizeof(kOptimizedRoute) / sizeof(kOptimizedRoute[0]);
 
