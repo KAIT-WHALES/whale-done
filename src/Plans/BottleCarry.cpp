@@ -2,8 +2,6 @@
 //
 // 走る順番・調整値はこのファイルを上から読めば分かる。
 // 書き方の一覧は src/Plan.hpp の先頭にある。
-#include <memory>
-
 #include "Plans.hpp"
 
 namespace kait {
@@ -16,6 +14,10 @@ namespace {
 
 // 手順2で確定したボトルの色。確定しなければ None のまま（手順4はフォールバックの本数で曲がる）。
 Color bottleColor = Color::None;
+
+// ゾーンへ旋回する直前の向き。手順6の姿勢復帰で戻す先として使う。
+// 区間をまたぐ値なので台本ファイルの変数に置く（AGENTS.md・src/Plan.hpp）。
+double preTurnDeg = 0.0;
 
 // ボトルの色から、曲がるべき青線の本数目を決める。
 // 判別失敗（None・黒・白・緑）はデリバリー1点狙いで黄と同じ2本目に倒す。
@@ -46,15 +48,12 @@ int deliveryBlueLineCount() {
 
 void makeBottleCarryPlan(Plan& plan) {
   // Lコース=-1 / Rコース=+1。ドロップゾーンへ曲がる向きに掛ける。
-  const double side = robot().courseSign();
+  const float side = robot().courseSign();
 
   // なぞるエッジ。走り出しはLコースが左エッジ、Rコースが右エッジ。
   const Edge startEdge = (side == 1.0) ? Edge::Left : Edge::Right;
   // 1本目の青線を越えたら、そこから先は反対側のエッジをなぞる。
   const Edge flippedEdge = (startEdge == Edge::Left) ? Edge::Right : Edge::Left;
-
-  // ゾーンへ旋回する直前の向き。姿勢復帰(6)で戻す先として使う。
-  auto preTurnDeg = std::make_shared<double>(0.0);
 
   // アームを上げる前に止まり、ライントレースの慣性を抜く。
   plan.step("アーム上げ前に慣性を抜く")
@@ -123,8 +122,8 @@ void makeBottleCarryPlan(Plan& plan) {
   //    運搬(4)のライントレースでどれだけ曲がっていても、そのときの向きから
   //    見た相対90度で曲がる（絶対角度の90度ではない）。
   plan.step("5_ゾーンへ旋回")
-      .onStart([preTurnDeg] { *preTurnDeg = robot().headingDeg; })
-      .turnTo([preTurnDeg, side] { return normalizeDeg(*preTurnDeg + side * kZoneTurnDeg); },
+      .onStart([] { preTurnDeg = robot().headingDeg; })
+      .turnTo([side] { return normalizeDeg(preTurnDeg + side * kZoneTurnDeg); },
               kZoneTurnPower);
 
   // 6. ボトルを置く位置まで前進する。
@@ -157,7 +156,7 @@ void makeBottleCarryPlan(Plan& plan) {
   // 8. 線の向き（運搬してきた向き＝スタート側）へ向き直す。9はライントレースで
   //    青線を抜けて終わるので、その走り出しの姿勢を作る。
   plan.step("8_姿勢復帰")
-      .turnTo([preTurnDeg] { return *preTurnDeg; }, kFinishTurnPower);
+      .turnTo([] { return preTurnDeg; }, kFinishTurnPower);
 
   // 9. どの色のゾーンへ運んだあとでも、青エリアの前の青線（kBlueLineCount本目）を
   //    スタート側（コースの上＝運搬してきた向き）へライントレースで抜けたところで終わる。

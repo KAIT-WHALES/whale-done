@@ -29,7 +29,7 @@ GRID_PITCH_MM = 250.0
 ROBOT_RADIUS_MM = 70.0
 # 格子G1-1のコース内座標（左下原点・Y上向き）。格子専用の原点ではなく、
 # ゲートをコース座標へ展開するための測定値。
-COURSE_GRID_ORIGIN_MM = {"L": (1056.0, 1486.0), "R": (674.0, 1486.0)}
+COURSE_GRID_ORIGIN_MM = {"L": (1056.0, 1486.0), "R": (1056.0, 1486.0)}
 # ラリーの開始位置（デリバリーの終わり）。ラリー場の右ラインの「青エリアの前の青線」の上で、
 # スタート側（+y）を向いている。src/Plans/Rally.cpp の kStartPointL と同じ値にすること。
 RALLY_START_MM = (2237.3, 1051.8)
@@ -121,7 +121,10 @@ def grid_point(gx: float, gy: float, left_course: bool) -> Point:
     # GX-Yをコース左下原点の実座標へ展開する。
     course = "L" if left_course else "R"
     ox, oy = COURSE_GRID_ORIGIN_MM[course]
-    return Point(ox + (gx - 1.0) * GRID_PITCH_MM,
+    x = ox + (gx - 1.0) * GRID_PITCH_MM
+    if course == "R":
+        x = FIELD_WIDTH_MM - x
+    return Point(x,
                  oy - (gy - 1.0) * GRID_PITCH_MM)
 
 
@@ -394,10 +397,9 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
     rows = make_rows(start, initial_heading, best[3])
     finish_distance = 0.0
     if finish is not None:
-        # 全ゲート通過後の終了位置へ向かうので、ゲートは障害物として扱わない。
-        # 機体半径を考慮すると最後のゲートの安全矩形に終了マーカーが重なるため、
-        # ここでもゲートを避けると終了位置へ到達不能になる。
-        finish_distance, finish_path = shortest_path(best[0], finish, [], bounds)
+        # 通過後もゴールへ戻る線分がゲート外周に接触し得るため、
+        # 終了位置への経路でも全ゲートを機体半径込みで避ける。
+        finish_distance, finish_path = shortest_path(best[0], finish, obstacles, bounds)
         rows.extend(make_point_rows(best[0], heading(best[0], finish_path[0]) if len(finish_path) > 1 else best[1],
                         finish_path, best[3][-1].lap if best[3] else laps, 0,
                         len(rows), sum(row["distance_mm"] for row in rows)))

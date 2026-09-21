@@ -36,6 +36,7 @@ class RallyRouteTest(unittest.TestCase):
         self.assertEqual(rows[0]["from_mm"], list(route.RALLY_START_MM))
 
         data = dict(self.config)
+        data["finish"] = None
         data["course"] = "R"
         rows, _ = route.run_optimizer(data, self.gates)
         self.assertEqual(rows[0]["from_mm"], list(route.RALLY_START_MM))
@@ -75,7 +76,7 @@ class RallyRouteTest(unittest.TestCase):
 
     def test_start_inside_gate_has_actionable_error(self):
         data = dict(self.config)
-        data["start"] = {"point_mm": [1431, 496], "heading_deg": 0}
+        data["start"] = {"point_mm": [1806, 1486], "heading_deg": 0}
         with self.assertRaisesRegex(ValueError, "start is inside"):
             route.run_optimizer(data, self.gates)
 
@@ -100,6 +101,7 @@ class RallyRouteTest(unittest.TestCase):
     def test_gate_next_to_another_gate_column_has_a_route(self):
         # 赤(G1-5〜G2-5)と黄(G1-2〜G2-2)のように、同じ列に2つ並ぶ配置でも経路が出ること。
         data = dict(self.config)
+        data["finish"] = None
         gates = [route.Gate("赤", route.grid_point(1, 5, True), route.grid_point(2, 5, True)),
                  route.Gate("青", route.grid_point(5, 3, True), route.grid_point(5, 4, True)),
                  route.Gate("黄", route.grid_point(1, 2, True), route.grid_point(2, 2, True))]

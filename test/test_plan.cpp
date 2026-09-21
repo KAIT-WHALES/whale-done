@@ -123,6 +123,75 @@ void testUntilDegUsesAbsolute() {
   assert(plan.finished());
 }
 
+// repeatFrom は印から後ろを合計n回走る
+void testRepeatFrom() {
+  reset();
+  kait::Plan plan;
+  plan.step("前").move([] { trace += "z"; }).untilMm(1.0);
+  const std::size_t mark = plan.mark();
+  plan.step("A").move([] { trace += "a"; }).untilMm(1.0);
+  plan.step("B").move([] { trace += "b"; }).untilMm(1.0);
+  plan.repeatFrom(mark, 3);
+  plan.step("後").move([] { trace += "y"; }).untilMm(1.0);
+
+  // 区間ごとに1周期走らせて、終了条件を成立させて次へ送る
+  for (int i = 0; i < 20 && !plan.finished(); ++i) {
+    kait::robot().stepMm = 0.0;
+    plan.tick();         // 開始して1周期
+    kait::robot().stepMm = 1.0;
+    plan.tick();         // 終了条件が成立
+  }
+  assert(plan.finished());
+  assert(trace == "zabababy");  // 前 → (A B)×3 → 後
+}
+
+// くり返しの最後の区間が飛ばされたら、戻らずに先へ進む（期限切れで抜ける）
+void testRepeatIsLeftWhenSkipped() {
+  reset();
+  bool giveUp = false;
+  kait::Plan plan;
+  const std::size_t mark = plan.mark();
+  plan.step("A").move([] { trace += "a"; }).untilMm(1.0);
+  plan.step("B").skipIf([&giveUp] { return giveUp; }).move([] { trace += "b"; }).untilMm(1.0);
+  plan.repeatFrom(mark, 99);
+  plan.step("後").move([] { trace += "y"; }).untilMm(1.0);
+
+  for (int i = 0; i < 6 && !plan.finished(); ++i) {
+    kait::robot().stepMm = 0.0;
+    plan.tick();
+    kait::robot().stepMm = 1.0;
+    plan.tick();
+  }
+  assert(trace == "ababab");  // 3周ぶん走った（1区間につき2周期）
+  giveUp = true;            // ここから B は飛ばされる
+  for (int i = 0; i < 6 && !plan.finished(); ++i) {
+    kait::robot().stepMm = 0.0;
+    plan.tick();
+    kait::robot().stepMm = 1.0;
+    plan.tick();
+  }
+  assert(plan.finished());
+  assert(trace == "abababay");  // Aを走り、Bが飛ばされ、くり返さずに後へ抜ける
+}
+
+// 回数が1以下ならくり返さない
+void testRepeatOnceIsNoLoop() {
+  reset();
+  kait::Plan plan;
+  const std::size_t mark = plan.mark();
+  plan.step("A").move([] { trace += "a"; }).untilMm(1.0);
+  plan.repeatFrom(mark, 1);
+
+  for (int i = 0; i < 4 && !plan.finished(); ++i) {
+    kait::robot().stepMm = 0.0;
+    plan.tick();
+    kait::robot().stepMm = 1.0;
+    plan.tick();
+  }
+  assert(plan.finished());
+  assert(trace == "a");
+}
+
 }  // namespace
 
 int main() {
@@ -132,6 +201,9 @@ int main() {
   testStepWithoutConditionIsSkipped();
   testOnStartAndWatch();
   testUntilDegUsesAbsolute();
+  testRepeatFrom();
+  testRepeatIsLeftWhenSkipped();
+  testRepeatOnceIsNoLoop();
   std::printf("test_plan: OK\n");
   return 0;
 }

@@ -74,7 +74,10 @@ struct Robot {
   bool onBlackLine();  // 黒線の上にいるか（黒と白の中間 targetBrightness より暗い）
   // Lコース=-1 / Rコース=+1。フィールドはLとRで線対称なので、向きにこの符号を掛けるだけで
   // 両コースに対応できる。
-  double courseSign() const { return leftCourse ? -1.0 : 1.0; }
+  // 戻り値が float なのは、台本が `const float side = robot().courseSign();` として
+  // ラムダに捕まえるため。±1 は float で厳密だが、double のまま捕まえると実機の
+  // std::function に収まらない（src/Plan.hpp の CaptureLimit）。
+  float courseSign() const { return leftCourse ? -1.0f : 1.0f; }
 
   // いま入っている誤差の補正倍率（params/Robot.yml の kDistanceScale / kHeadingScale）。
   // 誤差の測定（src/Plans/Calib.cpp）が「どの倍率で測ったログか」を残すのに使う。

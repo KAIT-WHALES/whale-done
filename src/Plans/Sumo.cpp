@@ -112,7 +112,7 @@ bool touchedLine() {
 void makeSumoPlan(Plan& plan) {
   // Lコース=-1 / Rコース=+1。フィールドがLコースと線対称なので、
   // 向きにこの符号を掛けるだけで両コースに対応できる。
-  const double side = robot().courseSign();
+  const float side = robot().courseSign();
 
   // 探索はLコースなら左まわり、Rコースなら右まわり（.spin は +で右まわり）
   const int scanPower = robot().leftCourse ? kScanPower : -kScanPower;

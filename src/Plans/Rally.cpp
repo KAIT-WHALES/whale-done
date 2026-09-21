@@ -13,9 +13,9 @@ namespace kait {
 // 通過順（赤→青→黄）は規約で固定なので、表の並び順が通過順。色・向きは持たない
 // （y1==y2なら横ゲート、x1==x2なら縦ゲートと座標から決まる）。
 constexpr Gate kGates[3] = {
-    /* 1番目 赤(横) */ {2, 5, 3, 5},
-    /* 2番目 青(縦) */ {5, 3, 5, 4},
-    /* 3番目 黄(横) */ {1, 2, 2, 2},
+    /* 1番目 赤(横) */ {4, 1, 5, 1},
+    /* 2番目 青(縦) */ {2, 2, 2, 3},
+    /* 3番目 黄(横) */ {3, 5, 4, 5},
 };
 
 namespace {
@@ -26,31 +26,56 @@ constexpr const char* kColorNames[3] = {"赤", "青", "黄"};
 // tools/rallyroute の出力をコース左下原点の座標[mm]で貼り付ける（Y上向き）。
 // 開始位置（kStartPointL）は書かず、その次の点から並べる。台本は「前の点→次の点」で
 // 向きと距離を出すので、ツール側の開始位置が kStartPointL と違うと1区間目だけ狂う。
-// 座標は常にLコースのもの。Rコースは courseSign() で鏡像にする（★の決まりごと）。
+// L/Rそれぞれのコース座標をそのまま使う。走行時にXを鏡像化しない。
 // ゲート配置を変更したら、ツール（make rally）を再実行して更新する。
 constexpr Point kOptimizedRoute[] = {
-  {2151.0, 1081.0},
-  {1961.0, 1081.0},
-  {1431.0, 611.0},
-  {1431.0, 361.0},
-  {1651.0, 391.0},
-  {2151.0, 641.0},
-  {2181.0, 861.0},
-  {1931.0, 861.0},
+  {1711.0, 1581.0},
+  {1931.0, 1611.0},
+  {1931.0, 1361.0},
+  {1431.0, 1111.0},
   {1181.0, 1111.0},
-  {1181.0, 1361.0},
-  {1020.0, 1244.8},
-  {1020.0, 1244.8},
+  {1211.0, 891.0},
+  {1461.0, 391.0},
+  {1681.0, 361.0},
+  {1681.0, 611.0},
+  {1931.0, 1361.0},
+  {1931.0, 1611.0},
+  {1711.0, 1581.0},
+  {1431.0, 1111.0},
+  {1181.0, 1111.0},
+  {1211.0, 891.0},
+  {1461.0, 391.0},
+  {1681.0, 361.0},
+  {1681.0, 611.0},
+  {1931.0, 1361.0},
+  {1931.0, 1611.0},
+  {1711.0, 1581.0},
+  {1431.0, 1111.0},
+  {1181.0, 1111.0},
+  {1211.0, 891.0},
+  {1681.0, 611.0},
+  {1681.0, 361.0},
+  {1901.0, 391.0},
+  {1901.0, 581.0},
+  {1823.7, 1359.8},
+  {1823.7, 1359.8},
 };
 constexpr std::size_t kOptimizedRouteCount = sizeof(kOptimizedRoute) / sizeof(kOptimizedRoute[0]);
+
+// 上の表には、同じ点の並びがそのまま何回か続くところがある（ツールが周回ぶんを
+// 展開して出すため）。そこは1回ぶんだけ区間にして、残りは Plan にくり返してもらう
+// （区間の数はそのまま実機のヒープに効く。doc/design/memory.md）。
+// くり返す並びは「同じ点に戻ってくる」こと。戻ってこないと、続きの区間が別の場所から引かれる。
+// make rally を実行し直したら、この3つも表に合わせて書き換える
+// （合っているかは tools/sim/test_sim.py の test_rally_repeat_matches_the_route が見張る）。
+constexpr std::size_t kRepeatFromPoint = 4;   // 何番目の点から（0始まり）
+constexpr std::size_t kRepeatPointCount = 9;  // 何点ぶんが
+constexpr int kRepeatTimes = 2;               // 合計何回くり返されているか（1ならくり返しなし）
 
 // ★方位の向きの決まりごと（ここを間違えると経路が左右反転する）
 // 経路の座標は「上から見た図・Y上向き」で、headingTo() は +X（右）が -90度＝左まわりが正。
 // 走行体の robot().headingDeg は左に回すと増える＝反時計回りが正なので、符号が逆になる。
-// さらにRコースはLコースの鏡像で、同じ経路を走ると向きが左右反転する。
-// この2つをまとめると、経路の方位hに対する turnTo の目標は
-//   gFieldZeroDeg + courseSign() * h     （courseSign() は L=-1 / R=+1）
-// になる。経路の配列は常にLコースの座標で持ち、Rコースはこの符号だけで鏡像になる。
+// Rコースでは点を鏡像化してからheadingTo()を計算するため、方位の反転も自動で反映される。
 
 // ラリーの開始位置（＝経路の原点）。デリバリーの終わりは、ラリー場の右ラインにある
 // 「青エリアの前の青線」の上（doc/rally.md 手順7・doc/delivery.md）。コース資料の実測値で
@@ -65,6 +90,11 @@ constexpr double kRightLineXMm = 907.9;
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
 constexpr int kDrivePower = 40;
 constexpr double kMinLegMm = 1.0;  // これより短い区間は作らない（同じ点が続いたとき）
+// 区間開始時に予定値と実測値を1行だけ出す。試走会で誤差を見るとき true にする。
+// true のあいだは区間ごとに .onStart() が1つ増え、捕獲（点・距離・方位で約40バイト）と
+// 走り方が使う onStart との連結ぶんをヒープから取る（src/Plan.hpp の CaptureLimit）。
+// false なら .onStart() ごと付かないので、まったく取らない。
+constexpr bool kRallyTracePose = false;
 
 // 向き直りの精度。ラリーは方位のズレがそのまま距離の先で効く（1度で1000mm先が17mmずれる）ので、
 // turnTo の既定（許容9度・power35）では足りない。許容を詰めて、目標の手前で減速できるよう
@@ -108,6 +138,11 @@ constexpr double kDepartureBackExtraMm = 300.0;
 constexpr double kHandoverMaxSec = 20.0;   // 5.団子の青へ の保険
 // ═════════════════════════════════════════════════════════════════
 
+// 区間名の置き場。Step は名前を const char* のまま持つ（src/Plan.hpp）ので、
+// 実行中ずっと生きているところに置く必要がある。区間ごとに std::string を持たせると
+// そのぶん実機のヒープを食う。周回ぶんを展開するこの台本では数が多いので効く。
+char gStepNames[kOptimizedRouteCount * 2][16];
+
 double gFieldZeroDeg = 0.0;  // 基準方位。ラリー場に入った直後に記録する
 
 double insuranceSec(double mm) {
@@ -139,9 +174,24 @@ void makeRallyPlan(Plan& plan) {
   const Point start = kStartPointL;
 
   Point prev = start;
+  std::size_t lapMark = 0;  // くり返しの「ここから」
   for (std::size_t i = 0; i < kOptimizedRouteCount; ++i) {
+    if constexpr (kRepeatTimes > 1) {
+      if (i == kRepeatFromPoint) {
+        lapMark = plan.mark();
+      } else if (i == kRepeatFromPoint + kRepeatPointCount) {
+        // 1回ぶんを並べ終えた。残りは Plan にくり返してもらい、同じ並びの点は読み飛ばす。
+        // 並びは同じ点に戻ってくるので、prev はそのままでよい。
+        plan.repeatFrom(lapMark, kRepeatTimes);
+        i += kRepeatPointCount * (kRepeatTimes - 1) - 1;  // ループの ++i ぶんを引く
+        continue;
+      }
+    }
+
     const Point routePoint = kOptimizedRoute[i];
-    const double h = headingTo(prev, routePoint);
+    // 方位は float で持つ。ラムダに double を捕まえると実機の std::function に収まらず、
+    // 区間ごとにヒープのかたまりが1つ増える（src/Plan.hpp の CaptureLimit）。
+    const float h = static_cast<float>(headingTo(prev, routePoint));
     const double d = distanceTo(prev, routePoint);
     // 同じ点が続くとき（ツールが終点の向きぶんに出す重複など）は区間を作らない。
     // 距離0の区間は headingTo が 0 を返すので、意味の無い向き直りが入ってしまう。
@@ -150,17 +200,26 @@ void makeRallyPlan(Plan& plan) {
     }
     prev = routePoint;
 
-    char turnName[48];
-    std::snprintf(turnName, sizeof(turnName), "R1_最適経路_%zu_向き", i + 1);
+    char* turnName = gStepNames[i * 2];
+    std::snprintf(turnName, sizeof(gStepNames[0]), "R%zu_向き", i + 1);
 
     // 期限を過ぎたらこの2区間ごと飛ばす。残りの周回が飛んで4の離脱へ落ちる。
-    plan.step(turnName)
-        .skipIf(deadlineOver)
-        .turnTo([h] { return normalizeDeg(gFieldZeroDeg + robot().courseSign() * h); },
+    Step& turnStep = plan.step(turnName);
+    if constexpr (kRallyTracePose) {
+      turnStep.onStart([i, routePoint, h, d] {
+        robot().print("RALLY pose[%u] target=(%.1f,%.1f) d=%.1f h=%.1f "
+                      "travel=%.1f heading=%.1f rotated=%.1f enc=(%d,%d)\n",
+                      static_cast<unsigned>(i + 1), routePoint.x, routePoint.y, d, h,
+                      robot().travelledMm, robot().headingDeg, robot().rotatedDeg,
+                      robot().motor.getLeftEncoder(), robot().motor.getRightEncoder());
+      });
+    }
+    turnStep.skipIf(deadlineOver)
+        .turnTo([h] { return normalizeDeg(gFieldZeroDeg + h); },
                 kTurnPower, kTurnToleranceDeg);
 
-    char straightName[48];
-    std::snprintf(straightName, sizeof(straightName), "R1_最適経路_%zu_直進", i + 1);
+    char* straightName = gStepNames[i * 2 + 1];
+    std::snprintf(straightName, sizeof(gStepNames[0]), "R%zu_直進", i + 1);
     plan.step(straightName)
       .skipIf(deadlineOver)
       .straight(kDrivePower)
@@ -199,7 +258,10 @@ void makeRallyPlan(Plan& plan) {
   // 直角のままなぞり始めると線を跨いで白へ出てしまい、その場で回り続ける。
   // ここがラリーの終了位置で、ET相撲の開始位置（makeSumoPlan はここから始まる）。
   plan.step("5_線に沿う")
-      .turnTo([] { return gFieldZeroDeg; }, kTurnPower, kTurnToleranceDeg);
+      // Rコースは同じラインのゴール側が反対向きになる。
+      .turnTo([] {
+        return normalizeDeg(gFieldZeroDeg + (robot().leftCourse ? 0.0 : 180.0));
+      }, kTurnPower, kTurnToleranceDeg);
 
   // なぞる縁はコースで変える。線に乗った時点でカラーセンサは線の右（Rコースは左）に居るので、
   // 線へ寄る向きへ曲がる縁を選ぶ（Lコースは右エッジ。Goal.cpp とは逆なので注意）。

@@ -37,8 +37,8 @@ int main() {
   assert(nearlyPoint(gridToMm(5, 5, true), {2056, 486}));
 
   // Rコースもコース左下原点（G1-1=(674,1486)）。
-  assert(nearlyPoint(gridToMm(1, 1, false), {674, 1486}));
-  assert(nearlyPoint(gridToMm(5, 1, false), {1674, 1486}));
+  assert(nearlyPoint(gridToMm(1, 1, false), {1674, 1486}));
+  assert(nearlyPoint(gridToMm(5, 1, false), {674, 1486}));
 
   // 斜め隣は250√2 ≈ 353.55mm
   assert(nearly(distanceTo(gridToMm(1, 1, true), gridToMm(2, 2, true)), 353.55, 0.01));
@@ -88,9 +88,10 @@ int main() {
   assert(nearlyPoint(route[0], {1431, 286}));
   assert(nearlyPoint(route[1], {1431, 686}));
 
-  // Rコースは格子の原点が変わる（G1-1のxが1056→674）。ゲート1の中心xは1431→1049。
+  // Rコースは格子番号の原点をLと同じにして、xだけコース幅で折り返す（gridToMm）。
+  // ゲート1の中心xは 1431 → 2730-1431 = 1299。yは折り返さないので入口は同じ286。
   const std::vector<Point> routeR = buildRoute(gates, kLaps, start, /*leftCourse=*/false, kRunOutMm);
-  assert(nearlyPoint(routeR[0], {1049, 286}));
+  assert(nearlyPoint(routeR[0], {kait::kFieldWidthMm - 1431, 286}));
 
   std::printf("test_rally: OK\n");
   return 0;
