@@ -229,7 +229,8 @@ class SaveTest(unittest.TestCase):
             setattr(gui, name, value)
             self.addCleanup(setattr, gui, name, original)
         self.config = gui.normalize_config(
-            dict(gui.load_config(), gates=gates(([1, 5], [2, 5]), ([5, 3], [5, 4]), ([1, 2], [2, 2]))))
+            dict(gui.load_config(), finish=None,
+                 gates=gates(([1, 5], [2, 5]), ([5, 3], [5, 4]), ([1, 2], [2, 2]))))
 
     def test_writes_both_files(self):
         saved = gui.save(self.config, ["json", "cpp"])

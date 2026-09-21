@@ -394,10 +394,9 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
     rows = make_rows(start, initial_heading, best[3])
     finish_distance = 0.0
     if finish is not None:
-        # 最後に通過したゲートだけは通過済みとして除外する。
-        # それ以外のゲートは、終了位置へ向かう途中でも機体半径込みで避ける。
-        finish_obstacles = obstacles[:-1] if obstacles else []
-        finish_distance, finish_path = shortest_path(best[0], finish, finish_obstacles, bounds)
+        # 通過後もゴールへ戻る線分がゲート外周に接触し得るため、
+        # 終了位置への経路でも全ゲートを機体半径込みで避ける。
+        finish_distance, finish_path = shortest_path(best[0], finish, obstacles, bounds)
         rows.extend(make_point_rows(best[0], heading(best[0], finish_path[0]) if len(finish_path) > 1 else best[1],
                         finish_path, best[3][-1].lap if best[3] else laps, 0,
                         len(rows), sum(row["distance_mm"] for row in rows)))
