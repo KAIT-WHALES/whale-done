@@ -68,6 +68,21 @@ namespace kait {
 //     .turnTo() には「5秒たっても着かなければあきらめる」保険も自動でつく。
 //   ※ 区間が終わるとアームはその角度で保持される（次の区間で走っても下がらない）。
 //
+// ---- 同じ並びをくり返す --------------------------------------------------
+//   同じ区間の並びを何周も走るとき、その回数ぶん並べ直さなくてよい。
+//
+//     const std::size_t しるし = plan.mark();   ← ここから
+//     plan.step("1_向き").turnTo(...);
+//     plan.step("2_直進").straight(40).untilMm(500);
+//     plan.repeatFrom(しるし, 3);               ← ここまでを合計3回走る
+//
+//   区間の数はそのまま実機のヒープに効く（doc/design/memory.md）ので、周回ぶんを
+//   並べて展開すると足りなくなる。くり返しなら1周ぶんの区間で済む。
+//   ※ 戻るのは「最後の区間を走り切ったとき」だけ。.skipIf() で飛ばされて終わりまで
+//     来たときは戻らないので、期限切れのときはくり返しから抜けられる。
+//   ※ くり返す区間は2周目も同じ実体を使う。区間をまたいで覚えておきたい値は
+//     .onStart() で毎回入れ直すこと（src/Moves.cpp の走り方はそうなっている）。
+//
 // ---- そのほか -----------------------------------------------------------
 //   .onStart([]{ ... })   区間の開始時に1回だけ実行する
 //   .watch([]{ ... })     毎周期実行する（センサの記録など）
@@ -258,13 +273,26 @@ class Plan {
   // 区間を1つ足して、その設定用の参照を返す。
   Step& step(const char* name);
 
+  // いまの位置に印をつけて返す（くり返しの「ここから」）。
+  std::size_t mark() const { return steps_.size(); }
+  // 印から後ろに並べた区間を、合計 times 回走る。1以下なら何もしない。
+  void repeatFrom(std::size_t mark, int times);
+
   void tick();  // 周期タスクから毎回呼ぶ
   bool finished() const { return index_ >= steps_.size(); }
   void clear();
 
  private:
+  // くり返し。end まで走り切ったら begin へ戻る、を remaining 回だけ。
+  struct Repeat {
+    std::size_t begin;
+    std::size_t end;
+    int remaining;
+  };
+
   // step() が返す参照が後から無効にならないよう、要素が動かない deque で持つ。
   std::deque<Step> steps_;
+  std::vector<Repeat> repeats_;
   std::size_t index_ {0};
   bool started_ {false};
 };

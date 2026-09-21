@@ -58,8 +58,19 @@ constexpr Point kOptimizedRoute[] = {
   {1901.0, 391.0},
   {1901.0, 581.0},
   {1823.7, 1359.8},
+  {1823.7, 1359.8},
 };
 constexpr std::size_t kOptimizedRouteCount = sizeof(kOptimizedRoute) / sizeof(kOptimizedRoute[0]);
+
+// 上の表には、同じ点の並びがそのまま何回か続くところがある（ツールが周回ぶんを
+// 展開して出すため）。そこは1回ぶんだけ区間にして、残りは Plan にくり返してもらう
+// （区間の数はそのまま実機のヒープに効く。doc/design/memory.md）。
+// くり返す並びは「同じ点に戻ってくる」こと。戻ってこないと、続きの区間が別の場所から引かれる。
+// make rally を実行し直したら、この3つも表に合わせて書き換える
+// （合っているかは tools/sim/test_sim.py の test_rally_repeat_matches_the_route が見張る）。
+constexpr std::size_t kRepeatFromPoint = 4;   // 何番目の点から（0始まり）
+constexpr std::size_t kRepeatPointCount = 9;  // 何点ぶんが
+constexpr int kRepeatTimes = 2;               // 合計何回くり返されているか（1ならくり返しなし）
 
 // ★方位の向きの決まりごと（ここを間違えると経路が左右反転する）
 // 経路の座標は「上から見た図・Y上向き」で、headingTo() は +X（右）が -90度＝左まわりが正。
@@ -160,7 +171,20 @@ void makeRallyPlan(Plan& plan) {
   const Point start = kStartPointL;
 
   Point prev = start;
+  std::size_t lapMark = 0;  // くり返しの「ここから」
   for (std::size_t i = 0; i < kOptimizedRouteCount; ++i) {
+    if constexpr (kRepeatTimes > 1) {
+      if (i == kRepeatFromPoint) {
+        lapMark = plan.mark();
+      } else if (i == kRepeatFromPoint + kRepeatPointCount) {
+        // 1回ぶんを並べ終えた。残りは Plan にくり返してもらい、同じ並びの点は読み飛ばす。
+        // 並びは同じ点に戻ってくるので、prev はそのままでよい。
+        plan.repeatFrom(lapMark, kRepeatTimes);
+        i += kRepeatPointCount * (kRepeatTimes - 1) - 1;  // ループの ++i ぶんを引く
+        continue;
+      }
+    }
+
     const Point routePoint = kOptimizedRoute[i];
     // 方位は float で持つ。ラムダに double を捕まえると実機の std::function に収まらず、
     // 区間ごとにヒープのかたまりが1つ増える（src/Plan.hpp の CaptureLimit）。

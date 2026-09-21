@@ -127,8 +127,16 @@ Step& Plan::step(const char* name) {
   return steps_.back();
 }
 
+void Plan::repeatFrom(std::size_t mark, int times) {
+  if (times <= 1 || mark >= steps_.size()) {
+    return;
+  }
+  repeats_.push_back(Repeat{mark, steps_.size(), times - 1});
+}
+
 void Plan::clear() {
   steps_.clear();
+  repeats_.clear();
   index_ = 0;
   started_ = false;
 }
@@ -178,6 +186,17 @@ void Plan::tick() {
   robot().print("[%s] 終了: %s\n", current.name(), reason);
   ++index_;
   started_ = false;
+
+  // くり返しの終わりまで走り切ったら、印へ戻る。
+  // 飛ばされて終わりまで来たときはここを通らないので、.skipIf() でくり返しから抜けられる。
+  for (Repeat& repeat : repeats_) {
+    if (repeat.remaining > 0 && index_ == repeat.end) {
+      --repeat.remaining;
+      index_ = repeat.begin;
+      robot().print("[くり返し] 先頭へ戻る（残り%d回）\n", repeat.remaining);
+      break;
+    }
+  }
 }
 
 }  // namespace kait

@@ -111,6 +111,52 @@ class SimTest(unittest.TestCase):
         self.assertEqual(sim.app_plans(out), ["Sumo"])
 
 
+class RallyRepeatTest(unittest.TestCase):
+    """src/Plans/Rally.cpp の kRepeat* が、実際の経路表の繰り返しと合っていること。
+
+    台本はここを信じて「1回ぶんだけ区間にして、あとは Plan.repeatFrom() にくり返してもらう」。
+    make rally を実行し直して経路だけ貼り替えると、ここがずれて走る場所が変わってしまう。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        src = (HERE.parent.parent / "src/Plans/Rally.cpp").read_text(encoding="utf-8")
+        body = re.search(r"kOptimizedRoute\[\] = \{\n(.*?)\n\};", src, re.S).group(1)
+        cls.points = [tuple(map(float, re.findall(r"-?\d+\.?\d*", line)))
+                      for line in body.split("\n") if line.strip()]
+        def value(name):
+            return int(re.search(rf"constexpr \w+[\w:]* {name} = (\d+)", src).group(1))
+        cls.begin = value("kRepeatFromPoint")
+        cls.count = value("kRepeatPointCount")
+        cls.times = value("kRepeatTimes")
+
+    def test_repeat_block_really_repeats(self):
+        if self.times <= 1:
+            return
+        block = self.points[self.begin:self.begin + self.count]
+        self.assertEqual(len(block), self.count, "kRepeatPointCount が経路表からはみ出している")
+        for n in range(1, self.times):
+            at = self.begin + n * self.count
+            self.assertEqual(self.points[at:at + self.count], block,
+                             f"{n + 1}回目の並び（点{at}〜）が1回目と違う。"
+                             "make rally をやり直したら kRepeat* も書き換えること")
+
+    def test_repeat_block_returns_to_where_it_started(self):
+        # くり返す並びは同じ点に戻ってくること。戻ってこないと、続きの区間が別の場所から引かれる。
+        if self.times <= 1:
+            return
+        self.assertGreater(self.begin, 0, "経路の先頭からはくり返せない")
+        self.assertEqual(self.points[self.begin - 1], self.points[self.begin + self.count - 1],
+                         "くり返す並びが同じ点に戻ってきていない")
+
+    def test_repeat_block_is_not_followed_by_another_copy(self):
+        # 数え落としがあると、くり返せるぶんを展開したまま残してしまう
+        at = self.begin + self.times * self.count
+        block = self.points[self.begin:self.begin + self.count]
+        self.assertNotEqual(self.points[at:at + self.count], block,
+                            "まだ同じ並びが続いている。kRepeatTimes を増やせる")
+
+
 class LinksTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
