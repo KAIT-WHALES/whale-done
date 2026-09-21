@@ -201,9 +201,13 @@ void makeRallyPlan(Plan& plan) {
     // turnTo は許容誤差（kTurnToleranceDeg）の内側に入った時点で終わるため、そのまま
     // 次の直進が走り出しの向きを保つだけだとズレを引き継ぐ（doc/design/plan-guide.md）。
     // turnTo と直進の両方に同じ目標角を渡し、直進中も寄せ続けることでズレを縮める。
-    // 経路の点はLコースの座標なので、Rコースでは方位を左右反転する（★の決まりごと）。
-    // courseSign() は Lが-1・Rが+1 なので、Lでそのまま・Rで反転させるには符号を1つ足す。
-    auto legTargetDeg = [h] { return normalizeDeg(gFieldZeroDeg - robot().courseSign() * h); };
+    // ponytail: Rコースでも方位は反転させない（実機で確かめた結果。反転させると逆に曲がる）。
+    // 経路の点はLコースの座標なので幾何的には反転が要るはずで、シミュレータもそう振る舞う
+    // （tools/sim/test_sim.py の test_rally_goes_into_the_grid が R で落ちるのはこのため）。
+    // 実機とシミュレータのどちらかがRコースの向きを取り違えている。試走会で
+    // 「4_離脱_向き直り」（courseSign() で反転している既存の区間）も一緒に見て、
+    // 反転が要るのか要らないのかを1か所に決めること。
+    auto legTargetDeg = [h] { return normalizeDeg(gFieldZeroDeg + h); };
     turnStep.skipIf(deadlineOver)
         .turnTo(legTargetDeg, kTurnPower, kTurnToleranceDeg);
 
