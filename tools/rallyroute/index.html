@@ -497,8 +497,10 @@ function renderCourseOverlay(map) {
   map.append(over);
 }
 // ── 格子番号 → コース内の実座標 ──
-const gridOriginX = () => config.course === "L" ? 1056 : 674;
-const legX = (gx) => gridOriginX() + (gx - 1) * PITCH;
+const gridOriginX = () => config.course === "L" ? 1056 : 1674;
+const legX = (gx) => config.course === "L"
+  ? gridOriginX() + (gx - 1) * PITCH
+  : FIELD_W - (1056 + (gx - 1) * PITCH);
 const legY = (gy) => 1486 - (gy - 1) * PITCH;
 // コース内座標（左下原点）→ コース全体画像の実座標。
 // コース全体図は1/2縮尺なので、描くときは2で割る（pageX/pageY）。

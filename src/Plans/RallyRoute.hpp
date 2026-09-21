@@ -21,15 +21,17 @@ constexpr double kFieldMaxYMm = kFieldHeightMm;
 // 格子G1-1のコース内座標（左下原点・Y上向き）。
 constexpr double kGridOriginLXMm = 1056.0;
 constexpr double kGridOriginLYMm = 1486.0;
-constexpr double kGridOriginRXMm = 674.0;
+constexpr double kGridOriginRXMm = 1674.0;
 
 struct Gate { int x1, y1, x2, y2; };  // 隣り合う2つのゲートポジションの格子番号(1〜5)。Lコースで書く
 struct Point { double x, y; };        // 左下原点の座標[mm]。x=右、y=上
 
 // 格子番号 → コース左下原点のmm座標。番号は左上のG1-1起点のまま。
 inline Point gridToMm(double gx, double gy, bool leftCourse) {
-  const double originX = leftCourse ? kGridOriginLXMm : kGridOriginRXMm;
-  return {originX + (gx - 1.0) * kGridPitchMm,
+  const double x = leftCourse
+                       ? kGridOriginLXMm + (gx - 1.0) * kGridPitchMm
+                       : kFieldWidthMm - (kGridOriginLXMm + (gx - 1.0) * kGridPitchMm);
+  return {x,
           kGridOriginLYMm - (gy - 1.0) * kGridPitchMm};
 }
 
