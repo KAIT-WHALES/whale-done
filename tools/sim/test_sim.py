@@ -29,8 +29,12 @@ class SimTest(unittest.TestCase):
                 result = sim.run(course=course, plans=["Rally"], start="rally", max_sec=90)
                 steps = {s["name"]: s for s in sim.steps_of(result)}
                 self.assertEqual(result["meta"]["end"], "台本を最後まで走った")
-                # 離脱直後の黒線検知が、走った実感のある時間（実際に黒線まで走った）で成立すること
-                self.assertGreater(steps["4_離脱_直進"]["end"] - steps["4_離脱_直進"]["start"], 0.5)
+                # 離脱が「黒線を見つけて」終わること。経路の終わり（tools/rallyroute の
+                # RALLY_FINISH_MM）は黒線から110mmほどしか離れていないので、ここは短くていい。
+                # 保険（距離・時間）で終わっていたら線を見つけられていない。
+                departure = steps["4_離脱_直進"]
+                self.assertEqual(departure["reason"], "黒線を検知")
+                self.assertGreater(departure["end"] - departure["start"], 0.1)
                 self.assertEqual(steps["5_団子の青へ"]["reason"], "青を検知")
                 # kMmPerSec が実際の速さより大きすぎると、長い区間で距離に届く前に
                 # 保険（時間切れ）が働いて止まってしまう。全部の直進区間が「距離に到達」で
@@ -148,6 +152,19 @@ class RallyRepeatTest(unittest.TestCase):
         self.assertGreater(self.begin, 0, "経路の先頭からはくり返せない")
         self.assertEqual(self.points[self.begin - 1], self.points[self.begin + self.count - 1],
                          "くり返す並びが同じ点に戻ってきていない")
+
+    def test_every_leg_runs_along_an_axis(self):
+        # 旋回はすべて90度にする（doc/rally.md「経路の決め方」）。経路の点が斜めに並んでいたら、
+        # そこで90度以外の向き直りが1つ入る。開始位置（kStartPointL）から順に見る。
+        src = (HERE.parent.parent / "src/Plans/Rally.cpp").read_text(encoding="utf-8")
+        match = re.search(r"kStartPointL\s*=\s*\{\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\}", src)
+        previous = (float(match.group(1)), float(match.group(2)))
+        for index, point in enumerate(self.points):
+            straight = abs(point[0] - previous[0]) < 1e-6 or abs(point[1] - previous[1]) < 1e-6
+            self.assertTrue(straight,
+                            f"点{index}（{point}）が前の点（{previous}）から斜めに並んでいる。"
+                            "make rally をやり直して貼り直すこと")
+            previous = point
 
     def test_repeat_block_is_not_followed_by_another_copy(self):
         # 数え落としがあると、くり返せるぶんを展開したまま残してしまう

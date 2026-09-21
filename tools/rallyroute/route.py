@@ -3,8 +3,9 @@
 
 With no arguments, the three ordered gates are entered at the terminal. A JSON
 file can also be supplied for repeatable runs. Other gates are treated as
-forbidden rectangles and a visibility graph finds the shortest collision-free
-approach to each gate before crossing the selected gate.
+forbidden rectangles and a grid search finds the shortest collision-free
+approach to each gate before crossing the selected gate. Every leg runs along
+the X or Y axis, so the robot only ever turns by 90 degrees.
 """
 
 from __future__ import annotations
@@ -20,6 +21,10 @@ from pathlib import Path
 
 EPS = 1e-7
 INF = float("inf")
+# 旋回はすべて90度にする（doc/rally.md「経路の決め方」）。経路の区間は必ずX・Yのどちらか
+# 一方向へ伸び、斜めには走らない。曲がる向きの候補はこの4つだけ。
+AXIS_DIRECTIONS = ((1, 0), (-1, 0), (0, 1), (0, -1))
+STILL = len(AXIS_DIRECTIONS)  # まだ1区間も進んでいない（走り出す向きが決まっていない）
 # コースXY座標はmm。左下を(0,0)、X右向き、Y上向きとする。
 # 格子番号は規約どおり左上起点だが、計算後の点はこのコース座標へ展開する。
 # course_geometry.jsonは1/2縮尺。
@@ -81,14 +86,6 @@ class Rect:
     ymin: float
     xmax: float
     ymax: float
-
-    def corners(self) -> tuple[Point, ...]:
-        return (
-            Point(self.xmin, self.ymin),
-            Point(self.xmin, self.ymax),
-            Point(self.xmax, self.ymin),
-            Point(self.xmax, self.ymax),
-        )
 
 
 @dataclass
@@ -271,54 +268,174 @@ def segment_clear(a: Point, b: Point, obstacles: list[Rect]) -> bool:
     return True
 
 
-def shortest_path(start: Point, goal: Point, obstacles: list[Rect], bounds: Rect) -> tuple[float, list[Point]]:
+def direction_of(a: Point, b: Point) -> tuple[int, int] | None:
+    """a→bの進む向きを単位ベクトルで返す。軸に沿っていない（＝斜めの）線分はNone。"""
+    dx, dy = b.x - a.x, b.y - a.y
+    if abs(dx) <= EPS and abs(dy) <= EPS:
+        return None
+    if abs(dy) <= EPS:
+        return (1 if dx > 0 else -1, 0)
+    if abs(dx) <= EPS:
+        return (0, 1 if dy > 0 else -1)
+    return None
+
+
+def heading_of(direction: tuple[int, int]) -> float:
+    return heading(Point(0.0, 0.0), Point(float(direction[0]), float(direction[1])))
+
+
+def direction_from_heading(deg: float | None) -> tuple[int, int] | None:
+    """方位[度]を軸の向きへ直す。90度の倍数でなければNone（向きの縛りを外す）。"""
+    if deg is None:
+        return None
+    for axis in AXIS_DIRECTIONS:
+        if abs(signed_turn(heading_of(axis), deg)) <= EPS:
+            return axis
+    return None
+
+
+def axis_grid(points: list[Point], obstacles: list[Rect], bounds: Rect) -> tuple[list[float], list[float]]:
+    """軸に沿った経路だけを通す格子（Hanan格子）のX・Y座標を作る。
+
+    通る点と障害物の辺のX・Y座標をすべて集めておけば、軸に沿った最短経路は必ず
+    この格子の上に1本ある（曲がる場所は、どこかの障害物の辺か端点の座標に揃う）。
+    """
+    xs = {bounds.xmin, bounds.xmax}
+    ys = {bounds.ymin, bounds.ymax}
+    for point in points:
+        xs.add(point.x)
+        ys.add(point.y)
+    for rect in obstacles:
+        xs.update((rect.xmin, rect.xmax))
+        ys.update((rect.ymin, rect.ymax))
+    return (sorted_in_range(xs, bounds.xmin, bounds.xmax), sorted_in_range(ys, bounds.ymin, bounds.ymax))
+
+
+def sorted_in_range(values: set[float], low: float, high: float) -> list[float]:
+    kept = {}
+    for value in values:
+        if low - EPS <= value <= high + EPS:
+            kept.setdefault(round(value, 6), value)
+    return [kept[key] for key in sorted(kept)]
+
+
+def merge_straight(points: list[Point]) -> list[Point]:
+    """同じ向きに続く点を1本の直線にまとめる（区間を増やさないため）。"""
+    merged = [points[0]]
+    for point in points[1:]:
+        if distance(merged[-1], point) <= EPS:
+            continue
+        if len(merged) >= 2 and direction_of(merged[-2], merged[-1]) == direction_of(merged[-1], point):
+            merged[-1] = point
+            continue
+        merged.append(point)
+    return merged
+
+
+def shortest_path(start: Point, goal: Point, obstacles: list[Rect], bounds: Rect,
+                  grid: tuple[list[float], list[float]] | None = None,
+                  in_direction: tuple[int, int] | None = None,
+                  out_direction: tuple[int, int] | None = None) -> tuple[float, int, list[Point]]:
+    """startからgoalまでの、軸に沿った（旋回90度だけの）最短経路。
+
+    返すのは（距離、旋回の回数、通る点）。in_direction は走り出す前に向いている向き、
+    out_direction は着いたあと進む向きで、どちらも「その場で180度回る」経路を作らないための縛り。
+    縛ったままでは繋がらない配置のときだけ、縛りを外して引き直す。
+    """
     if not point_in_bounds(bounds, start) or not point_in_bounds(bounds, goal):
         raise ValueError("start or goal is outside the field bounds")
     if any(point_inside(rect, start) for rect in obstacles):
         raise ValueError("start is inside a forbidden gate; move the start point outside the gate clearance")
     if any(point_inside(rect, goal) for rect in obstacles):
         raise ValueError("goal is inside a forbidden gate; increase run_out_mm or reduce gate clearance")
-    # 始点・終点と障害物の角を結ぶ可視グラフを作り、Dijkstra法で最短経路を探す。
-    nodes = [start, goal]
-    for rect in obstacles:
-        nodes.extend(rect.corners())
-    # The field boundary is also a usable detour route.
-    nodes.extend(bounds.corners())
-
-    graph: list[list[tuple[int, float]]] = [[] for _ in nodes]
-    for i in range(len(nodes)):
-        for j in range(i + 1, len(nodes)):
-            if not segment_clear(nodes[i], nodes[j], obstacles):
-                continue
-            cost = distance(nodes[i], nodes[j])
-            graph[i].append((j, cost))
-            graph[j].append((i, cost))
-
-    costs = [INF] * len(nodes)
-    previous = [-1] * len(nodes)
-    costs[0] = 0.0
-    queue = [(0.0, 0)]
-    while queue:
-        cost, current = heapq.heappop(queue)
-        if cost > costs[current] + EPS:
-            continue
-        if current == 1:
-            break
-        for neighbor, edge_cost in graph[current]:
-            candidate = cost + edge_cost
-            if candidate + EPS < costs[neighbor]:
-                costs[neighbor] = candidate
-                previous[neighbor] = current
-                heapq.heappush(queue, (candidate, neighbor))
-    if not math.isfinite(costs[1]):
+    xs, ys = grid if grid is not None else axis_grid([start, goal], obstacles, bounds)
+    xs = sorted_in_range(set(xs) | {start.x, goal.x}, bounds.xmin, bounds.xmax)
+    ys = sorted_in_range(set(ys) | {start.y, goal.y}, bounds.ymin, bounds.ymax)
+    found = search_axis_path(start, goal, obstacles, xs, ys, in_direction, out_direction)
+    if found is None and (in_direction is not None or out_direction is not None):
+        # 180度の旋回を1回入れないと繋がらない配置。旋回の向きより、経路が出ることを優先する。
+        found = search_axis_path(start, goal, obstacles, xs, ys, None, None)
+    if found is None:
         raise ValueError("no collision-free path exists")
-    path_indices = []
-    current = 1
-    while current >= 0:
-        path_indices.append(current)
-        current = previous[current]
-    path_indices.reverse()
-    return costs[1], [nodes[i] for i in path_indices]
+    return found
+
+
+def search_axis_path(start: Point, goal: Point, obstacles: list[Rect], xs: list[float], ys: list[float],
+                     in_direction: tuple[int, int] | None,
+                     out_direction: tuple[int, int] | None) -> tuple[float, int, list[Point]] | None:
+    """格子の上をDijkstra法で探す。同じ距離なら旋回の少ないほうを選ぶ。"""
+    index_x = {round(value, 6): i for i, value in enumerate(xs)}
+    index_y = {round(value, 6): i for i, value in enumerate(ys)}
+    start_node = (index_x[round(start.x, 6)], index_y[round(start.y, 6)])
+    goal_node = (index_x[round(goal.x, 6)], index_y[round(goal.y, 6)])
+    start_state = (start_node[0], start_node[1], STILL)
+
+    def reverse_of(direction):
+        return (-direction[0], -direction[1])
+
+    def accepts_goal(state_direction):
+        if state_direction == STILL or out_direction is None:
+            return True
+        return AXIS_DIRECTIONS[state_direction] != reverse_of(out_direction)
+
+    costs = {start_state: (0.0, 0)}
+    previous: dict[tuple[int, int, int], tuple[int, int, int]] = {}
+    queue = [((0.0, 0), start_state)]
+    goal_state = None
+    while queue:
+        cost, state = heapq.heappop(queue)
+        if cost > costs.get(state, (INF, INF)):
+            continue
+        x, y, came = state
+        if (x, y) == goal_node and accepts_goal(came):
+            goal_state = state
+            break
+        for index, (dx, dy) in enumerate(AXIS_DIRECTIONS):
+            next_x, next_y = x + dx, y + dy
+            if not (0 <= next_x < len(xs) and 0 <= next_y < len(ys)):
+                continue
+            if came == STILL:
+                if in_direction is not None and AXIS_DIRECTIONS[index] == reverse_of(in_direction):
+                    continue
+                turned = 1 if in_direction is not None and AXIS_DIRECTIONS[index] != in_direction else 0
+            else:
+                if AXIS_DIRECTIONS[index] == reverse_of(AXIS_DIRECTIONS[came]):
+                    continue
+                turned = 1 if index != came else 0
+            here = Point(xs[x], ys[y])
+            there = Point(xs[next_x], ys[next_y])
+            if not segment_clear(here, there, obstacles):
+                continue
+            candidate = (cost[0] + distance(here, there), cost[1] + turned)
+            next_state = (next_x, next_y, index)
+            if candidate < costs.get(next_state, (INF, INF)):
+                costs[next_state] = candidate
+                previous[next_state] = state
+                heapq.heappush(queue, (candidate, next_state))
+    if goal_state is None:
+        return None
+    path = []
+    state = goal_state
+    while True:
+        path.append(Point(xs[state[0]], ys[state[1]]))
+        if state == start_state:
+            break
+        state = previous[state]
+    path.reverse()
+    total, turns = costs[goal_state]
+    last = AXIS_DIRECTIONS[goal_state[2]] if goal_state[2] != STILL else in_direction
+    if out_direction is not None and last is not None and last != out_direction:
+        turns += 1
+    return total, turns, merge_straight(path)
+
+
+def cost_of(state: tuple) -> tuple[float, int]:
+    """経路の良さ。距離が第一で、同じ距離なら旋回の少ないほうを選ぶ。
+
+    軸に沿った経路は「階段状にどう曲がっても距離が同じ」になりやすいので、
+    ここで旋回の回数まで見ないと、無駄に折れ曲がった経路が出てしまう。
+    """
+    return (round(state[2], 6), state[3])
 
 
 def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
@@ -353,33 +470,52 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
         if not point_in_bounds(bounds, finish):
             raise ValueError("finish is outside the field bounds")
 
-    # State is (current point, current heading, total distance, legs).
-    states = [(start, initial_heading, 0.0, [])]
+    # ゲートごとの入口・出口の候補。どの周回でも同じなので先に出しておく。
+    # ゲート中心からrun_out_mm離れた2側を入口候補にする。
+    # 候補間の距離はゲートの柱間で、現在は125*2=250mm。
+    candidate_table = []
+    for gate in gates:
+        axis = gate.axis
+        center = gate.center
+        candidates = []
+        for side in (1, -1):
+            entry = Point(center.x + axis.x * run_out * side, center.y + axis.y * run_out * side)
+            exit = Point(center.x - axis.x * run_out * side, center.y - axis.y * run_out * side)
+            entry = Point(min(bounds.xmax, max(bounds.xmin, entry.x)), min(bounds.ymax, max(bounds.ymin, entry.y)))
+            exit = Point(min(bounds.xmax, max(bounds.xmin, exit.x)), min(bounds.ymax, max(bounds.ymin, exit.y)))
+            candidates.append((side, entry, exit))
+        candidate_table.append(candidates)
+
+    # 旋回を90度だけにするための格子。通る可能性のある点と障害物の辺のX・Y座標を
+    # 1つにまとめて作っておき、どの区間の経路探索でも同じ格子を使う。
+    grid_points = [start] + ([finish] if finish is not None else [])
+    for candidates in candidate_table:
+        for _, entry, exit in candidates:
+            grid_points.extend((entry, exit))
+    grid = axis_grid(grid_points, obstacles, bounds)
+
+    # State is (current point, current heading, total distance, total turns, legs).
+    states = [(start, initial_heading, 0.0, 0, [])]
     for lap in range(1, laps + 1):
         for gate_index, gate in enumerate(gates):
-            axis = gate.axis
-            center = gate.center
-            candidates = []
-            # ゲート中心からrun_out_mm離れた2側を入口候補にする。
-            # 候補間の距離はゲートの柱間で、現在は125*2=250mm。
-            for side in (1, -1):
-                entry = Point(center.x + axis.x * run_out * side, center.y + axis.y * run_out * side)
-                exit = Point(center.x - axis.x * run_out * side, center.y - axis.y * run_out * side)
-                entry = Point(min(bounds.xmax, max(bounds.xmin, entry.x)), min(bounds.ymax, max(bounds.ymin, entry.y)))
-                exit = Point(min(bounds.xmax, max(bounds.xmin, exit.x)), min(bounds.ymax, max(bounds.ymin, exit.y)))
-                candidates.append((side, entry, exit))
-
             next_states = []
-            for current, current_heading, total, legs in states:
-                for side, entry, exit in candidates:
-                    approach_distance, approach = shortest_path(current, entry, obstacles, bounds)
-                    pass_distance = distance(entry, exit)
+            for current, current_heading, total, turns, legs in states:
+                for side, entry, exit in candidate_table[gate_index]:
+                    pass_direction = direction_of(entry, exit)
                     if not segment_clear(entry, exit, obstacles[:gate_index] + obstacles[gate_index + 1:]):
                         continue
+                    # 入口までの経路。走り出しは今向いている向き、着いたら通過の向きへ進むので、
+                    # その場で180度回らずに済む経路を選ぶ。
+                    approach_distance, approach_turns, approach = shortest_path(
+                        current, entry, obstacles, bounds, grid,
+                        in_direction=direction_from_heading(current_heading),
+                        out_direction=pass_direction)
+                    pass_distance = distance(entry, exit)
                     next_states.append((
                         exit,
                         heading(entry, exit),
                         total + approach_distance + pass_distance,
+                        turns + approach_turns,
                         legs + [Leg(gate_index, lap, side, entry, exit, approach, approach_distance)],
                     ))
             if not next_states:
@@ -389,19 +525,22 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
             best_by_point = {}
             for state in next_states:
                 key = (round(state[0].x, 6), round(state[0].y, 6))
-                if key not in best_by_point or state[2] < best_by_point[key][2]:
+                if key not in best_by_point or cost_of(state) < cost_of(best_by_point[key]):
                     best_by_point[key] = state
             states = list(best_by_point.values())
 
-    best = min(states, key=lambda state: state[2])
-    rows = make_rows(start, initial_heading, best[3])
+    # 同じ距離なら旋回の少ないほうを選ぶ（区間が減るぶん、向き直りの誤差も積みにくい）。
+    best = min(states, key=cost_of)
+    rows = make_rows(start, initial_heading, best[4])
     finish_distance = 0.0
     if finish is not None:
         # 通過後もゴールへ戻る線分がゲート外周に接触し得るため、
         # 終了位置への経路でも全ゲートを機体半径込みで避ける。
-        finish_distance, finish_path = shortest_path(best[0], finish, obstacles, bounds)
-        rows.extend(make_point_rows(best[0], heading(best[0], finish_path[0]) if len(finish_path) > 1 else best[1],
-                        finish_path, best[3][-1].lap if best[3] else laps, 0,
+        finish_distance, _, finish_path = shortest_path(
+            best[0], finish, obstacles, bounds, grid,
+            in_direction=direction_from_heading(best[1]))
+        rows.extend(make_point_rows(best[0], best[1],
+                        finish_path, best[4][-1].lap if best[4] else laps, 0,
                         len(rows), sum(row["distance_mm"] for row in rows)))
         if finish_heading is not None:
             rows.append({

@@ -1,6 +1,6 @@
 {
   "course": "L",
-  "laps": 1,
+  "laps": 3,
   "run_out_mm": 125,
   "gate_clearance_mm": 25,
   "robot_radius_mm": 70,

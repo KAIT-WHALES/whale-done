@@ -30,6 +30,31 @@ class RallyRouteTest(unittest.TestCase):
                 other_obstacles = obstacles[:target] + obstacles[target + 1:]
                 self.assertTrue(route.segment_clear(start, end, other_obstacles))
 
+    def test_every_leg_turns_only_by_90_degrees(self):
+        # 旋回はすべて90度（doc/rally.md「経路の決め方」）。区間はX・Yのどちらか一方向へ
+        # 伸び、方位は0/±90/180のどれかになる。斜めの区間が1つでも混ざると、そこで
+        # 90度以外の向き直りが入る。
+        rows, summary = route.run_optimizer(self.config, self.gates)
+        for row in rows:
+            self.assertAlmostEqual(abs(row["heading_deg"]) % 90.0, 0.0, places=6, msg=str(row))
+            self.assertAlmostEqual(abs(row["turn_deg"]) % 90.0, 0.0, places=6, msg=str(row))
+            start = route.Point(*row["from_mm"])
+            end = route.Point(*row["to_mm"])
+            if row["distance_mm"] > 0:
+                self.assertIsNotNone(route.direction_of(start, end), str(row))
+        self.assertAlmostEqual(summary["turn_abs_deg"] % 90.0, 0.0, places=6)
+
+    def test_axis_path_goes_around_a_gate(self):
+        # 障害物をまたぐ経路でも、軸に沿ったまま迂回すること（斜めに逃げない）。
+        obstacles = [route.Rect(100.0, 100.0, 200.0, 200.0)]
+        bounds = route.Rect(0.0, 0.0, 300.0, 300.0)
+        distance, turns, points = route.shortest_path(
+            route.Point(150.0, 50.0), route.Point(150.0, 250.0), obstacles, bounds)
+        self.assertGreater(distance, 200.0)  # まっすぐは通れないので遠回りになる
+        self.assertGreater(turns, 0)
+        for first, second in zip(points, points[1:]):
+            self.assertIsNotNone(route.direction_of(first, second))
+
     def test_corrected_start_points(self):
         self.assertEqual(self.config["start"]["point_mm"], list(route.RALLY_START_MM))
         rows, _ = route.run_optimizer(self.config, self.gates)
