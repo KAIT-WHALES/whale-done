@@ -133,7 +133,7 @@ constexpr int kPushPower = 50;
 //   なので、アーム先端が黒線の手前に収まる長さにしてある。
 //   戻りは、外向きの終点から、側 -46mm（右ラインの少し向こう）まで進む。次の外向きのレーンで、
 //   円の近い縁のボトルもアーム先端より先に置くため。
-constexpr bool kSweepFallback = false;     // 見つからなかったとき代替フローを走る（false なら従来どおり左ラインへ渡る）
+constexpr bool kSweepFallback = true;      // 見つからなかったとき代替フローを走る（false なら掃かずに左ラインへ渡るだけ）
 constexpr bool kSweepOnly = false;          // true: ソナー探索を飛ばして、往復走行だけを走る（単体テスト用。通常は false）
 constexpr int kSweepPower = 50;
 constexpr double kSweepLaneMm = 90.0;      // レーンの間隔（円の中心から前後へ）
