@@ -523,24 +523,25 @@ void makeSumoPlan(Plan& plan) {
     char backName[48];
     std::snprintf(backName, sizeof(backName), "3_探索_%d往復目_復路", lap);
 
-    Step& outward = plan.step(outName).skipIf(skipScan);
-    if (lap == 1) {
-      outward.onStart([scanPower] {
-        for (int bin = 0; bin < kScanBins; ++bin) {
-          scanBinMm[bin] = -1.0;
-          scanBinOutMm[bin] = -1.0;
-          scanBinSeen[bin] = 0;
-          scanBinEcho[bin] = 0;
-          scanBinFar[bin] = 0;
-          scanBinOut[bin] = 0;
-          scanBinStuck[bin] = 0;
-        }
-        scanOriginDeg = robot().rotatedDeg;
-        outsideCount = 0;
-        scanDirSign = (scanPower < 0) ? 1.0 : -1.0;  // .spin は +で右まわり＝rotatedDegは減る
-      });
-    }
-    outward.spin(scanPower)
+    plan.step(outName)
+        .skipIf(skipScan)
+        // 目盛りを作るのは最初の往路だけ（2往復目以降は同じ目盛りへ足していく）
+        .onStart([scanPower, lap] {
+          if (lap != 1) return;
+          for (int bin = 0; bin < kScanBins; ++bin) {
+            scanBinMm[bin] = -1.0;
+            scanBinOutMm[bin] = -1.0;
+            scanBinSeen[bin] = 0;
+            scanBinEcho[bin] = 0;
+            scanBinFar[bin] = 0;
+            scanBinOut[bin] = 0;
+            scanBinStuck[bin] = 0;
+          }
+          scanOriginDeg = robot().rotatedDeg;
+          outsideCount = 0;
+          scanDirSign = (scanPower < 0) ? 1.0 : -1.0;  // .spin は +で右まわり＝rotatedDegは減る
+        })
+        .spin(scanPower)
         .watch(recordScan)
         .until(touchedLine, "黒線まで振り切った（折り返す）")
         .untilDeg(kMaxScanDeg);
@@ -619,32 +620,32 @@ void makeSumoPlan(Plan& plan) {
 
   plan.step("6a_掃引_最初のレーンへ")
       .skipIf(skipSweep)
-      .straightHold(kSweepPower, headForward)
+      .straightByGyro(kSweepPower, headForward)
       .untilMm(firstLaneMm - kSweepCoastMm);
   plan.step("6b_掃引_1_向く").skipIf(skipSweep).turnTo(headOut);
   plan.step("6c_掃引_1_外へ")
       .skipIf(skipSweep)
-      .straightHold(kSweepPower, headOut)
+      .straightByGyro(kSweepPower, headOut)
       .untilMm(kSweepOutMm - kSweepCoastMm);
   plan.step("6d_掃引_2へ_向く").skipIf(skipSweep).turnTo(headForward);
   plan.step("6e_掃引_2へ_ずらす")
       .skipIf(skipSweep)
-      .straightHold(kSweepPower, headForward)
+      .straightByGyro(kSweepPower, headForward)
       .untilMm(kSweepLaneMm - kSweepCoastMm);
   plan.step("6f_掃引_2_向く").skipIf(skipSweep).turnTo(headBack);
   plan.step("6g_掃引_2_戻る")
       .skipIf(skipSweep)
-      .straightHold(kSweepPower, headBack)
+      .straightByGyro(kSweepPower, headBack)
       .untilMm(kSweepBackMm - kSweepCoastMm);
   plan.step("6h_掃引_3へ_向く").skipIf(skipSweep).turnTo(headForward);
   plan.step("6i_掃引_3へ_ずらす")
       .skipIf(skipSweep)
-      .straightHold(kSweepPower, headForward)
+      .straightByGyro(kSweepPower, headForward)
       .untilMm(kSweepLaneMm - kSweepCoastMm);
   plan.step("6j_掃引_3_向く").skipIf(skipSweep).turnTo(headOut);
   plan.step("6k_掃引_3_外へ")
       .skipIf(skipSweep)
-      .straightHold(kSweepPower, headOut)
+      .straightByGyro(kSweepPower, headOut)
       .untilMm(kSweepBackMm - kSweepCoastMm);
   // 最後のレーンで、カラーセンサ（アーム先端）は左ラインの手前にある。そのまま進んで線を見つける。
   plan.step("6l_掃引_左ラインへ")

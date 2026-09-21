@@ -1,5 +1,7 @@
-// 走り方（.straight / .lineTrace / .spin / .turnTo / .armTo / .stay）と、
-// センサを見る終了条件（.untilBlackLine / .untilColor / .untilColorCount / .untilNear）の中身。
+// 走り方（.straight / .straightByEncoder / .straightByGyro / .straightByBoth /
+//  .lineTrace / .spin / .turnTo / .armTo / .stay）と、
+// センサを見る終了条件（.untilBlackLine / .untilColor / .untilColorCount / .untilPastColor
+// / .untilNear / .untilArmStall）の中身。
 //
 // モータへの出力はすべてこのファイルにある。動きを調整したいときはここを見る。
 #include <algorithm>
@@ -15,6 +17,33 @@ namespace kait {
 namespace {
 
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
+// まっすぐ走る補正（.straightByEncoder / .straightByGyro / .straightByBoth）。
+// 3つとも中身は同じで、「走り出しからどれだけ曲がったか」を何で測るかだけが違う。
+// 測った向きを目標に近づけるよう、左右の車輪へ出力を振り分ける。
+constexpr double kStraightKp = 2.0;   // 向きのズレ1度あたり、振り分ける出力
+constexpr double kStraightKd = 0.10;  // 回っている速さ[度/秒]を抑える強さ（turnToのkTurnBrakeと同じ役割）
+
+// 左右へ振り分ける出力の上限。大きすぎると補正のたびに蛇行し、
+// power より大きいと片側が逆回転する。
+constexpr int kStraightFixMax = 30;
+
+// 左右のエンコーダの差[カウント]を、曲がった角度[度]に直す値。
+// 実機では、その場でちょうど1回転させて（左のカウント − 右のカウント）÷ 360 で測れる。
+// ponytail: 車輪の直径56mm・左右の車輪の間隔120mmからの計算値。実機で測って差し替える。
+constexpr double kStraightCountPerDeg = 4.3;
+
+// .straightByBoth（合わせわざ）が、エンコーダで測った角度を、ジャイロの向きへ
+// どれだけの速さで寄せるか（1周期＝8msあたりの割合。0〜1）。
+// 毎周期はエンコーダの増分で滑らかに進めつつ、ずっとジャイロの向きへ引き戻すので、
+// 車輪がすべってエンコーダが嘘をついても、少し遅れてジャイロの向きに直る。
+// 0.50で、ジャイロに追いつくまでおよそ0.016秒（8ms ÷ 0.50）。
+// 大きくするほどジャイロそのもの（値の暴れも拾う）に、小さくするほど
+// エンコーダそのもの（すべりも信じる）に近づく。
+// シミュレータで条件を振って30回比べたところ、小さくする（0.1以下）ほど車輪の
+// すべりに弱くなり、.straightByGyro より横ずれが大きくなった。0.5でようやく
+// 横ずれは互角、走行中のふらつきだけ .straightByGyro より小さい。
+constexpr double kStraightGyroFollow = 0.50;
+
 // ライントレース（黒と白の中間の明るさをなぞる）。.lineTrace(power, edge) の既定値。
 // きついカーブなど、この値のままでは曲がりきれない区間だけ
 // .lineTrace(power, edge, kp, ki, kd) でその区間だけの値を渡す。
@@ -36,10 +65,16 @@ constexpr int kMinTurnPower = 35;
 // 以降の区間まで巻き添えになる（skipIf は区間の開始時にしか見ないので、期限でも抜けられない）。
 constexpr double kTurnMaxSec = 5.0;
 
-// 向きを保つ直進（straightHold）。ジャイロの向きが目標からずれた分（度）に比例して、左右の差を付ける。
-// ぶつかって機体が回されても、元の向きに戻す。
-constexpr double kHoldKp = 1.0;       // 1度のズレにつき、左右の出力にこの値ぶんの差を付ける
-constexpr double kHoldMaxTurn = 30.0;  // 左右の差の上限（旋回が暴れないように）
+// その場旋回（spin / turnTo）の回転中心のズレ補正。左右へ同じ大きさの逆向きの出力を出しても、
+// モータの個体差や左右の摩擦差で片輪だけよく回り、機体が前後に流れて回転中心がずれる
+// （その場で回っているつもりが、少し弧を描く）。左右の車輪が進んだ量の平均
+// （＝機体中心の前後の動き。robot().forwardMm）が区間の開始時のままになるよう、
+// 左右の出力に同じ量を足し引きして戻す。足す量は左右で同じなので、回る速さは変わらない。
+constexpr bool kSpinCenterFix = true;      // 補正する（実機で暴れるようなら false にして切る）
+constexpr double kSpinCenterKp = 3.0;      // 前後のズレ[mm]に対する出力
+constexpr double kSpinCenterKd = 0.10;     // 前後の速さ[mm/秒]に対する出力（戻しすぎを抑える）
+constexpr int kSpinCenterMaxPower = 15;    // 補正で足し引きする出力の上限（回る動きを壊さない範囲）
+constexpr double kSpinCenterDeadMm = 1.0;  // これ以下のズレは直さない（エンコーダの粗さで小刻みに揺れないように）
 
 // アームの角度合わせ（armTo）。考え方はturnToと同じ（差と速さから出力を決める）。
 // アームには「向こう側」が無いので、turnToにある±180度の正規化・向き固定は無い。
@@ -51,7 +86,14 @@ constexpr double kArmBrake = 0.14;
 constexpr int kArmMinPowerUp = 25;    // 実機で調整。それでも上がりきらないなら power 自体も上げる
 constexpr int kArmMinPowerDown = 15;  // 実機で調整
 
-// 色の検知（untilColor / untilColorCount）。何周期続けて同じ色を見たら成立とするか。
+// アームの押し当て検知（untilArmStall）。機械的な下限へ押し当てるときのように、
+// 目標角度まで届かないまま止まる使い方で、届くのを待たずに次の区間へ進むために使う。
+// 出力は出ているのにエンコーダがほとんど動かない状態が続いたら「押し当たった」とみなす。
+constexpr double kArmStallDegPerSec = 20.0;  // これ以下の速さなら止まっているとみなす
+constexpr int kArmStallHits = 15;            // 続けてこの周期ぶん（8ms×15＝約0.12秒）で成立
+constexpr double kArmStallIgnoreSec = 0.2;   // 動き出す前に成立しないよう、開始直後は見ない
+
+// 色の検知（untilColor / untilColorCount / untilPastColor）。何周期続けて同じ色を見たら成立とするか。
 // 3で24ms・走行7.5mm程度（実機ではノイズで1〜2周期途切れることがあり、実測で3に決めた）。
 // 色そのものの判定に使うしきい値は src/Color.hpp にある。
 constexpr int kColorHits = 3;
@@ -59,6 +101,14 @@ constexpr int kColorHits = 3;
 // 数え直さない猶予（実測値）。これが無いと、途切れるたびに数え直して
 // kColorHits回に届かず、検知が遅れたり不安定になったりする。
 constexpr int kColorGapHits = 10;
+// マーカーを抜けた判定（untilPastColor）。マーカーの先で黒線に戻ったことを、
+// 黒を続けてこの回数見たことで確かめる。ライントレース中の一瞬の白では抜けたとしない。
+constexpr int kPastColorBlackHits = 5;
+// 同じく抜けた判定の保険。ライントレースはセンサを線の縁に保つので、黒と白の中間（灰色）
+// ばかりで黒がまとまって見えないことがある（シミュレータで実測）。そのときのために、
+// その色を見なくなった状態がこの回数続いたら抜けたとみなす。マーカーの上での一瞬の
+// 途切れより十分長く、次のマーカーまでの間隔より十分短くする（8ms×40＝約0.3秒）。
+constexpr int kPastColorGapHits = 40;
 
 // 距離センサの検知（untilNear/untilClose）。何周期続けて近くに物が見えたら
 // 成立とするか（実測値）。
@@ -69,6 +119,10 @@ constexpr int kColorGapHits = 10;
 // 実測距離が欲しいのでDISTLを使う（両者を混ぜると切り替えのたびに50ms待つため、
 // 区間の中では片方に統一する）。
 constexpr int kSonarHits = 1;
+// untilClose が見る DISTL の読みのずれ [mm]。センサの読みにこれを足した値をしきい値と
+// 比べる（読みが実際より遠くて手前で止まってくれないときは負の値）。測り方は
+// `make calib`（doc/calibration.md）。0.0 なら無補正。
+constexpr double kSonarBiasMm = 0.0;
 // ═════════════════════════════════════════════════════════════════
 
 // diffとrateからクランプ済みの出力を計算する（turnTo/armTo共通のP+D）。
@@ -88,6 +142,34 @@ double pdCommand(double diff, double rate, int power, double kFullPowerDeg, doub
   }
   return command;
 }
+
+// その場旋回（spin / turnTo）の回転中心のズレを直すための覚え書き。
+// 区間の開始で start() を呼び、毎周期 fix() が返す出力を左右の両方に足す。
+// 左右に同じ量を足すので、回る速さ（左右の差）は変えずに、前後のズレだけ戻せる。
+struct SpinCenter {
+  double startMm {0.0};     // 区間の開始時の前後位置
+  double previousMm {0.0};  // 前の周期の前後位置（前後に流れる速さを出すため）
+
+  void start() { startMm = previousMm = robot().forwardMm; }
+
+  int fix() {
+    const double drift = robot().forwardMm - startMm;  // 前へ流れていれば+
+    const double rate = (robot().forwardMm - previousMm) / robot().deltaSec;
+    previousMm = robot().forwardMm;
+    if (!kSpinCenterFix) {
+      return 0;
+    }
+    // 開始位置へ戻す向き（前へ流れたなら後ろへ）の出力。P+D は turnTo と同じ考え方
+    const double error = (std::abs(drift) <= kSpinCenterDeadMm) ? 0.0 : drift;
+    double command = -(kSpinCenterKp * error + kSpinCenterKd * rate);
+    if (command > kSpinCenterMaxPower) {
+      command = kSpinCenterMaxPower;
+    } else if (command < -kSpinCenterMaxPower) {
+      command = -kSpinCenterMaxPower;
+    }
+    return static_cast<int>(command);
+  }
+};
 
 // いまカラーセンサに見えている色。青は実測した判定窓（robot().blueWindow）が
 // あればそちらを優先する（src/Calibration.cpp・src/Color.hpp を参照）。
@@ -183,34 +265,121 @@ Step& untilCloseBy(Step& step, double mm) {
 
   return step.until(
       [mm, hits]() {
-        const int32_t distance = robot().sonar.getDistance();  // 取れないときは -1
-        *hits = (distance >= 0 && distance <= mm) ? *hits + 1 : 0;
+        const int32_t raw = robot().sonar.getDistance();  // 取れないときは -1
+        const double distance = raw + kSonarBiasMm;       // 読みのずれを補った距離
+        *hits = (raw >= 0 && distance <= mm) ? *hits + 1 : 0;
         if (*hits < kSonarHits) {
           return false;
         }
-        robot().print("  距離センサ: %dmm に物を検知\n", distance);
+        robot().print("  距離センサ: %dmm に物を検知（読みは%dmm）\n",
+                      static_cast<int>(distance), raw);
         return true;
       },
       "近くに物を検知（実測距離）");
 }
 
+// .straightByEncoder / .straightByGyro が求めた補正を左右の車輪へ振り分ける。
+// fix が正なら左へ曲げる（左の車輪を強め、右を弱める。.lineTrace の turn と同じ向き）。
+// 前進でも後退でも、左右の速さの差がそのまま回る向きになるので符号は同じでよい。
+void driveWithFix(int power, double fix) {
+  const double limit = kStraightFixMax;
+  fix = std::max(-limit, std::min(limit, fix));
+  robot().motor.setPower(static_cast<int>(power - fix), static_cast<int>(power + fix));
+}
+
+// .straightByEncoder / .straightByGyro / .straightByBoth の中身。
+// 向きを保ったまままっすぐ進む。deg が空なら、区間の開始時の向きをそのまま目標にする。
+//
+// follow は「走り出しから曲がった角度」の測り方。毎周期エンコーダの増分で進めた角度を、
+// ジャイロの向きへ follow の割合だけ寄せる（1周期ごと）。
+//   1.0 … 毎周期そのままジャイロの向きになる（.straightByGyro）
+//   0.0 … ジャイロを見ず、エンコーダの差だけで測る（.straightByEncoder）
+//   間  … エンコーダで滑らかに進め、ジャイロへじわじわ寄せる（.straightByBoth）
+// エンコーダは細かく滑らかだが車輪がすべると嘘をつき、ジャイロは車輪がすべっても
+// 本当の向きを見ているかわりに、値が暴れたり長く走るとドリフトしたりする。
+// 合わせわざは「ふだんはエンコーダの滑らかさで走り、最後はジャイロの向きに合わせる」。
+// ただしシミュレータで比べたかぎり、横ずれの小ささでは .straightByGyro を超えない
+// （doc/design/plan-guide.md §3）。ふだんの直進は .straightByGyro でよい。
+Step& straightHolding(Step& step, int power, std::function<double()> deg, double follow) {
+  // 目標の向きは区間の開始時に1回だけ決める（turnTo と同じ。走る直前まで決まらないことがある）
+  auto target = std::make_shared<double>(0.0);
+  auto startDeg = std::make_shared<double>(0.0);
+  auto startRight = std::make_shared<int32_t>(0);
+  auto startLeft = std::make_shared<int32_t>(0);
+  auto previousDeg = std::make_shared<double>(0.0);
+  auto turned = std::make_shared<double>(0.0);           // 走り出しから曲がった角度（+が左まわり）
+  auto previousByEncoder = std::make_shared<double>(0.0);
+
+  step.onStart([target, deg, startDeg, startRight, startLeft, previousDeg, turned,
+                previousByEncoder] {
+    *startDeg = robot().headingDeg;
+    *target = deg ? normalizeDeg(deg()) : *startDeg;
+    *startRight = robot().motor.getRightEncoder();
+    *startLeft = robot().motor.getLeftEncoder();
+    *previousDeg = *startDeg;
+    *turned = 0.0;
+    *previousByEncoder = 0.0;
+    robot().print("  直進: 向き %d度を保つ\n", static_cast<int>(*target));
+  });
+
+  return step.move([power, target, startDeg, startRight, startLeft, previousDeg, turned,
+                    previousByEncoder, follow] {
+    // エンコーダの左右差から、この1周期で曲がったぶんを足す（細かくて滑らか）
+    const double countDiff = (robot().motor.getLeftEncoder() - *startLeft) -
+                             (robot().motor.getRightEncoder() - *startRight);
+    const double byEncoder = countDiff / kStraightCountPerDeg;  // 左が進みすぎなら左へ曲がっている
+    *turned += byEncoder - *previousByEncoder;
+    *previousByEncoder = byEncoder;
+
+    // ジャイロの向き（車輪がすべっても本当のことを言う）へ、follow のぶんだけ寄せる
+    const double byGyro = normalizeDeg(robot().headingDeg - *startDeg);
+    *turned += follow * (byGyro - *turned);
+
+    const double now = normalizeDeg(*startDeg + *turned);
+    const double diff = normalizeDeg(*target - now);  // +なら目標は左
+    const double rate = normalizeDeg(now - *previousDeg) / robot().deltaSec;
+    *previousDeg = now;
+
+    // 目標が左にあるぶんだけ左へ曲げ、回りすぎは回っている速さで抑える
+    driveWithFix(power, kStraightKp * diff - kStraightKd * rate);
+  });
+}
+
 }  // namespace
 
 Step& Step::straight(int power) {
-  return move([power] { robot().motor.setPower(power, power); });
+  // 合わせわざ（.straightByBoth）で走る。左右に同じ出力を出すだけだと、モータの個体差や
+  // 床のすべりで少しずつ曲がっていくため、走り出しの向きを保ちながら進む。
+  // 向きを指定したい／測り方を選びたいときだけ .straightByGyro などを名指しで使う。
+  return straightByBoth(power);
 }
 
-Step& Step::straightHold(int power, std::function<double()> deg) {
-  // 目標の向きは区間の開始時に1回だけ決める（turnTo と同じ）。
-  auto target = std::make_shared<double>(0.0);
-  onStart([target, deg] { *target = normalizeDeg(deg()); });
+Step& Step::straightByEncoder(int power) {
+  return straightHolding(*this, power, nullptr, 0.0);
+}
 
-  return move([target, power] {
-    const double diff = normalizeDeg(*target - robot().headingDeg);
-    const double turn = std::clamp(kHoldKp * diff, -kHoldMaxTurn, kHoldMaxTurn);
-    // 正のdiffは headingDeg を増やす向きへ曲がる（lineTrace・turnTo と同じ向き）
-    robot().motor.setPower(static_cast<int>(power - turn), static_cast<int>(power + turn));
-  });
+Step& Step::straightByGyro(int power) {
+  return straightHolding(*this, power, nullptr, 1.0);
+}
+
+Step& Step::straightByGyro(int power, double deg) {
+  return straightByGyro(power, [deg] { return deg; });
+}
+
+Step& Step::straightByGyro(int power, std::function<double()> deg) {
+  return straightHolding(*this, power, std::move(deg), 1.0);
+}
+
+Step& Step::straightByBoth(int power) {
+  return straightHolding(*this, power, nullptr, kStraightGyroFollow);
+}
+
+Step& Step::straightByBoth(int power, double deg) {
+  return straightByBoth(power, [deg] { return deg; });
+}
+
+Step& Step::straightByBoth(int power, std::function<double()> deg) {
+  return straightHolding(*this, power, std::move(deg), kStraightGyroFollow);
 }
 
 Step& Step::stay() {
@@ -220,8 +389,15 @@ Step& Step::stay() {
 }
 
 Step& Step::spin(int power) {
-  // 左右へ逆向きのパワーを出してその場で回る（+で右まわり）
-  return move([power] { robot().motor.setPower(power, -power); });
+  // 左右へ逆向きのパワーを出してその場で回る（+で右まわり）。
+  // 左右の効きの差で機体が前後に流れる（回転中心がずれる）ぶんは、
+  // 左右に同じ出力を足して開始位置へ戻す。
+  auto center = std::make_shared<SpinCenter>();
+  onStart([center] { center->start(); });
+  return move([power, center] {
+    const int fix = center->fix();
+    robot().motor.setPower(power + fix, -power + fix);
+  });
 }
 
 Step& Step::lineTrace(int power, Edge edge) {
@@ -255,15 +431,17 @@ Step& Step::turnTo(std::function<double()> deg, int power, double toleranceDeg) 
   auto target = std::make_shared<double>(0.0);
   auto turnSign = std::make_shared<int>(0);
   auto previousDeg = std::make_shared<double>(0.0);
+  auto center = std::make_shared<SpinCenter>();  // 回転中心の前後のズレを戻す
 
-  onStart([target, deg, turnSign, previousDeg] {
+  onStart([target, deg, turnSign, previousDeg, center] {
     *target = normalizeDeg(deg());
     *turnSign = 0;
     *previousDeg = robot().headingDeg;
+    center->start();
     robot().print("  向き直り: 目標 %d度\n", static_cast<int>(*target));
   });
 
-  move([target, power, turnSign, previousDeg] {
+  move([target, power, turnSign, previousDeg, center] {
     const double diff = normalizeDeg(*target - robot().headingDeg);
     const double rate = normalizeDeg(robot().headingDeg - *previousDeg) / robot().deltaSec;
     *previousDeg = robot().headingDeg;
@@ -285,8 +463,10 @@ Step& Step::turnTo(std::function<double()> deg, int power, double toleranceDeg) 
     if (output == 0) {
       output = sign * kMinTurnPower;  // 0だと動かないので、最低限の力は残す
     }
-    // 正のoutputは headingDeg が増える向き（左まわり）
-    robot().motor.setPower(-output, output);
+    // 正のoutputは headingDeg が増える向き（左まわり）。
+    // 左右に同じだけ足すぶん（fix）は、回転中心が前後にずれたのを戻すためのもの
+    const int fix = center->fix();
+    robot().motor.setPower(-output + fix, output + fix);
   });
 
   until(
@@ -327,6 +507,34 @@ Step& Step::armTo(double deg, int power, double toleranceDeg) {
         return std::abs(*target - robot().motor.getArmEncoder()) <= toleranceDeg;
       },
       "アームが目標角度に到達");
+}
+
+// 押し当てで止まったことを、エンコーダの動きの小ささで見る。1周期の読み違いや
+// 動き出しの前で成立しないよう、開始直後は見ず、遅い状態が続いたときだけ成立させる。
+Step& Step::untilArmStall() {
+  auto previousDeg = std::make_shared<double>(0.0);
+  auto hits = std::make_shared<int>(0);
+  onStart([previousDeg, hits] {
+    *previousDeg = robot().motor.getArmEncoder();
+    *hits = 0;
+  });
+
+  return until(
+      [previousDeg, hits]() {
+        const double current = robot().motor.getArmEncoder();
+        const double rate = std::abs(current - *previousDeg) / robot().deltaSec;
+        *previousDeg = current;
+        if (robot().stepSec < kArmStallIgnoreSec) {
+          return false;
+        }
+        *hits = (rate <= kArmStallDegPerSec) ? *hits + 1 : 0;
+        if (*hits < kArmStallHits) {
+          return false;
+        }
+        robot().print("  アーム: 押し当てて停止（%d度）\n", static_cast<int>(current));
+        return true;
+      },
+      "アームが押し当てで停止");
 }
 
 Step& Step::untilBlackLine(double afterMm) {
@@ -388,6 +596,69 @@ Step& Step::untilColorCount(Color color, std::function<int()> count) {
         return *crossed >= *target;
       },
       "指定の本数に到達");
+}
+
+// untilPastColor の中身。untilColorCount が「マーカーに乗った瞬間」で数えるのに対し、
+// こちらは「マーカーを抜けた瞬間」で数える。マーカーの上をライントレースで走り切って
+// から止まるので、線と機体が平行になった状態で次の区間へ渡せる。
+//
+// 「その色を続けて見た（乗った）」→「黒を続けて見た（抜けた）」で1本と数える。
+// 抜けた判定に黒を使うのは、ライントレース中はセンサが線の外（白）へも出るため、
+// 「その色でなくなった」だけだとマーカーの上にいるのに抜けたと判定してしまうから。
+// マーカーは黒線の一部を置き換えたものなので、マーカーの上では黒は見えず、
+// 抜けた先で黒線に戻る。
+// ただし縁をなぞっている間は黒と白の中間（灰色）ばかりで黒がまとまって見えないことも
+// あるので、その色を見なくなった状態が長く（kPastColorGapHits）続いたときも抜けたとみなす。
+Step& Step::untilPastColor(Color color, std::function<int()> count) {
+  // 本数は区間の開始時に1回だけ決める（手前の区間で読んだ色で決まる、など）
+  auto target = std::make_shared<int>(0);
+  auto passed = std::make_shared<int>(0);
+  auto hits = std::make_shared<int>(0);       // その色を続けて見た回数
+  auto blackHits = std::make_shared<int>(0);  // 黒を続けて見た回数
+  auto gap = std::make_shared<int>(0);        // その色を見なくなってからの回数
+  auto onMarker = std::make_shared<bool>(false);
+  onStart([target, count, passed, hits, blackHits, gap, onMarker] {
+    *target = count();
+    *passed = 0;
+    *hits = 0;
+    *blackHits = 0;
+    *gap = 0;
+    *onMarker = false;
+  });
+
+  return until(
+      [color, target, passed, hits, blackHits, gap, onMarker]() {
+        const Color seen = seenColor();
+        if (!*onMarker) {
+          // 乗るまで：その色を続けてkColorHits回見たら「乗った」。間に別の色が入ったら数え直す。
+          *hits = (seen == color) ? *hits + 1 : 0;
+          if (*hits >= kColorHits) {
+            *onMarker = true;
+            *blackHits = 0;
+            *gap = 0;
+          }
+        } else {
+          // 乗ってから：黒を続けてkPastColorBlackHits回見たら「抜けた」。白（線の外）が
+          // 入ったら数え直すので、マーカーの上での一瞬の白では成立しない。
+          // 黒がまとまって見えないときの保険として、その色を見なくなった状態が
+          // kPastColorGapHits回続いたときも抜けたとみなす。
+          *blackHits = (seen == Color::Black) ? *blackHits + 1 : 0;
+          *gap = (seen == color) ? 0 : *gap + 1;
+          if (*blackHits >= kPastColorBlackHits || *gap >= kPastColorGapHits) {
+            *onMarker = false;
+            *hits = 0;
+            *gap = 0;
+            ++*passed;
+            robot().print("  %s（%d本目を抜けた）\n", colorReason(color), *passed);
+          }
+        }
+        return *passed >= *target;
+      },
+      "指定の本数を抜けた");
+}
+
+Step& Step::untilPastColor(Color color, int count) {
+  return untilPastColor(color, [count] { return count; });
 }
 
 Step& Step::untilNear() {

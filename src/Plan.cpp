@@ -2,7 +2,7 @@
 //
 //   毎周期 Plan::tick() が呼ばれ、いまの区間について次の順で処理する。
 //     1. .watch() を実行する（観測はいちばん先。終了条件が最新の値を見られるように）
-//     2. 終了条件を書いた順に見る。最初に成立したもので区間を終える（モータは止める）
+//     2. 終了条件を書いた順に見る。最初に成立したもので区間を終える
 //     3. どれも成立しなければ .move() を実行する
 #include "Plan.hpp"
 
@@ -52,6 +52,12 @@ Step& Step::skipIf(Until condition) {
   return *this;
 }
 
+Step& Step::keepMoving() {
+  // 次の区間も走行動作を持つ場合に限って使う。
+  stopAtEnd_ = false;
+  return *this;
+}
+
 void Step::begin() {
   for (auto& action : onStarts_) {
     action();
@@ -87,6 +93,14 @@ void Plan::clear() {
 }
 
 void Plan::tick() {
+  // app.cppを変更せず、最初のPlan更新時に走行前準備を行う。
+  if (!robot().prepareForRun()) {
+    robot().stop();
+    index_ = steps_.size();
+    started_ = false;
+    return;
+  }
+
   // まだ始めていない区間があれば、飛ばすものを飛ばして開始する
   while (!started_ && !finished()) {
     Step& current = steps_[index_];
@@ -116,7 +130,10 @@ void Plan::tick() {
     return;
   }
 
-  robot().stop();
+  // 最後の区間は、keepMoving()の有無に関係なく必ず停止する。
+  if (current.stopAtEnd() || index_ + 1 >= steps_.size()) {
+    robot().stop();
+  }
   robot().print("[%s] 終了: %s\n", current.name(), reason);
   ++index_;
   started_ = false;

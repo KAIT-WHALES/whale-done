@@ -1,0 +1,55 @@
+{
+  "venue": "",
+  "straight": [
+    {
+      "trial": 1,
+      "cmdMm": 1000,
+      "shownMm": 1019.9,
+      "veerDeg": -0.4,
+      "scale": 1,
+      "actualMm": 998
+    },
+    {
+      "trial": 2,
+      "cmdMm": 1000,
+      "shownMm": 1017.7,
+      "veerDeg": -0.7,
+      "scale": 1,
+      "actualMm": 997
+    }
+  ],
+  "spin": [
+    {
+      "trial": 1,
+      "cmdDeg": 720,
+      "shownDeg": 724.2,
+      "scale": 1.020408,
+      "actualDeg": 723.5
+    },
+    {
+      "trial": 2,
+      "cmdDeg": 720,
+      "shownDeg": 724.9,
+      "scale": 1.020408,
+      "actualDeg": 723
+    }
+  ],
+  "sonar": [],
+  "history": [
+    {
+      "at": "2026-09-21T12:29:50+09:00",
+      "venue": "",
+      "applied": {
+        "kHeadingScale": 1.020408
+      }
+    },
+    {
+      "at": "2026-09-21T15:31:45+09:00",
+      "venue": "",
+      "applied": {
+        "kDistanceScale": 0.979092,
+        "kHeadingScale": 1.018577
+      }
+    }
+  ]
+}

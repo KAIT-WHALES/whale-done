@@ -3,9 +3,20 @@
 #include <cstdarg>
 #include <cmath>
 
+extern "C" {
+#include <kernel.h>
+}
+
 namespace kait {
 
 namespace {
+
+// ギアを傷めないよう、アーム原点合わせは低出力で行う。
+constexpr int kArmHomingPower = 15;
+constexpr int kArmHomingSampleMs = 20;
+constexpr int kArmHomingStableMs = 200;
+constexpr int kArmHomingTimeoutMs = 3000;
+constexpr int kArmHomingMovementThresholdDeg = 1;
 
 // ══ 実機で合わせる値 ═══════════════════════════════════════════════
 constexpr double kWheelDiameterMm = 56.0;  // 車輪の直径 [mm]
@@ -16,13 +27,13 @@ constexpr double kMmPerCount = kWheelDiameterMm * 3.14159265358979 / 360.0;
 // 実機で逆になっていたら true にする。
 constexpr bool kInvertHeading = false;
 
-// 黒線とみなす明るさの余裕。キャリブレーションで測った黒（blackBrightness）から
-// この値ぶん明るいところまでを黒線とする。
-// 黒と白の中点（targetBrightness）を境目にすると緩すぎて、色マーカー・灰色の円の輪郭・
-// 影でも成立してしまう（彩度の高い色は反射光では暗く出る）。中点はライントレースの
-// 目標値としてそのまま使い、黒線検知だけをこの余裕で絞る。
-// 黒線を踏んでも止まらないなら上げ、線でない所で止まるなら下げる。
-constexpr int kBlackLineMargin = 10;
+// 実機の誤差の補正倍率（1.0 で無補正）。会場・タイヤの摩耗・床の摩擦で変わるので、
+// 試走会のたびに測り直す。測り方と計算は `make calib`（doc/calibration.md）。
+// 車輪が滑る・空転するぶん、同じカウント数でも実際に進む距離は毎回少しずれる。
+// メジャーの実測距離 ÷ 走行体が表示した距離 を入れる（滑っていれば1.0未満になる）。
+constexpr double kDistanceScale = 0.979092;
+// ジャイロの角度も同じようにずれる。実測の回転角 ÷ 走行体が表示した回転量 を入れる。
+constexpr double kHeadingScale =  1.018577;
 // ═════════════════════════════════════════════════════════════════
 
 Robot* g_robot = nullptr;
@@ -44,6 +55,14 @@ double normalizeDeg(double deg) {
   return deg;
 }
 
+double Robot::distanceScale() const {
+  return kDistanceScale;
+}
+
+double Robot::headingScale() const {
+  return kHeadingScale;
+}
+
 void Robot::update() {
   elapsedSec = clock.now();
 
@@ -55,17 +74,23 @@ void Robot::update() {
   if (!initialized_) {
     // 1回目は基準を覚えるだけ（前回値がないので差分が取れない）
     headingDeg = heading;
+    prevHeadingDeg_ = heading;
     prevLeftCount_ = leftCount;
     prevRightCount_ = rightCount;
     initialized_ = true;
   } else {
-    // 180度の折り返しをまたいでも正しく積算できるよう、前回との差分を丸めてから足す
-    rotatedDeg += normalizeDeg(heading - headingDeg);
-    headingDeg = heading;
+    // 180度の折り返しをまたいでも正しく積算できるよう、前回との差分を丸めてから足す。
+    // ジャイロの値そのものではなく差分の積み上げを向きにするのは、kHeadingScale で
+    // 補正した角度を headingDeg（turnTo が見る向き）にも効かせるため。
+    const double turnedDeg = normalizeDeg(heading - prevHeadingDeg_) * kHeadingScale;
+    prevHeadingDeg_ = heading;
+    rotatedDeg += turnedDeg;
+    headingDeg = normalizeDeg(headingDeg + turnedDeg);
 
     const double movedMm =
         ((leftCount - prevLeftCount_) + (rightCount - prevRightCount_)) * 0.5 * kMmPerCount;
-    travelledMm += std::abs(movedMm);
+    travelledMm += std::abs(movedMm) * kDistanceScale;
+    forwardMm += movedMm * kDistanceScale;
     prevLeftCount_ = leftCount;
     prevRightCount_ = rightCount;
   }
@@ -73,6 +98,54 @@ void Robot::update() {
   stepMm = travelledMm - stepStartMm_;
   stepDeg = rotatedDeg - stepStartDeg_;
   stepSec = elapsedSec - stepStartSec_;
+}
+
+bool Robot::prepareForRun() {
+  if (preparationState_ == PreparationState::Ready) {
+    return true;
+  }
+  if (preparationState_ == PreparationState::Failed) {
+    return false;
+  }
+
+  print(
+      "アーム原点合わせ開始: 出力=-%d、最大時間=%dms\n",
+      kArmHomingPower,
+      kArmHomingTimeoutMs);
+
+  int previousEncoder = motor.getArmEncoder();
+  int stableMs = 0;
+  motor.setArmPower(-kArmHomingPower);
+
+  for (int elapsedMs = 0;
+       elapsedMs < kArmHomingTimeoutMs;
+       elapsedMs += kArmHomingSampleMs) {
+    dly_tsk(kArmHomingSampleMs * 1000);
+
+    const int currentEncoder = motor.getArmEncoder();
+    const int movement = std::abs(currentEncoder - previousEncoder);
+    if (movement <= kArmHomingMovementThresholdDeg) {
+      stableMs += kArmHomingSampleMs;
+    } else {
+      stableMs = 0;
+    }
+
+    if (stableMs >= kArmHomingStableMs) {
+      motor.setArmPower(0);
+      motor.resetArmEncoder();
+      preparationState_ = PreparationState::Ready;
+      print(
+          "アーム原点合わせ完了: 到達前=%d度、リセット後=0度\n",
+          currentEncoder);
+      return true;
+    }
+    previousEncoder = currentEncoder;
+  }
+
+  motor.setArmPower(0);
+  preparationState_ = PreparationState::Failed;
+  print("アーム原点合わせ失敗: 下限を検出できず走行を中止します。\n");
+  return false;
 }
 
 void Robot::startStep() {
@@ -85,7 +158,7 @@ void Robot::startStep() {
 }
 
 bool Robot::onBlackLine() {
-  return color.getReflection() <= blackBrightness + kBlackLineMargin;
+  return color.getReflection() <= targetBrightness;
 }
 
 void Robot::stop() {

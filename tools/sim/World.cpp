@@ -18,7 +18,7 @@ namespace {
 // ponytail: 寸法は未実測の暫定値。試走会で走行体を測って差し替える。
 constexpr double kTreadMm = 120.0;        // 左右の車輪の間隔
 constexpr double kWheelDiameterMm = 56.0;  // 車輪の直径（src/Robot.cpp と同じ実物）
-constexpr double kColorSensorMm = 40.0;    // 車軸からカラーセンサまで（前が正）。目測
+constexpr double kColorSensorMm = 70.0;    // 車軸からカラーセンサまで（前が正）
 constexpr double kSonarMm = 0.0;           // 車軸から距離センサまで。真上にある（高さ約130mm）
 constexpr double kBodyFrontMm = 110.0;     // 車軸から車体の前端まで（ボトルを押す面）
 constexpr double kBodyRearMm = 70.0;       // 車軸から車体の後端まで
@@ -126,7 +126,7 @@ void World::resetCount(int port) {
 }
 
 double World::headingDeg() const {
-  return -(theta_ - theta0_) * 180.0 / kPi;  // 起動時を0とし、右まわり（時計まわり）で増える
+  return (theta_ - theta0_) * 180.0 / kPi;  // 起動時を0とし、左まわりで増える
 }
 
 void World::step(double dt) {
@@ -290,14 +290,21 @@ extern "C" {
 }
 
 namespace {
-// src/Device/MotorController.cpp のとおり、PORT_A が右の車輪、PORT_B が左の車輪。
-// 実機では .spin の + が左まわり、turnTo の正の出力が右まわりで、Lコースの探索（spin(+30)）は
-// 円のある左手へ回る。この割り当てでシミュレータも同じ動きになる（実機で動いているLコースの
-// 相撲が、シミュレータでも最後まで走る）。ジャイロの headingDeg も、実機と同じ右まわりで増える。
+// src/Device/MotorController.cpp では PORT_A が rightMotor だが、実機で確かめた台本の
+// 動き（.spin の + が右まわり、turnTo の正の出力が左まわり、Lコースの探索 spin(-30) が
+// 左まわり）はどれも「setPower の1つ目＝PORT_A が左の車輪」のときに成り立つ。
+// シミュレータは実機の動きのほうに合わせる。
+//
+// ponytail: 相撲の枝（test/sumo-sweep）では「PORT_A が右の車輪で、headingDeg は右まわりで
+// 増える」と実機で見えた、という報告がある。ここを入れ替えるとシミュレータの走行体が
+// 左右反転し、コースの座標で走るラリー（R1_..._直進）がラリー場の外へ出てしまうため、
+// この枝では main の割り当てに戻してある。実機がほんとうに逆だったのなら、直す場所は
+// シミュレータではなく実機側（src/Device/MotorController.cpp のポートと
+// src/Robot.cpp の kInvertHeading）で、そのときはラリー・周回の左右も measure し直すこと。
 int portIndex(EPort port) {
   switch (port) {
-    case EPort::PORT_A: return 0;  // 右の車輪
-    case EPort::PORT_B: return 1;  // 左の車輪
+    case EPort::PORT_A: return 1;  // 左の車輪
+    case EPort::PORT_B: return 0;  // 右の車輪
     case EPort::PORT_C: return 2;  // アーム
     default: return -1;
   }
