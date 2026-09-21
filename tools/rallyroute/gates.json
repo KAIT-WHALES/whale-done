@@ -4,8 +4,12 @@
   "run_out_mm": 125,
   "gate_clearance_mm": 25,
   "start": {
-    "point_mm": [2730, 3495],
+    "point_mm": [2237.3, 1051.8],
     "heading_deg": 0
+  },
+  "finish": {
+    "point_mm": [1020, 1244.8],
+    "heading_deg": -90
   },
   "gates": [
     {"name": "赤", "legs": [[2, 5], [3, 5]]},

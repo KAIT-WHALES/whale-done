@@ -103,8 +103,8 @@ DEFAULT_CONFIG = {
     "laps": 1,
     "run_out_mm": 125,
     "gate_clearance_mm": 25,
-    "start": {"point_mm": [route.FIELD_WIDTH_MM, 145], "heading_deg": 0},
-    "finish": None,
+    "start": {"point_mm": list(route.RALLY_START_MM), "heading_deg": 0},
+    "finish": {"point_mm": list(route.RALLY_FINISH_MM), "heading_deg": -90},
     "gates": [
         {"name": "赤", "legs": [[2, 5], [3, 5]]},
         {"name": "青", "legs": [[5, 3], [5, 4]]},

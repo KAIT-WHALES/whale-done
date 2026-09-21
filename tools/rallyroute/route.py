@@ -29,6 +29,19 @@ GRID_PITCH_MM = 250.0
 # 格子G1-1のコース内座標（左下原点・Y上向き）。格子専用の原点ではなく、
 # ゲートをコース座標へ展開するための測定値。
 COURSE_GRID_ORIGIN_MM = {"L": (1056.0, 1486.0), "R": (674.0, 1486.0)}
+# ラリーの開始位置（デリバリーの終わり）。ラリー場の右ラインの「青エリアの前の青線」の上で、
+# スタート側（+y）を向いている。src/Plans/Rally.cpp の kStartPointL と同じ値にすること。
+RALLY_START_MM = (2237.3, 1051.8)
+# ラリーの終了位置。ここから左（Rコースは右）へ向き直って黒線に復帰する（台本の「4.離脱」）ので、
+# 相撲の右ライン(x=907.9)の手前に置く。カラーセンサは機体中心より70mm前にあるので、
+# 線からはそれ以上離す（近すぎると、向き直った時点でセンサが線を越えていて黒を見つけられない）。
+# 逆に離しすぎると置けない：ゲートを避ける矩形は格子の1列目-余裕=1031mmまで来るので、
+# xは 907.9+70+α 〜 1031 の間しか無い。ここが狭いぶん、周回で積もった誤差がそのまま効く
+# （試走会でオドメトリ誤差を測って、足りなければ doc/calibration.md の補正を入れる）。
+# yは団子マーカー（青1369.8・赤1119.8・黄869.8・緑619.8、
+# 直径80mm）に重ならない青と赤の中間にする。マーカーの上で線に乗ると黒を見つけられず、
+# 線を跨いで走り抜けてしまう。xは格子の1列目(1056)より左なので、どの配置でもゲートに掛からない。
+RALLY_FINISH_MM = (1020.0, 1244.8)
 
 
 @dataclass(frozen=True)
@@ -171,12 +184,12 @@ def interactive_config() -> tuple[dict, list[Gate]]:
     laps = int(prompt_value("周回数", 1, integer=True))
     run_out = prompt_value("ゲート中心から柱までの距離(mm、柱間は2倍)", 125)
     clearance = prompt_value("他ゲートを避ける安全余裕(mm)", 25)
-    start_x = prompt_value("開始位置X(mm、L基準)", FIELD_WIDTH_MM)
-    start_y = prompt_value("開始位置Y(mm、上向き)", FIELD_HEIGHT_MM - 145)
+    start_x = prompt_value("開始位置X(mm、L基準)", RALLY_START_MM[0])
+    start_y = prompt_value("開始位置Y(mm、上向き)", RALLY_START_MM[1])
     start_heading = prompt_value("開始時の方位(上=0度)", 0)
-    finish_x = prompt_value("終了位置X(mm、L基準)", 0)
-    finish_y = prompt_value("終了位置Y(mm、上向き)", FIELD_HEIGHT_MM)
-    finish_heading = prompt_value("終了時の方位(度)", 0)
+    finish_x = prompt_value("終了位置X(mm、L基準)", RALLY_FINISH_MM[0])
+    finish_y = prompt_value("終了位置Y(mm、上向き)", RALLY_FINISH_MM[1])
+    finish_heading = prompt_value("終了時の方位(度)", -90)
 
     names = ("赤", "青", "黄")
     gates = []
@@ -313,7 +326,7 @@ def run_optimizer(data: dict, gates: list[Gate]) -> tuple[list[dict], dict]:
 
     bounds = Rect(0.0, 0.0, FIELD_WIDTH_MM, FIELD_HEIGHT_MM)
     obstacles = [gate_rect(gate, clearance) for gate in gates]
-    start_raw = data.get("start", {"point_mm": [FIELD_WIDTH_MM, 145], "heading_deg": 0})
+    start_raw = data.get("start", {"point_mm": list(RALLY_START_MM), "heading_deg": 0})
     if "point_mm" in start_raw:
         start = Point(float(start_raw["point_mm"][0]), float(start_raw["point_mm"][1]))
         if not point_in_bounds(bounds, start):

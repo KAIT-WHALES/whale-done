@@ -5,6 +5,8 @@
 値と区間の対応（tools/params/links.py）が崩れていないことを確かめる。
 """
 
+import math
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -14,6 +16,16 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "params"))
 import params  # noqa: E402
 import sim  # noqa: E402
+
+
+def app_with(plans):
+    """app.cpp の写しで、指定した台本の呼び出しのコメントを外したもの。
+    実機のデバッグ中は app.cpp で1つの台本だけ残していることが多いので、
+    テストはそのときどきの app.cpp に左右されないようにする。"""
+    text = (sim.ROOT / "app.cpp").read_text(encoding="utf-8")
+    for name in plans:
+        text = re.sub(rf"^(\s*)//\s*(kait::make{name}Plan\(plan\);)", r"\1\2", text, flags=re.M)
+    return text
 
 
 class SimTest(unittest.TestCase):
@@ -27,9 +39,13 @@ class SimTest(unittest.TestCase):
                 result = sim.run(course=course, plans=["Rally"], start="rally", max_sec=90)
                 steps = {s["name"]: s for s in sim.steps_of(result)}
                 self.assertEqual(result["meta"]["end"], "台本を最後まで走った")
-                # 離脱直後の黒線検知が、走った実感のある時間（実際に黒線まで走った）で成立すること
-                self.assertGreater(steps["4_離脱_直進"]["end"] - steps["4_離脱_直進"]["start"], 0.5)
                 self.assertEqual(steps["5_団子の青へ"]["reason"], "青を検知")
+                # 団子の青の上（＝相撲の開始位置）で終わっていること。別の青線や別のラインで
+                # 止まっていないかを見る。止まるのは機体の中心なので、カラーセンサぶん離れる。
+                end = result["frames"][-1]
+                blue = sim.start_pose("sumo", course)
+                self.assertLess(math.hypot(end[1] - blue[0], end[2] - blue[1]), 150,
+                                f"団子の青から遠い（{end[1]:.0f},{end[2]:.0f}）")
                 # kMmPerSec が実際の速さより大きすぎると、長い区間で距離に届く前に
                 # 保険（時間切れ）が働いて止まってしまう。全部の直進区間が「距離に到達」で
                 # 終わっている（保険で打ち切られていない）ことを確かめる。
@@ -39,7 +55,7 @@ class SimTest(unittest.TestCase):
 
     def test_sumo_runs_to_the_end(self):
         # 相撲とゴールだけ、団子の青から走らせる
-        result = sim.run(plans=["Sumo", "Goal"])
+        result = sim.run(plans=["Sumo", "Goal"], overrides={"app.cpp": app_with(["Sumo", "Goal"])})
         steps = sim.steps_of(result)
         self.assertEqual(result["meta"]["start"], "sumo")
         self.assertEqual(steps[0]["name"], "1_移動")
@@ -50,7 +66,8 @@ class SimTest(unittest.TestCase):
         # 保存前の値で走らせられる（ファイルは書き換えない）
         text = (sim.ROOT / "src/Plans/Sumo.cpp").read_text(encoding="utf-8")
         near = params.set_values(text, {"kMoveMm": "10"})
-        result = sim.run(plans=["Sumo"], overrides={"src/Plans/Sumo.cpp": near})
+        result = sim.run(plans=["Sumo"], overrides={"src/Plans/Sumo.cpp": near,
+                                                    "app.cpp": app_with(["Sumo"])})
         move = next(s for s in sim.steps_of(result) if s["name"] == "1_移動")
         self.assertEqual(move["reason"], "距離に到達")
         self.assertLess(move["end"] - move["start"], 1.0)
@@ -112,8 +129,9 @@ class LinksTest(unittest.TestCase):
         self.assertIn(("8_直線_500mm", "untilColor"), self.methods("src/Color.hpp", "kBlueMinH"))
 
     def test_generated_step_names(self):
-        steps = {u["step"] for u in self.uses[("src/Plans/Rally.cpp", "kStartGridX")]}
-        self.assertIn("R%d_%d_%s_%s_直進", steps)
+        # snprintf で作る区間名（ラリーの周回）も、値とつながっていること
+        steps = {u["step"] for u in self.uses[("src/Plans/Rally.cpp", "kDrivePower")]}
+        self.assertIn("R1_最適経路_%zu_直進", steps)
 
     def test_simulator_values_are_not_in_steps(self):
         for (path, _), uses in self.uses.items():

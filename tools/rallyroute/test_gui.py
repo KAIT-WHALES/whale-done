@@ -96,7 +96,8 @@ class ConfigTest(unittest.TestCase):
 
     def test_gates_json_is_valid(self):
         self.assertEqual(self.config["course"], "L")
-        self.assertEqual(self.config["start"]["point_mm"], [2730, 3495])
+        self.assertEqual(self.config["start"]["point_mm"], list(route.RALLY_START_MM))
+        self.assertEqual(self.config["finish"]["point_mm"], list(route.RALLY_FINISH_MM))
 
     def test_rejects_bad_input(self):
         bad = [

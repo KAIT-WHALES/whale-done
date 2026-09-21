@@ -33,10 +33,10 @@ int main() {
 
   // 格子番号 → コース左下原点のmm座標（G1-1=(1056,1486)）。
   assert(nearlyPoint(gridToMm(1, 1, true), {1056, 1486}));
-  assert(nearlyPoint(gridToMm(1, 5, true), {1056, 496}));
-  assert(nearlyPoint(gridToMm(5, 5, true), {2056, 496}));
+  assert(nearlyPoint(gridToMm(1, 5, true), {1056, 486}));
+  assert(nearlyPoint(gridToMm(5, 5, true), {2056, 486}));
 
-  // Rコースもコース左下原点（G1-1=(674,1496)）。
+  // Rコースもコース左下原点（G1-1=(674,1486)）。
   assert(nearlyPoint(gridToMm(1, 1, false), {674, 1486}));
   assert(nearlyPoint(gridToMm(5, 1, false), {1674, 1486}));
 
@@ -77,23 +77,20 @@ int main() {
   assert(static_cast<int>(route.size()) == kLaps * 6);
 
   // 同じゲートの入口と出口の距離は、外側の点が走行領域に収まっていれば 2*runOutMm。
-  // gates[2]{1,2,2,2}は中心y=3390で、候補{3190,3590}はどちらも収まる。
+  // gates[2]{1,2,2,2}は中心{1181,1236}で、候補{1181,1036}と{1181,1436}はどちらも収まる。
   assert(nearly(distanceTo(route[4], route[5]), 2 * kRunOutMm, 1e-6));
 
-  // gates[0]{2,5,3,5}は行5（末尾の行）のゲートで、中心{375,2640}に対しy方向の通過軸なので
-  // 候補は{375,2440}と{375,2840}。どちらも新しい走行領域内なので、
-  // 入口・出口の距離は 2*runOutMm より短くなる。
-  assert(nearly(distanceTo(route[0], route[1]), 400.0, 1e-6));
+  // gates[0]{2,5,3,5}は中心{1431,486}で、y方向の通過軸なので候補は{1431,286}と{1431,686}。
+  // どちらも走行領域（0〜3630）の中なので、入口・出口の距離は 2*runOutMm のまま。
+  assert(nearly(distanceTo(route[0], route[1]), 2 * kRunOutMm, 1e-6));
 
-  // 入口(route[0])は現在地(start)から近い側。startは(0,0)なので近いのは{375,2440}
-  // （こちらは格子＋帯の中なのでクランプされない）。
-  assert(nearlyPoint(route[0], {375, 2440}));
-  assert(nearlyPoint(route[1], {375, 2840}));
+  // 入口(route[0])は現在地(start)から近い側。startは(0,0)なので近いのは{1431,286}。
+  assert(nearlyPoint(route[0], {1431, 286}));
+  assert(nearlyPoint(route[1], {1431, 686}));
 
-  // LコースとRコースでxが鏡像になっている
+  // Rコースは格子の原点が変わる（G1-1のxが1056→674）。ゲート1の中心xは1431→1049。
   const std::vector<Point> routeR = buildRoute(gates, kLaps, start, /*leftCourse=*/false, kRunOutMm);
-  // Rコースは2730mm幅でxが反転する。ゲート1中心のxは375 → 2355
-  assert(nearlyPoint(routeR[0], {2355, 2440}));
+  assert(nearlyPoint(routeR[0], {1049, 286}));
 
   std::printf("test_rally: OK\n");
   return 0;

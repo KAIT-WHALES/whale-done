@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -28,14 +29,22 @@ class RallyRouteTest(unittest.TestCase):
                 self.assertTrue(route.segment_clear(start, end, other_obstacles))
 
     def test_corrected_start_points(self):
-        self.assertEqual(self.config["start"]["point_mm"], [2730, 3495])
+        self.assertEqual(self.config["start"]["point_mm"], list(route.RALLY_START_MM))
         rows, _ = route.run_optimizer(self.config, self.gates)
-        self.assertEqual(rows[0]["from_mm"], [2730.0, 3495.0])
+        self.assertEqual(rows[0]["from_mm"], list(route.RALLY_START_MM))
 
         data = dict(self.config)
         data["course"] = "R"
         rows, _ = route.run_optimizer(data, self.gates)
-        self.assertEqual(rows[0]["from_mm"], [2730.0, 3495.0])
+        self.assertEqual(rows[0]["from_mm"], list(route.RALLY_START_MM))
+
+    def test_start_matches_the_plan(self):
+        # 開始位置がずれると、1区間目だけ別の場所から引かれて走行体がコースの外へ出る。
+        # ツール（gates.json）と台本（Rally.cpp の kStartPointL）で同じ点を指すこと。
+        text = (route.Path(__file__).resolve().parents[2] / "src/Plans/Rally.cpp").read_text(encoding="utf-8")
+        match = re.search(r"kStartPointL\s*=\s*\{\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\}", text)
+        self.assertIsNotNone(match, "Rally.cpp に kStartPointL が見つからない")
+        self.assertEqual((float(match.group(1)), float(match.group(2))), route.RALLY_START_MM)
 
     def test_mirrored_course_runs(self):
         mirrored = [route.Gate(gate.name,
