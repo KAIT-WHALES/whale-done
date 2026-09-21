@@ -3,7 +3,6 @@
 #include <cstddef>
 #include <deque>
 #include <functional>
-#include <string>
 #include <vector>
 
 #include "Color.hpp"
@@ -100,13 +99,49 @@ namespace kait {
 using Move = std::function<void()>;   // 毎周期呼ばれる。モータへ出力する
 using Until = std::function<bool()>;  // trueを返したら次の区間へ進む
 
+// std::function がラムダの捕獲を自分の中に収める上限。libstdc++ はこれを
+// 「void* ／ 関数ポインタ ／ メンバ関数ポインタ の union」の大きさと境界で決めている
+// （<bits/std_function.h> の _Nocopy_types と __stored_locally）。収まらない捕獲は、
+// そのぶんヒープのかたまりを1つ取る。実機のヒープは32KBしかない。
+//
+//   実機(32ビットARM)  8バイト・4バイト境界 … double(8バイト境界)は収まらない
+//   PC(x86-64)        16バイト・8バイト境界 … double も収まる
+//
+// つまり「PCでは確保が起きないのに実機では起きる」捕獲がある。make test の見積りは
+// PCで測るので、そのぶん実機を少なめに見積もる（doc/design/memory.md）。
+namespace CaptureLimit {
+struct Probe;
+union Nocopy {
+  void* object;
+  void (*functionPointer)();
+  void (Probe::*memberPointer)();
+};
+constexpr std::size_t kMaxSize = sizeof(Nocopy);
+constexpr std::size_t kMaxAlign = alignof(Nocopy);
+#ifdef SPIKERT
+static_assert(kMaxSize == 8 && kMaxAlign == 4,
+              "実機の捕獲上限が想定と違う。doc/design/memory.md と下の注意書きを直すこと");
+static_assert(kMaxAlign < alignof(double), "double が収まるなら float へ寄せる必要はない");
+#endif
+}  // namespace CaptureLimit
+
 // ラインのどちら側をなぞるか（センサーからみてラインがある側）。
 // 実機で曲がる向きが逆だったら、src/Moves.cpp の lineTrace() の符号を入れ替える。
 enum class Edge { Right, Left };
 
 class Step {
  public:
+  // name は区間より長生きするもの（台本に直に書いた文字列）を渡すこと。実体はここでは
+  // 持たない。std::string にすると区間ごとにヒープを食う（Condition::reason と同じ決まり。
+  // 実機のヒープは32KBしかない。doc/design/memory.md）。名前を実行時に組み立てる台本は、
+  // 置き場を自分で用意する（手本は src/Plans/Rally.cpp の gStepNames）。
   explicit Step(const char* name) : name_(name) {}
+  ~Step();
+
+  // 覚え書き（newState）の実体を持つので、区間は複製しない。
+  // 台本からは Plan::step() が返す参照だけを触る。
+  Step(const Step&) = delete;
+  Step& operator=(const Step&) = delete;
 
   // ── どう走るか（中身は src/Moves.cpp） ──
   Step& straight(int power);           // まっすぐ進む（中身は .straightByBoth）
@@ -150,8 +185,39 @@ class Step {
   Step& keepMoving();  // 区間終了時にモータを止めず、次の区間へ進む
 
   // ── ここから下は実行の仕組み（台本を書くだけなら読まなくてよい） ──
-  const char* name() const { return name_.c_str(); }
-  bool hasCondition() const { return !conditions_.empty(); }
+
+  // 区間ごとの覚え書き（src/Moves.cpp の State）を1つ確保して、生ポインタを返す。
+  // 実体はこの区間が持ち、区間が消えるときにまとめて解放する。
+  //
+  // 走り方・終了条件のラムダは、この生ポインタ「だけ」を捕まえること。ほかに渡したい値
+  // （power や許容角など）は State の中に入れる。捕獲が std::function に収まらないと、
+  // そのぶんヒープのかたまりが1つ増える（上の CaptureLimit を見よ）。
+  //   ・shared_ptr … 単純にコピーできないので必ず外れる
+  //   ・double     … 実機では8バイト境界が要るので外れる（しきい値は float で持つ）
+  //   ・生ポインタ … 4バイト・単純コピー可。収まる
+  // 実機のヒープは32KBしかない（doc/design/memory.md）。
+  template <typename T>
+  T* newState() {
+    struct Box : StateBox {
+      T value;
+    };
+    Box* box = new Box {};
+    box->next = states_;
+    box->destroy = [](StateBox* p) { delete static_cast<Box*>(p); };
+    states_ = box;
+    return &box->value;
+  }
+
+  const char* name() const { return name_; }
+  bool hasCondition() const {
+    // .watch() も条件の列に入っているので、本物の終了条件（reasonがある）だけ数える
+    for (const Condition& condition : conditions_) {
+      if (condition.reason != nullptr) {
+        return true;
+      }
+    }
+    return false;
+  }
   bool shouldSkip() const { return skip_ && skip_(); }
   bool stopAtEnd() const { return stopAtEnd_; }
   void begin();
@@ -161,17 +227,28 @@ class Step {
  private:
   // reason は台本の中に書いた文字列（const char*）をそのまま指す。std::string で
   // 持つと区間ごとにヒープを食う（実機のヒープは32KBしかない。doc/design/memory.md）。
+  // reason が nullptr のものは .watch()（けっして成立しない＝観測するだけ）。
+  // 観測のために入れ物をもう1つ持つより、この列に相乗りするほうが実機のヒープに優しい。
   struct Condition {
     Until check;
     const char* reason;
   };
 
-  std::string name_;
+  void reserveConditions();
+
+  // newState() が確保した覚え書きを数珠つなぎにしておく頭。区間ごとに1本だけ持てば
+  // よいので、個数ぶんの入れ物（vector）は要らない。
+  struct StateBox {
+    StateBox* next;
+    void (*destroy)(StateBox*);
+  };
+
+  const char* name_;
   Move move_;
   std::vector<Condition> conditions_;
-  std::vector<std::function<void()>> onStarts_;
-  std::vector<std::function<void()>> watches_;
+  std::function<void()> onStart_;
   Until skip_;
+  StateBox* states_ {nullptr};
   bool stopAtEnd_ {true};
 };
 

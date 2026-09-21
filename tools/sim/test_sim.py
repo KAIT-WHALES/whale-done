@@ -6,6 +6,7 @@
 """
 
 import sys
+import re
 import unittest
 from pathlib import Path
 
@@ -73,7 +74,7 @@ class SimTest(unittest.TestCase):
                     lo, hi = sim.mirror_x(hi), sim.mirror_x(lo)
                 frames = result["frames"]
                 runs = [s for s in sim.steps_of(result)
-                        if s["name"].startswith("R1_") and s["name"].endswith("_直進") and not s.get("skipped")]
+                        if re.fullmatch(r"R\d+_直進", s["name"]) and not s.get("skipped")]
                 self.assertTrue(runs)
                 for s in runs:
                     end = min(frames, key=lambda f: abs(f[0] - s["end"]))

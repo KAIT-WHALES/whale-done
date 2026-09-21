@@ -21,7 +21,7 @@ namespace {
 void makeGoalPlan(Plan& plan) {
   // Lコースは右エッジ、Rコースは左エッジをなぞる。下る途中で左ラインは
   // ET相撲の中央側（Lコースなら右下）へ分岐する（doc/sumo.md）ので、その反対側の縁を走る。
-  const double side = robot().courseSign();  // Lコース=-1 / Rコース=+1
+  const float side = robot().courseSign();  // Lコース=-1 / Rコース=+1
 
   // 1. ラップの終わりの青まで下る。ガレージまでの距離はここから測る。
   plan.step("G1_青まで")
