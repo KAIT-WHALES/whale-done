@@ -147,9 +147,11 @@ class ComputeTest(unittest.TestCase):
         left = gui.compute(self.config)
         right = gui.compute(dict(self.config, course="R"))
         self.assertEqual(left["cpp"], right["cpp"])
-        # 画面に描く経路のほうは鏡像になっている
-        self.assertEqual(right["segments"][0]["from_mm"][0],
-                         left["segments"][0]["from_mm"][0])
+        # 画面に描く経路のほうは鏡像になっている（yは折り返さない）
+        self.assertAlmostEqual(right["segments"][0]["from_mm"][0],
+                               route.FIELD_WIDTH_MM - left["segments"][0]["from_mm"][0])
+        self.assertAlmostEqual(right["segments"][0]["from_mm"][1],
+                               left["segments"][0]["from_mm"][1])
 
     def test_unreachable_setting_says_why_in_japanese(self):
         config = dict(self.config, start={"point_mm": [1806, 1486], "heading_deg": 0})
@@ -174,7 +176,7 @@ class OverlayTest(unittest.TestCase):
     def test_grid_origin_matches_the_course_markers(self):
         """格子原点がコースデータの薄灰円マーカー（5×5）と合っていること。"""
         data = json.loads(gui.COURSE_GEOMETRY_JSON.read_text(encoding="utf-8"))
-        for side, origin in (("left", (1056.0, 2144.0)), ("right", (3404.0, 2144.0))):
+        for side, origin in (("left", (1057.1, 2145.2)), ("right", (3402.9, 2145.2))):
             dots = [f for f in data["features"]
                     if f.get("w") == 22.5 and f.get("h") == 22.5 and f.get("side") == side
                     and f.get("edge") == "灰"]
@@ -185,15 +187,17 @@ class OverlayTest(unittest.TestCase):
             self.assertAlmostEqual(max(f["cy"] for f in dots) - min(f["cy"] for f in dots),
                                    125.0 * 4, delta=1.0)
             # 左上（ページY上向きのいちばん上）が格子原点と合っていること
-            self.assertAlmostEqual(min(f["cx"] for f in dots) * 2, origin[0], delta=2.0)
+            self.assertAlmostEqual(min(f["cx"] for f in dots) * 2, origin[0], delta=0.1)
             grid_top = (data["page"]["height"] - max(f["cy"] for f in dots)) * 2
-            self.assertAlmostEqual(grid_top, origin[1], delta=2.0)
+            self.assertAlmostEqual(grid_top, origin[1], delta=0.1)
 
     def test_course_point_matches_the_simulator_origin(self):
         """重ね表示の式が tools/sim と同じ実コース座標を指すこと。"""
-        # L: 格子 G2-5 の脚（ローカルY上向き）→ sim の RALLY_GRID_ORIGIN_MM + 反転Y
-        self.assertEqual(gui.course_point([1056.0, 1486.0], "L"), [1056.0, 2144.0])
-        self.assertEqual(gui.course_point([674.0, 1486.0], "R"), [3404.0, 2144.0])
+        # 格子G1-1（ローカルY上向き）→ 画像の実座標。折り返しはページの高さ3640で行う
+        # （マット高さ3630を使うと10mmずれる）。
+        self.assertEqual(gui.course_point([1057.1, 1494.8], "L"), [1057.1, 2145.2])
+        # Rコースは格子G5-1がいちばん左。ローカル672.9＋コース半分2730。
+        self.assertEqual(gui.course_point([672.9, 1494.8], "R"), [3402.9, 2145.2])
 
     def test_spots_cover_lines_and_color_changes(self):
         geometry = gui.load_course_geometry()

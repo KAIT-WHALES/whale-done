@@ -252,7 +252,7 @@
     <section class="course-card">
       <h2>コース全体（ラリー場を重ね表示）</h2>
       <p class="hint">座標は選択中コースの左下を(0,0)とし、Xを右向き、Yを上向きにした実寸mmです。格子・ゲート・経路・開始/終了・候補点を同じ座標系で重ねています。区間番号は下の表と共通で、選択中の側の外は描きません。格子の点を押すとゲートを置き直せます。</p>
-      <svg id="courseMap" viewBox="0 0 2730 1815" role="img" aria-label="コース全体図"></svg>
+      <svg id="courseMap" viewBox="0 0 2730 1820" role="img" aria-label="コース全体図"></svg>
     </section>
     <div class="cards" id="cards"></div>
 
@@ -277,7 +277,11 @@
 "use strict";
 const TOKEN = "__TOKEN__";
 
-const FIELD_W = 2730, FIELD_H = 3630, PITCH = 250;
+// FIELD_H は緑マット（＝コース座標のY上限）、PAGE_H は course_geometry.json のページ高さ×2。
+// コース座標→画像座標の反転には PAGE_H を使う（FIELD_H を使うと重ね描きが10mmずれる）。
+const FIELD_W = 2730, FIELD_H = 3630, PAGE_H = 3640, PITCH = 250;
+// ラリー場を囲む黒線の中心（route.py の RALLY_FIELD_MM と同じ値。Lコースの値）。
+const RALLY_FIELD_L = { xmin: 907.9, ymin: 250, xmax: 2237.3, ymax: 1617.3 };
 const NAMES = ["赤", "青", "黄"];
 const COLORS = ["var(--red)", "var(--blue)", "var(--yellow)"];
 
@@ -329,7 +333,7 @@ function renderCourseMap() {
   const halfWidth = courseGeometry.width / 2;
   const offsetX = config.course === "R" ? halfWidth : 0;
   // コース全体の左右半分を、選択中のL/Rコースとして表示する。
-  const displayHeight = FIELD_H / 2;
+  const displayHeight = courseGeometry.height;  // ページ高さ(1820)。マットはこの中に収まる
   map.setAttribute("viewBox", `${offsetX} 0 ${halfWidth} ${displayHeight}`);
   // コース画像だけ上下反転する。座標ラベルは正立のまま残す。
   const flipped = svg("g", { transform: `translate(0 ${courseGeometry.height}) scale(1 -1)` });
@@ -343,18 +347,17 @@ function renderCourseMap() {
     }));
   }
   map.append(flipped);
-  // コースデータにある灰色の配置目印を、背景と同じ上下反転座標で表示する。
+  // コースデータのゲートポジション（薄灰円 Ø22.5）を、背景と同じ上下反転座標で強調する。
   const sideName = config.course === "L" ? "left" : "right";
   for (const marker of courseGeometry.markers || []) {
     if (marker.side !== "both" && marker.side !== sideName) continue;
-    flipped.append(svg("rect", {
-      x: marker.x - marker.w / 2, y: marker.y - marker.h / 2,
-      width: marker.w, height: marker.h,
+    flipped.append(svg("circle", {
+      cx: marker.x, cy: marker.y, r: marker.d / 2,
       fill: "#6b6e71", stroke: "#e5e7eb", "stroke-width": 2,
       opacity: .95,
     }));
   }
-  map.append(svg("rect", { x: offsetX, y: 0, width: halfWidth, height: displayHeight,
+  map.append(svg("rect", { x: offsetX, y: (PAGE_H - FIELD_H) / 2, width: halfWidth, height: FIELD_H / 2,
                             fill: "none", stroke: "#fff", "stroke-width": 4 }));
   renderCourseOverlay(map);
   map.append(svg("text", { x: offsetX + 24, y: 42, fill: "#fff", "font-size": 28, "font-weight": "700" },
@@ -377,8 +380,9 @@ function renderCourseOverlay(map) {
   // ゲート配置モードのときだけ押せる点として出す。開始・終了モードでは候補点を出す。
   {
   const [hx0, hx1] = halfRange();
-    const rx0 = Math.max(realX(0), hx0), rx1 = Math.min(realX(FIELD_W), hx1);
-    const ry0 = realY(FIELD_H), ry1 = realY(0);
+    const f = rallyField();
+    const rx0 = Math.max(realX(f.xmin), hx0), rx1 = Math.min(realX(f.xmax), hx1);
+    const ry0 = realY(f.ymax), ry1 = realY(f.ymin);
     if (rx0 < rx1 && ry0 < ry1) {
       over.append(svg("rect", {
         x: rx0 / 2, y: ry0 / 2, width: (rx1 - rx0) / 2, height: (ry1 - ry0) / 2,
@@ -467,7 +471,8 @@ function renderCourseOverlay(map) {
   });
 
   // 開始位置と向き（下の地図と同じ向きの矢印。選択中の側の外なら描かない）
-  const [sx, sy] = startMm();
+  const [sxL, sy] = startMm();
+  const sx = mirrored(sxL);
   if (inHalf(realX(sx), realY(sy))) {
     const displayHeading = Number(config.start.heading_deg);
     const rad = displayHeading * Math.PI / 180;
@@ -483,7 +488,8 @@ function renderCourseOverlay(map) {
 
   // 終了位置（あるときだけ）
   if (config.finish) {
-    const [fx, fy] = config.finish.point_mm;
+    const [fxL, fy] = config.finish.point_mm;
+    const fx = mirrored(fxL);
     if (inHalf(realX(fx), realY(fy))) {
       const fin = svg("rect", {
         x: pageX(fx) - 13, y: pageY(fy) - 13, width: 26, height: 26,
@@ -497,27 +503,33 @@ function renderCourseOverlay(map) {
   map.append(over);
 }
 // ── 格子番号 → コース内の実座標 ──
-const gridOriginX = () => 1056;
+const gridOriginX = () => 1057.1;   // route.py の COURSE_GRID_ORIGIN_MM と同じ値
 const legX = (gx) => config.course === "L"
   ? gridOriginX() + (gx - 1) * PITCH
   : FIELD_W - (gridOriginX() + (gx - 1) * PITCH);
-const legY = (gy) => 1486 - (gy - 1) * PITCH;
+const legY = (gy) => 1494.8 - (gy - 1) * PITCH;
 // コース内座標（左下原点）→ コース全体画像の実座標。
 // コース全体図は1/2縮尺なので、描くときは2で割る（pageX/pageY）。
 const org = () => (courseGeometry && courseGeometry.gridOrigin) ? courseGeometry.gridOrigin[config.course] : null;
 const realX = (x) => (config.course === "L" ? x : FIELD_W + x);
-const realY = (y) => FIELD_H - y;
+const realY = (y) => PAGE_H - y;
 const pageX = (x) => realX(x) / 2;
 const pageY = (y) => realY(y) / 2;
 // 表示するのは選択中の側だけ。実コースの左右半分（L: 0〜2730 / R: 2730〜5460）で切る。
 const halfRange = () => config.course === "L" ? [0, 2730] : [2730, 5460];
+// 開始・終了はゲートの格子番号と同じくLコースの座標で持つ。Rコースの図では鏡像にして描く。
+const mirrored = (x) => config.course === "L" ? x : FIELD_W - x;
+const rallyField = () => config.course === "L" ? RALLY_FIELD_L : {
+  xmin: FIELD_W - RALLY_FIELD_L.xmax, ymin: RALLY_FIELD_L.ymin,
+  xmax: FIELD_W - RALLY_FIELD_L.xmin, ymax: RALLY_FIELD_L.ymax,
+};
 const inHalf = (x, y) => {
   const [xmin, xmax] = halfRange();
-  return x >= xmin && x <= xmax && y >= 0 && y <= 3630;
+  return x >= xmin && x <= xmax && y >= realY(FIELD_H) && y <= realY(0);
 };
 // 線分を選択中の側の矩形で切る。完全にはみ出したら null（Cohen–Sutherland）。
 function clipSeg(x1, y1, x2, y2) {
-  const [xmin, xmax] = halfRange(), ymin = 0, ymax = 3630;
+  const [xmin, xmax] = halfRange(), ymin = realY(FIELD_H), ymax = realY(0);
   const code = (x, y) => (x < xmin ? 1 : x > xmax ? 2 : 0) | (y < ymin ? 4 : y > ymax ? 8 : 0);
   let c1 = code(x1, y1), c2 = code(x2, y2);
   for (let guard = 0; guard < 8 && (c1 | c2); guard++) {
@@ -571,9 +583,10 @@ function clickDot(gx, gy) {
 // 候補点は実コース座標なので、選択中コースの座標へ戻す。方位は線上の点だけ
 // 接線方位を入れる。座標と方位は選択中コースの座標系で統一する。
 function spotToLocal(spot) {
-  const rx = spot.x * 2, ry = (courseGeometry.height - spot.y) * 2;
-  const ly = FIELD_H - ry;
-  return [config.course === "L" ? rx : rx - FIELD_W, ly];
+  // spot はページ座標（Y上向き）。コース座標も同じ原点なので2倍するだけ。
+  // 返すのはLコースの座標（Rコースの図で押したら鏡像に直す）。
+  const rx = spot.x * 2, ly = spot.y * 2;
+  return [mirrored(config.course === "L" ? rx : rx - FIELD_W), ly];
 }
 
 function setSpot(which, spot) {

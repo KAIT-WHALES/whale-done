@@ -46,11 +46,12 @@ GATE_NAMES = ("赤", "青", "黄")
 GATE_ORIENTATION = ("横", "縦", "横")
 
 def course_point(point_mm, course):
-    """コース内座標（左下原点・Y上向き）を画像の実座標へ直す。"""
+    """コース内座標（左下原点・Y上向き）を画像の実座標へ直す。
+    画像はページ全体（高さ PAGE_HEIGHT_MM）なので、マット高さで引くと10mmずれる。"""
     x, y = point_mm
     if course == "R":
         x += route.FIELD_WIDTH_MM
-    return [x, route.FIELD_HEIGHT_MM - y]
+    return [x, route.PAGE_HEIGHT_MM - y]
 
 
 def line_spots(path, per_path=50):
@@ -147,13 +148,16 @@ def load_course_geometry():
             continue
         key = (item.get("fill"), item.get("stroke"), item.get("w", 0), item.get("eo", False))
         grouped.setdefault(key, []).append(item["d"])
+    # ゲートポジション（5×5の薄灰円 Ø22.5）。片側25個。
+    # 灰色の25mm角は「マスの中心に印刷された二次元コード」で、ゲートポジションではない
+    # （ベーシックは二次元コードを使わない。doc/rally.md）ので拾わない。
     markers = [
         {"x": float(item["cx"]), "y": float(item["cy"]),
-         "w": float(item.get("w", 25)), "h": float(item.get("h", 25)),
-         "label": item.get("label", "灰色マーカー"), "side": item.get("side", "both")}
+         "d": float(item.get("w", 22.5)),
+         "label": item.get("label", "ゲートポジション"), "side": item.get("side", "both")}
         for item in data.get("features") or []
-        if item.get("edge") == "灰"
-        and item.get("w") == 25.0 and item.get("h") == 25.0
+        if item.get("kind") == "circle" and item.get("edge") == "灰"
+        and item.get("w") == 22.5 and item.get("h") == 22.5
         and "cx" in item and "cy" in item
     ]
     return {
