@@ -30,6 +30,52 @@ class RallyRouteTest(unittest.TestCase):
                 other_obstacles = obstacles[:target] + obstacles[target + 1:]
                 self.assertTrue(route.segment_clear(start, end, other_obstacles))
 
+    def test_every_leg_turns_only_by_90_degrees(self):
+        # 旋回はすべて90度（doc/rally.md「経路の決め方」）。区間はX・Yのどちらか一方向へ
+        # 伸び、方位は0/±90/180のどれかになる。斜めの区間が1つでも混ざると、そこで
+        # 90度以外の向き直りが入る。
+        rows, summary = route.run_optimizer(self.config, self.gates)
+        for row in rows:
+            self.assertAlmostEqual(abs(row["heading_deg"]) % 90.0, 0.0, places=6, msg=str(row))
+            self.assertAlmostEqual(abs(row["turn_deg"]) % 90.0, 0.0, places=6, msg=str(row))
+            start = route.Point(*row["from_mm"])
+            end = route.Point(*row["to_mm"])
+            if row["distance_mm"] > 0:
+                self.assertIsNotNone(route.direction_of(start, end), str(row))
+        self.assertAlmostEqual(summary["turn_abs_deg"] % 90.0, 0.0, places=6)
+
+    def test_axis_path_goes_around_a_gate(self):
+        # 障害物をまたぐ経路でも、軸に沿ったまま迂回すること（斜めに逃げない）。
+        obstacles = [route.Rect(100.0, 100.0, 200.0, 200.0)]
+        bounds = route.Rect(0.0, 0.0, 300.0, 300.0)
+        distance, turns, points = route.shortest_path(
+            route.Point(150.0, 50.0), route.Point(150.0, 250.0), obstacles, bounds)
+        self.assertGreater(distance, 200.0)  # まっすぐは通れないので遠回りになる
+        self.assertGreater(turns, 0)
+        for first, second in zip(points, points[1:]):
+            self.assertIsNotNone(route.direction_of(first, second))
+
+    def test_a_point_on_the_black_line_is_snapped_in(self):
+        # 開始・終了位置は「黒線の上」に置く点なので、地図を押すと線の外へ数mm出ることがある。
+        # そのたびに経路が出ないのでは使えないので、黒線の帯ぶんまでは縁へ寄せて受け付ける。
+        data = dict(self.config)
+        data["finish"] = {"point_mm": [890.0, 1369.8], "heading_deg": -90}  # 相撲の右ラインの18mm外
+        rows, _ = route.run_optimizer(data, self.gates)
+        self.assertEqual(rows[-1]["to_mm"], [route.RALLY_FIELD_MM[0], 1369.8])
+        # 離れすぎているのは入力の間違いなので、そのままエラーにする。
+        data["finish"] = {"point_mm": [300.0, 1369.8], "heading_deg": -90}
+        with self.assertRaisesRegex(ValueError, "outside the field bounds"):
+            route.run_optimizer(data, self.gates)
+
+    def test_wide_clearance_still_has_a_route(self):
+        # ゲートの部品（TSチーズ13）ぶん余白を大きく取っても経路が出ること。
+        # くぐるゲート自身にまで gate_clearance_mm を効かせると、黒線に近いゲートで
+        # 入口が自分の矩形の中に入ってしまい、経路が出なくなる。
+        data = dict(self.config, gate_clearance_mm=100.0, run_out_mm=250.0)
+        rows, summary = route.run_optimizer(data, self.gates)
+        self.assertTrue(rows)
+        self.assertGreater(summary["distance_mm"], 0)
+
     def test_corrected_start_points(self):
         self.assertEqual(self.config["start"]["point_mm"], list(route.RALLY_START_MM))
         rows, _ = route.run_optimizer(self.config, self.gates)
@@ -58,14 +104,14 @@ class RallyRouteTest(unittest.TestCase):
                                route.Point(route.FIELD_WIDTH_MM - gate.second.x, gate.second.y))
                      for gate in self.gates]
         data = dict(self.config)
-        data["start"] = {"point_mm": [1000, 800], "heading_deg": 0}
+        data["start"] = {"point_mm": list(route.RALLY_START_MM), "heading_deg": 0}
         rows, summary = route.run_optimizer(data, mirrored)
         self.assertTrue(rows)
         self.assertGreater(summary["distance_mm"], 0)
 
     def test_mirrored_course_reflects_start_heading(self):
         left_data = dict(self.config)
-        left_data["start"] = {"point_mm": [1000, 800], "heading_deg": 90}
+        left_data["start"] = {"point_mm": list(route.RALLY_START_MM), "heading_deg": 90}
         left_rows, _ = route.run_optimizer(left_data, self.gates)
         data = dict(left_data, course="R")
         right_gates = [route.Gate(gate.name,
@@ -74,12 +120,16 @@ class RallyRouteTest(unittest.TestCase):
                        for gate in self.gates]
         rows, _ = route.run_optimizer(data, right_gates)
         # 開始位置はLコースで書くので、Rコースではxが折り返る（ゲート・ラリー場と同じ扱い）。
-        self.assertEqual(rows[0]["from_mm"], [route.FIELD_WIDTH_MM - 1000.0, 800.0])
+        self.assertAlmostEqual(rows[0]["from_mm"][0],
+                               route.FIELD_WIDTH_MM - route.RALLY_START_MM[0])
         self.assertEqual(rows[0]["from_mm"][1], left_rows[0]["from_mm"][1])
 
     def test_start_inside_gate_has_actionable_error(self):
+        # 柱の真上はどの配置でも必ず通れない（柱のあいだの帯だけ空いている）ので、
+        # 配置を変えてもこのテストは効く。
         data = dict(self.config)
-        data["start"] = {"point_mm": [1806, 1486], "heading_deg": 0}
+        pillar = self.gates[0].first
+        data["start"] = {"point_mm": [pillar.x, pillar.y], "heading_deg": 0}
         with self.assertRaisesRegex(ValueError, "start is inside"):
             route.run_optimizer(data, self.gates)
 

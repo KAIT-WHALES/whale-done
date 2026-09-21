@@ -82,31 +82,40 @@ int main() {
   // start を1番目のゲート(y=1000)から離れた下側(y=0)に置く
   const Point start = {0, 0};
   const std::vector<Point> route = buildRoute(gates, kLaps, start, /*leftCourse=*/true, kRunOutMm);
-  assert(static_cast<int>(route.size()) == kLaps * 6);
+  // ゲート1つにつき「曲がり角・入口・出口」の3点。この配置ではどのゲートも曲がり角が要る。
+  assert(static_cast<int>(route.size()) == kLaps * 9);
 
-  // 同じゲートの入口と出口の距離は、外側の点がラリー場に収まっていれば 2*runOutMm。
-  // gates[2]{1,2,2,2}は中心{1182.1,1244.8}で、候補{1182.1,1044.8}と{1182.1,1444.8}は
-  // どちらも収まる。
-  assert(nearly(distanceTo(route[4], route[5]), 2 * kRunOutMm, 1e-6));
+  // 斜めの区間は作らない（旋回はすべて90度。doc/rally.md「経路の決め方」）。
+  Point previous = start;
+  for (const Point& p : route) {
+    assert(nearly(previous.x, p.x) || nearly(previous.y, p.y));
+    previous = p;
+  }
 
   // gates[0]{2,5,3,5}は中心{1432.1,494.8}で、y方向の通過軸なので候補は
-  // {1432.1,294.8}と{1432.1,694.8}。どちらもラリー場（y 250〜1617.3）の中なので、
-  // 入口・出口の距離は 2*runOutMm のまま。
-  assert(nearly(distanceTo(route[0], route[1]), 2 * kRunOutMm, 1e-6));
+  // {1432.1,294.8}と{1432.1,694.8}。入口は現在地(start)から近い{1432.1,294.8}で、
+  // まず横(x)へ走って曲がり角{1432.1,0}まで行き、そこから通過と同じ向き(+y)で入口へ入る
+  // （入口では向き直らない）。startはラリー場の下なので、曲がり角のyもそのまま下のまま。
+  assert(nearlyPoint(route[0], {1432.1, 0}));
+  assert(nearlyPoint(route[1], {1432.1, 294.8}));
+  assert(nearlyPoint(route[2], {1432.1, 694.8}));
 
-  // 入口(route[0])は現在地(start)から近い側。startは(0,0)なので近いのは{1432.1,294.8}。
-  assert(nearlyPoint(route[0], {1432.1, 294.8}));
-  assert(nearlyPoint(route[1], {1432.1, 694.8}));
+  // 同じゲートの入口と出口の距離は、外側の点がラリー場に収まっていれば 2*runOutMm。
+  // gates[0]の候補はどちらもラリー場（y 250〜1617.3）の中なので 2*runOutMm のまま。
+  assert(nearly(distanceTo(route[1], route[2]), 2 * kRunOutMm, 1e-6));
+  // gates[2]{1,2,2,2}は中心{1182.1,1244.8}で、候補{1182.1,1044.8}と{1182.1,1444.8}は
+  // どちらも収まる（route[6]が曲がり角、route[7]が入口、route[8]が出口）。
+  assert(nearly(distanceTo(route[7], route[8]), 2 * kRunOutMm, 1e-6));
 
   // 黒線に近い列のゲートは、runOutMm ぶん外へ出した点がラリー場の縁に収まる。
   // gates[1]{5,3,5,4}は中心{2057.1,1119.8}でx方向の通過軸。候補は{2257.1,1119.8}だが、
-  // 右端側のライン(2237.3)を越えるので縁へ収める。
-  assert(nearly(std::max(route[2].x, route[3].x), kRallyFieldMaxXMm, 1e-6));
+  // 右端側のライン(2237.3)を越えるので縁へ収める（route[4]が入口、route[5]が出口）。
+  assert(nearly(std::max(route[4].x, route[5].x), kRallyFieldMaxXMm, 1e-6));
 
   // Rコースは格子番号の原点をLと同じにして、xだけコース幅で折り返す（gridToMm）。
   // ゲート1の中心xは 1432.1 → 2730-1432.1。yは折り返さないので入口は同じ294.8。
   const std::vector<Point> routeR = buildRoute(gates, kLaps, start, /*leftCourse=*/false, kRunOutMm);
-  assert(nearlyPoint(routeR[0], {kait::kFieldWidthMm - 1432.1, 294.8}));
+  assert(nearlyPoint(routeR[1], {kait::kFieldWidthMm - 1432.1, 294.8}));
 
   std::printf("test_rally: OK\n");
   return 0;

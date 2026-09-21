@@ -282,7 +282,8 @@ def normalize_config(raw):
         except (TypeError, ValueError, IndexError):
             raise GuiError(f"{GATE_NAMES[index]}ゲート: 格子番号は整数です") from None
         check_legs(index, legs)
-        gates.append({"name": GATE_NAMES[index], "legs": legs})
+        bias = as_float(gate.get("bias_mm", 0), f"{GATE_NAMES[index]}ゲートのずらし量")
+        gates.append({"name": GATE_NAMES[index], "legs": legs, "bias_mm": bias})
 
     return {
         "course": course,
@@ -325,7 +326,8 @@ def build_gates(config, course):
     left = course == "L"
     return [route.Gate(gate["name"],
                        route.grid_point(gate["legs"][0][0], gate["legs"][0][1], left),
-                       route.grid_point(gate["legs"][1][0], gate["legs"][1][1], left))
+                       route.grid_point(gate["legs"][1][0], gate["legs"][1][1], left),
+                       float(gate.get("bias_mm", 0.0)))
             for gate in config["gates"]]
 
 
@@ -419,9 +421,10 @@ def dump_config(config):
     """gates.json を元の書き方（座標は1行にまとめる）で書く。差分を読める大きさに保つため、
     json.dumps(indent=2) の「1つの数で1行」にはしない。"""
     gates = ",\n".join(
-        '    {{"name": {}, "legs": [[{}, {}], [{}, {}]]}}'.format(
+        '    {{"name": {}, "legs": [[{}, {}], [{}, {}]], "bias_mm": {}}}'.format(
             json.dumps(gate["name"], ensure_ascii=False),
-            gate["legs"][0][0], gate["legs"][0][1], gate["legs"][1][0], gate["legs"][1][1])
+            gate["legs"][0][0], gate["legs"][0][1], gate["legs"][1][0], gate["legs"][1][1],
+            json.dumps(number(gate.get("bias_mm", 0))))
         for gate in config["gates"])
     start = config["start"]
     # finish が無いときはキーごと書かない（今の gates.json と差分が出ないように）

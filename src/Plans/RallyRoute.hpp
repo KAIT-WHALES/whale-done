@@ -83,10 +83,18 @@ inline Point clampToField(Point p, bool leftCourse) {
           std::max(kRallyFieldMinYMm, std::min(kRallyFieldMaxYMm, p.y))};
 }
 
+// 曲がり角。from から to へ、通過軸に垂直な向き→通過軸の向き、の順に走るときの折れ点。
+// こう回ると、入口に着いたときにはもう通過の向きを向いている（＝入口での向き直りが要らない）。
+// from と一直線に並ぶときは同じ点になるので、呼ぶ側で捨てる。
+inline Point cornerTo(const Point& from, const Point& to, const Point& axis) {
+  return {axis.y != 0.0 ? to.x : from.x, axis.x != 0.0 ? to.y : from.y};
+}
+
 // 経路を組み立てる。start から gates[0..2] を laps 周ぶん順に通る通過点を返す。
 // 各ゲートにつき「手前の点」「向こうの点」の2点（中心から通過軸に沿ってrunOutMm離れた点、
 // ただしラリー場の中に収める）を出す。入口は現在地から近いほうの側を選び、出口は反対側。
-// 返る点の数は laps*6。
+// 斜めには走らない（旋回はすべて90度。doc/rally.md「経路の決め方」）ので、入口へは
+// 必要なら曲がり角を1つ挟んでX・Yの順に向かう。返る点の数はゲート1つにつき2〜3点。
 inline std::vector<Point> buildRoute(const Gate gates[3], int laps, Point start, bool leftCourse,
                                       double runOutMm) {
   std::vector<Point> route;
@@ -103,6 +111,10 @@ inline std::vector<Point> buildRoute(const Gate gates[3], int laps, Point start,
       const bool aIsNear = distanceTo(current, pointA) <= distanceTo(current, pointB);
       const Point entry = aIsNear ? pointA : pointB;
       const Point exit = aIsNear ? pointB : pointA;
+      const Point corner = cornerTo(current, entry, axis);
+      if (distanceTo(current, corner) > 0.0 && distanceTo(corner, entry) > 0.0) {
+        route.push_back(corner);
+      }
       route.push_back(entry);
       route.push_back(exit);
       current = exit;
