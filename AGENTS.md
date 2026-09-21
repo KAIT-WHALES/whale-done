@@ -57,8 +57,10 @@ docs: セットアップ手順を doc/setup.md に分離する
 | `src/Calibration.cpp` | 走る前の明るさ測定とコース選択 |
 | `src/Device/` | SPIKEAPIのラッパ。壊れたとき以外は触らない |
 | `test/test_plan.cpp` | 区間の実行順序のテスト（`make test`、実機不要） |
+| `src/Plans/Calib.cpp` | 誤差の測定（`doc/calibration.md`）。本番の台本とは混ぜない |
 | `params/*.yml` | 実機で合わせる値の**正本**。`params/presets/` は試走会ごとの値ひとそろい |
 | `tools/params/` | パラメータ調整GUI（`make params`）と yml → C++ の生成（`gen.py`）。PCで動くだけ |
+| `tools/calib/` | 誤差のキャリブレーション（`make calib`）。実機で測ったずれから補正値を計算して params/*.yml へ書き戻す |
 | `tools/sim/` | 走行シミュレータ（`make sim`・GUIの地図）。`app.cpp` と `src/` をそのままPCでビルドし、SPIKE API（`fake/`）だけ差し替える |
 
 `src/Device/` のラッパが使う SPIKE API を増やしたら、`tools/sim/fake/` の偽物にも足すこと
@@ -86,6 +88,12 @@ yml の書き方は `params/README.md`、画面の使い方は `doc/design/plan-
 
 試走会ごとの値ひとそろいは `params/presets/*.yml` に保存できる（`make params` の
 「プリセット保存」「プリセット読込」）。
+
+距離・角度・距離センサのずれ（`kDistanceScale` / `kHeadingScale` / `kSonarBiasMm`）は
+手で決めない。実機で測って `make calib` に計算させる。「距離がずれる」「回りすぎる」と
+相談されたら、まず `doc/calibration.md` の手順を示すこと。
+まっすぐ走らないという相談は別で、`straight()`（`.straightByBoth`）が向きを保つ側の話なので、
+固定の左右差を足す補正は作らないこと。
 
 ### 用語
 

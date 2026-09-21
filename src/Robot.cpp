@@ -41,6 +41,14 @@ double normalizeDeg(double deg) {
   return deg;
 }
 
+double Robot::distanceScale() const {
+  return kDistanceScale;
+}
+
+double Robot::headingScale() const {
+  return kHeadingScale;
+}
+
 void Robot::update() {
   elapsedSec = clock.now();
 
@@ -52,17 +60,23 @@ void Robot::update() {
   if (!initialized_) {
     // 1回目は基準を覚えるだけ（前回値がないので差分が取れない）
     headingDeg = heading;
+    prevHeadingDeg_ = heading;
     prevLeftCount_ = leftCount;
     prevRightCount_ = rightCount;
     initialized_ = true;
   } else {
-    // 180度の折り返しをまたいでも正しく積算できるよう、前回との差分を丸めてから足す
-    rotatedDeg += normalizeDeg(heading - headingDeg);
-    headingDeg = heading;
+    // 180度の折り返しをまたいでも正しく積算できるよう、前回との差分を丸めてから足す。
+    // ジャイロの値そのものではなく差分の積み上げを向きにするのは、kHeadingScale で
+    // 補正した角度を headingDeg（turnTo が見る向き）にも効かせるため。
+    const double turnedDeg = normalizeDeg(heading - prevHeadingDeg_) * kHeadingScale;
+    prevHeadingDeg_ = heading;
+    rotatedDeg += turnedDeg;
+    headingDeg = normalizeDeg(headingDeg + turnedDeg);
 
     const double movedMm =
         ((leftCount - prevLeftCount_) + (rightCount - prevRightCount_)) * 0.5 * kMmPerCount;
-    travelledMm += std::abs(movedMm);
+    travelledMm += std::abs(movedMm) * kDistanceScale;
+    forwardMm += movedMm * kDistanceScale;
     prevLeftCount_ = leftCount;
     prevRightCount_ = rightCount;
   }

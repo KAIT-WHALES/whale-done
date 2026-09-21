@@ -81,9 +81,12 @@ void makeRallyPlan(Plan& plan) {
         .skipIf(deadlineOver)
         .turnTo([h] { return normalizeDeg(gFieldZeroDeg + h); });
 
+    // 直進は、直前の向き直りと同じ目標角を渡して走る。向き直りは許容誤差(9度)の
+    // 手前で終わるので、そのときの向きをそのまま保つと誤差が固定されてしまう。
+    // 目標角を渡せば、走りながらその向きへ寄せていく。
     plan.step(straightName)
         .skipIf(deadlineOver)
-        .straight(kDrivePower)
+        .straightByBoth(kDrivePower, [h] { return normalizeDeg(gFieldZeroDeg + h); })
         .untilMm(d)
         .untilSec(insuranceSec(d));
   }
@@ -94,7 +97,11 @@ void makeRallyPlan(Plan& plan) {
       .turnTo([] { return normalizeDeg(gFieldZeroDeg + robot().courseSign() * kDepartureHeadingOffsetDeg); });
 
   plan.step("4_離脱_直進")
-      .straight(kDrivePower)
+      .straightByBoth(kDrivePower,
+                      [] {
+                        return normalizeDeg(gFieldZeroDeg +
+                                            robot().courseSign() * kDepartureHeadingOffsetDeg);
+                      })
       .untilBlackLine()
       .untilSec(kDepartureMaxSec);
 

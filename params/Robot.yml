@@ -22,3 +22,13 @@ groups:
     note: |
       ジャイロの符号。その場で左に回すとheadingDegが増える前提。逆ならtrue
     value: false
+- params:
+  - name: kDistanceScale
+    note: |
+      走った距離の補正倍率（1.0で無補正）。車輪の滑りぶんを補う。実測距離÷表示距離。
+      会場・摩耗で変わるので試走会ごとに測り直す（make calib、doc/calibration.md）
+    value: 0.979092
+  - name: kHeadingScale
+    note: |
+      回った角度の補正倍率。実測の回転角÷表示した回転量。測り方はkDistanceScaleと同じ
+    value: 1.018577

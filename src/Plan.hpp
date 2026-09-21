@@ -24,7 +24,7 @@ namespace kait {
 // 単位は「度(deg)」と「ミリメートル(mm)」と「秒」。ラジアンは出てこない。
 //
 // ---- どう走るか（1区間に1つ） ------------------------------------------
-//   .straight(power)              まっすぐ進む（補正なし。左右のモータに同じ出力を出すだけ）
+//   .straight(power)              まっすぐ進む（.straightByBoth と同じ。走り出しの向きを保つ）
 //   .straightByEncoder(power)     左右のエンコーダが同じだけ回るように直しながら進む
 //   .straightByGyro(power)        走り出しの向きをジャイロで保ちながら進む
 //   .straightByGyro(power, deg)   決めた向き（turnToと同じ絶対角）を保ちながら進む
@@ -36,6 +36,7 @@ namespace kait {
 //   .lineTrace(power, edge, kp, ki, kd)  PID（src/Moves.cppの既定値）をこの区間だけ変える
 //                                        （きついカーブでpowerを下げるだけでは曲がりきれないときに使う）
 //   .spin(power)          その場で回る（+で右まわり / -で左まわり）
+//                         （回っている間に回転中心が前後へずれたぶんは自動で戻す。.turnTo も同じ）
 //   .turnTo(deg)          決めた向きに向き直る（0度＝前方）
 //   .turnTo([]{ ... })    向きが走る直前まで決まらないとき（探索の結果など）
 //   .armTo(deg)           アームを指定角度まで動かす（走行はしない。電源投入時が0度）
@@ -78,6 +79,7 @@ namespace kait {
 // ---- 走行体を触る -------------------------------------------------------
 //   自作の走り方・終了条件の中では robot() で走行体に触る。
 //     robot().stepMm / stepDeg / stepSec   この区間が始まってからの進み具合
+//     robot().forwardMm                    起動からの前後の移動量（前が+。バックすると減る）
 //     robot().headingDeg                   いまの向き（前が0度、左まわりで増える）
 //     robot().sonar.getRawDistance()       距離センサ [mm]（取れないと-1。getDistance と混ぜない）
 //     robot().color.getReflection()        カラーセンサの反射光
@@ -107,7 +109,7 @@ class Step {
   explicit Step(const char* name) : name_(name) {}
 
   // ── どう走るか（中身は src/Moves.cpp） ──
-  Step& straight(int power);
+  Step& straight(int power);           // まっすぐ進む（中身は .straightByBoth）
   Step& straightByEncoder(int power);  // 左右のエンコーダをそろえて進む
   Step& straightByGyro(int power);     // 走り出しの向きを保って進む
   Step& straightByGyro(int power, double deg);                 // 決めた向きを保って進む

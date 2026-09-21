@@ -38,6 +38,34 @@ double pdCommand(double diff, double rate, int power, double kFullPowerDeg, doub
   return command;
 }
 
+// その場旋回（spin / turnTo）の回転中心のズレを直すための覚え書き。
+// 区間の開始で start() を呼び、毎周期 fix() が返す出力を左右の両方に足す。
+// 左右に同じ量を足すので、回る速さ（左右の差）は変えずに、前後のズレだけ戻せる。
+struct SpinCenter {
+  double startMm {0.0};     // 区間の開始時の前後位置
+  double previousMm {0.0};  // 前の周期の前後位置（前後に流れる速さを出すため）
+
+  void start() { startMm = previousMm = robot().forwardMm; }
+
+  int fix() {
+    const double drift = robot().forwardMm - startMm;  // 前へ流れていれば+
+    const double rate = (robot().forwardMm - previousMm) / robot().deltaSec;
+    previousMm = robot().forwardMm;
+    if (!kSpinCenterFix) {
+      return 0;
+    }
+    // 開始位置へ戻す向き（前へ流れたなら後ろへ）の出力。P+D は turnTo と同じ考え方
+    const double error = (std::abs(drift) <= kSpinCenterDeadMm) ? 0.0 : drift;
+    double command = -(kSpinCenterKp * error + kSpinCenterKd * rate);
+    if (command > kSpinCenterMaxPower) {
+      command = kSpinCenterMaxPower;
+    } else if (command < -kSpinCenterMaxPower) {
+      command = -kSpinCenterMaxPower;
+    }
+    return static_cast<int>(command);
+  }
+};
+
 // いまカラーセンサに見えている色。青は実測した判定窓（robot().blueWindow）が
 // あればそちらを優先する（src/Calibration.cpp・src/Color.hpp を参照）。
 Color seenColor() {
@@ -132,12 +160,14 @@ Step& untilCloseBy(Step& step, double mm) {
 
   return step.until(
       [mm, hits]() {
-        const int32_t distance = robot().sonar.getDistance();  // 取れないときは -1
-        *hits = (distance >= 0 && distance <= mm) ? *hits + 1 : 0;
+        const int32_t raw = robot().sonar.getDistance();  // 取れないときは -1
+        const double distance = raw + kSonarBiasMm;       // 読みのずれを補った距離
+        *hits = (raw >= 0 && distance <= mm) ? *hits + 1 : 0;
         if (*hits < kSonarHits) {
           return false;
         }
-        robot().print("  距離センサ: %dmm に物を検知\n", distance);
+        robot().print("  距離センサ: %dmm に物を検知（読みは%dmm）\n",
+                      static_cast<int>(distance), raw);
         return true;
       },
       "近くに物を検知（実測距離）");
@@ -213,7 +243,10 @@ Step& straightHolding(Step& step, int power, std::function<double()> deg, double
 }  // namespace
 
 Step& Step::straight(int power) {
-  return move([power] { robot().motor.setPower(power, power); });
+  // 合わせわざ（.straightByBoth）で走る。左右に同じ出力を出すだけだと、モータの個体差や
+  // 床のすべりで少しずつ曲がっていくため、走り出しの向きを保ちながら進む。
+  // 向きを指定したい／測り方を選びたいときだけ .straightByGyro などを名指しで使う。
+  return straightByBoth(power);
 }
 
 Step& Step::straightByEncoder(int power) {
@@ -251,8 +284,15 @@ Step& Step::stay() {
 }
 
 Step& Step::spin(int power) {
-  // 左右へ逆向きのパワーを出してその場で回る（+で右まわり）
-  return move([power] { robot().motor.setPower(power, -power); });
+  // 左右へ逆向きのパワーを出してその場で回る（+で右まわり）。
+  // 左右の効きの差で機体が前後に流れる（回転中心がずれる）ぶんは、
+  // 左右に同じ出力を足して開始位置へ戻す。
+  auto center = std::make_shared<SpinCenter>();
+  onStart([center] { center->start(); });
+  return move([power, center] {
+    const int fix = center->fix();
+    robot().motor.setPower(power + fix, -power + fix);
+  });
 }
 
 Step& Step::lineTrace(int power, Edge edge) {
@@ -286,15 +326,17 @@ Step& Step::turnTo(std::function<double()> deg, int power, double toleranceDeg) 
   auto target = std::make_shared<double>(0.0);
   auto turnSign = std::make_shared<int>(0);
   auto previousDeg = std::make_shared<double>(0.0);
+  auto center = std::make_shared<SpinCenter>();  // 回転中心の前後のズレを戻す
 
-  onStart([target, deg, turnSign, previousDeg] {
+  onStart([target, deg, turnSign, previousDeg, center] {
     *target = normalizeDeg(deg());
     *turnSign = 0;
     *previousDeg = robot().headingDeg;
+    center->start();
     robot().print("  向き直り: 目標 %d度\n", static_cast<int>(*target));
   });
 
-  move([target, power, turnSign, previousDeg] {
+  move([target, power, turnSign, previousDeg, center] {
     const double diff = normalizeDeg(*target - robot().headingDeg);
     const double rate = normalizeDeg(robot().headingDeg - *previousDeg) / robot().deltaSec;
     *previousDeg = robot().headingDeg;
@@ -316,8 +358,10 @@ Step& Step::turnTo(std::function<double()> deg, int power, double toleranceDeg) 
     if (output == 0) {
       output = sign * kMinTurnPower;  // 0だと動かないので、最低限の力は残す
     }
-    // 正のoutputは headingDeg が増える向き（左まわり）
-    robot().motor.setPower(-output, output);
+    // 正のoutputは headingDeg が増える向き（左まわり）。
+    // 左右に同じだけ足すぶん（fix）は、回転中心が前後にずれたのを戻すためのもの
+    const int fix = center->fix();
+    robot().motor.setPower(-output + fix, output + fix);
   });
 
   until(

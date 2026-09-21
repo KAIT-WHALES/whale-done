@@ -30,8 +30,9 @@ groups:
     expr: 5.0 + kBlackLineToGridMm / kGridPitchMm
   - name: kStartGridY
     note: |
-      基準取り直しの停止位置（格子座標）。シミュレータのコース画像から逆算した暫定値。試走会で実測して差し替える
-    value: 0.76
+      基準取り直しの停止位置（格子座標）。シミュレータ実測（Lコース2.04/Rコース2.03）。
+      直進が向き直りの目標角を保つようになり値が変わった（以前は直進のズレを偶然打ち消していた）。試走会で実測して差し替える
+    value: 2.03
 - params:
   - name: kEntryHeadingOffsetDeg
     note: |

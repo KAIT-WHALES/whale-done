@@ -59,6 +59,10 @@ struct Robot {
   double elapsedSec {0.0};   // 競技開始からの経過 [秒]
   double headingDeg {0.0};   // いまの向き [度]。前方が0度、左を向くと増える（-180〜180）
   double travelledMm {0.0};  // 起動からの走行距離 [mm]（バックしても減らない）
+  // 起動からの前後の移動量 [mm]（前が+、後ろが-。左右の車輪の進んだ量の平均＝機体中心の動き）。
+  // その場旋回では左右が打ち消し合って動かないはずの値なので、その場旋回中にこれが
+  // 動いた量が「回転中心のズレ」そのものになる（src/Moves.cpp の spin / turnTo が見る）。
+  double forwardMm {0.0};
   double rotatedDeg {0.0};   // 起動からの回転量 [度]（符号つき。180度を超えても積算する）
 
   // ── いまの区間が始まってからの進み具合（終了条件はここを見る） ──
@@ -72,6 +76,11 @@ struct Robot {
   // 両コースに対応できる。
   double courseSign() const { return leftCourse ? -1.0 : 1.0; }
 
+  // いま入っている誤差の補正倍率（params/Robot.yml の kDistanceScale / kHeadingScale）。
+  // 誤差の測定（src/Plans/Calib.cpp）が「どの倍率で測ったログか」を残すのに使う。
+  double distanceScale() const;
+  double headingScale() const;
+
   void update();     // 周期タスクから毎回呼ぶ。上の計測値を今の値にする
   // 最初のPlan更新前にアームを低出力で下限へ送り、0度にする。
   // 成功するまで一度だけ実行される。
@@ -82,6 +91,7 @@ struct Robot {
 
  private:
   // update() が差分を取るために覚えておく値
+  double prevHeadingDeg_ {0.0};  // ジャイロの生の値（headingDeg は補正後なので別に持つ）
   int32_t prevLeftCount_ {0};
   int32_t prevRightCount_ {0};
   bool initialized_ {false};
