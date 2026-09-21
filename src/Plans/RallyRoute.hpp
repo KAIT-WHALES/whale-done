@@ -49,11 +49,11 @@ inline Point passAxis(const Gate& g) {
   return {1.0, 0.0};
 }
 
-// from からtoへ向かうときの目標方位[度]。Yは上向きで、+Xは+90度、+Y（上）は0度、
-// -Y（下）は180度になる。Y反転の前後で同じ物理的向きは同じ値になる。
+// from からtoへ向かうときの目標方位[度]。Yは上向きで、+X（右）は-90度、
+// +Y（上）は0度、-Y（下）は180度になる。headingDegは左まわりが正。
 inline double headingTo(const Point& from, const Point& to) {
   constexpr double kPi = 3.14159265358979323846;
-  const double rad = std::atan2(to.x - from.x, to.y - from.y);
+  const double rad = std::atan2(from.x - to.x, to.y - from.y);
   return rad * 180.0 / kPi;
 }
 

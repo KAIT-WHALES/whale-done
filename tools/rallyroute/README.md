@@ -84,7 +84,7 @@ python tools/rallyroute/route.py --interactive --json
 - `gate_clearance_mm`: 他ゲートを避けるための安全余裕。車体幅や測位誤差を含めて設定します。
 - `field_margin_mm`: 格子の外側へ走れる帯。
 - `start.grid`: ラリー開始位置。`point_mm`を指定すればローカルmm座標を直接使えます。
-- `start.heading_deg`: 開始時の方位。`+Y=0度`、`+X=+90度`です。
+- `start.heading_deg`: 開始時の方位。`+Y=0度`、`+X=-90度`です（左まわりが正）。
 
 ## 出力の読み方
 

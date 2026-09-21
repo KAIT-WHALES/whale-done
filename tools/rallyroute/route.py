@@ -106,9 +106,9 @@ def distance(a: Point, b: Point) -> float:
 
 
 def heading(a: Point, b: Point) -> float:
-    # Yは上向き。+X=+90度、+Y（上）=0度、-Y（下）=180度。
+    # Yは上向き、headingDegは左まわりが正。+X（右）=-90度、+Y（上）=0度。
     # RallyRoute.hppと同じ式にする（Y反転しても同じ物理的向きは同じ値になる）。
-    return math.degrees(math.atan2(b.x - a.x, b.y - a.y))
+    return math.degrees(math.atan2(a.x - b.x, b.y - a.y))
 
 
 def signed_turn(previous: float, current: float) -> float:

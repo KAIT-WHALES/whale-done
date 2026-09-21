@@ -43,10 +43,10 @@ int main() {
   // 斜め隣は250√2 ≈ 353.55mm
   assert(nearly(distanceTo(gridToMm(1, 1, true), gridToMm(2, 2, true)), 353.55, 0.01));
 
-  // headingTo: 方位0が上（+Y）。Xはそのまま。
+  // headingTo: 方位0が上（+Y）、左まわりが正。右（+X）は-90度。
   assert(nearly(headingTo({0, 0}, {0, 100}), 0.0));
-  assert(nearly(headingTo({0, 0}, {100, 0}), 90.0));
-  assert(nearly(headingTo({0, 0}, {-100, 0}), -90.0));
+  assert(nearly(headingTo({0, 0}, {100, 0}), -90.0));
+  assert(nearly(headingTo({0, 0}, {-100, 0}), 90.0));
   assert(nearly(headingTo({0, 0}, {0, -100}), 180.0));
 
   // passAxis: 横ゲート(y1==y2)は縦方向、縦ゲート(x1==x2)は横方向

@@ -107,7 +107,7 @@ class RallyRouteTest(unittest.TestCase):
 
     def test_heading_zero_points_up(self):
         self.assertEqual(route.heading(route.Point(0, 0), route.Point(0, 100)), 0.0)
-        self.assertEqual(route.heading(route.Point(0, 0), route.Point(100, 0)), 90.0)
+        self.assertEqual(route.heading(route.Point(0, 0), route.Point(100, 0)), -90.0)
 
     def test_optional_finish_point_and_heading(self):
         data = dict(self.config)

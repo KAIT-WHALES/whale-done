@@ -55,8 +55,7 @@ def course_point(point_mm, course):
 
 def line_spots(path, per_path=50):
     """パスの等間隔サンプルを開始・終了位置の候補にする。接線方位つき。
-    座標はページ座標（Y上向き）。方位はラリー場と同じ規約（+X=+90度・下=+180度）で、
-    ページY上向きのまま atan2(dx, dy) で求める（Yの符号が2回反転して打ち消し合うため）。"""
+    座標はページ座標（Y上向き）。方位はheadingDegと同じ規約（+X=-90度・下=+180度）で求める。"""
     points = path.get("points") or []
     if len(points) < 2:
         return []
@@ -73,7 +72,7 @@ def line_spots(path, per_path=50):
             "x": x, "y": y,
             "label": f"{path.get('name', '?')} {len(spots) + 1}",
             "kind": "line",
-            "heading_deg": round(math.degrees(math.atan2(dx, dy)), 1),
+            "heading_deg": round(math.degrees(math.atan2(-dx, dy)), 1),
             "side": path.get("side", "both"),
         })
     return spots
