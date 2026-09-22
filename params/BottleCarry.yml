@@ -39,7 +39,7 @@ groups:
   - name: kCarryPower
     note: |
       4. 運搬。青線を数え、ボトルの色に応じた本数目で曲がる
-    value: 45
+    value: 40
   - name: kYellowLineCount
     value: 1
   - name: kBlueLineCount
@@ -65,7 +65,7 @@ groups:
       4. ゾーンへ旋回・進入
     value: -90.0
   - name: kZoneTurnPower
-    value: 40
+    value: 35
   - name: kZoneEntryPower
     value: 40
   - name: kZoneEntryMm
