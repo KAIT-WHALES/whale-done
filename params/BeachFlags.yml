@@ -1,0 +1,55 @@
+# ビーチフラッグス台本（src/Plans/BeachFlags.cpp）で実機に合わせる値。
+#
+# このファイルが値の正本。make build / make test / make sim が
+# src/generated/BeachFlags.params.hpp を作り直し、C++ 側はそれを読む。
+# ブラウザで編集するなら make params。
+#
+# 競技ルール: スタートラインから4000mm先にゴールラインがあるだけの直進コースで、
+# 走行ラインは引かれていない。フラッグは2Lペットボトルで、ゴールラインの上に置かれる
+# （左右どこに置かれるかは分からない）。ランダムな位置に紐の障害物が這わせてあるが、
+# 位置は競技直前に決まるため、台本はその位置を目印にしない（踏んでも直進を続ける）。
+title: ビーチフラッグスの台本
+file: src/Plans/BeachFlags.cpp
+header: src/generated/BeachFlags.params.hpp
+groups:
+- params:
+  - name: kReverseTurnDeg
+    note: |
+      1. 逆転旋回。スタート時に背を向けている向きから、コース側へ振り返る角度
+    value: 180.0
+  - name: kReverseTurnPower
+    note: |
+      1. 逆転旋回のパワー（turnToの既定値と同じ）
+    value: 35
+  - name: kReverseTurnToleranceDeg
+    note: |
+      1. 逆転旋回の許容誤差。既定の9度だと着地で最大9度ズレるので、
+      Rally.cppのkTurnToleranceDegと同じ考え方で絞る（要実機調整）
+    value: 2.0
+- params:
+  - name: kStraightPower
+    note: |
+      2・5. 紐までとボトルへの直進パワー
+    value: 70
+  - name: kToStringMm
+    note: |
+      2. 紐の手前まで走る距離の目安（要実機調整）
+    value: 3000.0
+- params:
+  - name: kSearchPower
+    note: |
+      3. 紐を過ぎてからボトルを探すときの、ゆっくり進む直進パワー
+    value: 30
+  - name: kMaxFromStringMm
+    note: |
+      3・5・6の保険。紐を離れてから進んでよい距離の上限（これを超えたらゴール付近とみなして打ち切る）
+    value: 1200.0
+- params:
+  - name: kGoalApproachPower
+    note: |
+      6. ボトルの手前まで最後に近づくときのパワー
+    value: 55
+  - name: kGoalStopMm
+    note: |
+      6. ボトルの手前で止まる距離
+    value: 30.0

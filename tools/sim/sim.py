@@ -39,6 +39,9 @@ PRESETS = {
     "lap": {"label": "LAPの青（デリバリーの始まり）", "pose": (319, 2609, -90)},
     "rally": {"label": "ラリー場の右ライン（デリバリーの終わり）", "pose": (2237, 2590, 90)},
     "sumo": {"label": "団子の青（相撲の始まり）", "pose": (907, 2269, 90)},
+    # ビーチフラッグス（走行ラインの無い直進コース）。ゴールラインが西へ4000mm先に
+    # 来るよう、右端近くで東を向いて置く。1区間目の逆転旋回（turnTo(180)）で西へ向き直る。
+    "beachflags": {"label": "ビーチフラッグス開始位置", "pose": (5200, 1800, 0)},
 }
 
 # ラリー場（Lコース）の横の範囲。相撲の右ラインからコース右端側のラインまで [mm]
@@ -61,8 +64,18 @@ DEFAULT_BOTTLES = [
     {"name": "力士ボトル", "x": 640, "y": 1900, "r": 33, "color": "black"},
 ]
 
-# app.cpp の最初の台本から、ふさわしい開始位置を選ぶ
-FIRST_PLAN_START = {"Lap": "start", "BottleCarry": "lap", "Rally": "rally", "Sumo": "sumo"}
+# ビーチフラッグス用のボトル。ゴールラインは "beachflags" 開始位置（x=5200）から
+# 西へ4000mm（kCourseMm）進んだ x=1200 の線なので、既定ではその線上・正面に置く
+# （実際の左右位置は競技直前まで分からないので、探索区間を試すときは y をずらして呼ぶ）。
+# 紐の障害物はランダムな位置に置かれ台本の動きに影響しないため、シミュレータでは配置しない。
+BEACHFLAGS_BOTTLES = [
+    {"name": "ビーチフラッグのボトル", "x": 1200, "y": 1800, "r": 33, "color": "red"},
+]
+
+# app.cpp の最初の台本から、ふさわしい開始位置とボトル配置を選ぶ
+FIRST_PLAN_START = {"Lap": "start", "BottleCarry": "lap", "Rally": "rally", "Sumo": "sumo",
+                     "BeachFlags": "beachflags"}
+BOTTLES_FOR_PLAN = {"BeachFlags": BEACHFLAGS_BOTTLES}
 
 
 class SimError(RuntimeError):
@@ -78,9 +91,10 @@ def start_pose(name, course):
     return (x, y, deg) if course == "L" else (mirror_x(x), y, 180 - deg)
 
 
-def default_bottles(course):
+def default_bottles(course, plans=None):
+    base = BOTTLES_FOR_PLAN.get(plans[0], DEFAULT_BOTTLES) if plans else DEFAULT_BOTTLES
     out = []
-    for b in DEFAULT_BOTTLES:
+    for b in base:
         b = dict(b)
         if course == "R":
             b["x"] = mirror_x(b["x"])
@@ -100,6 +114,13 @@ def app_plans(app_text=None):
 
 def start_for(plans):
     return FIRST_PLAN_START.get(plans[0], "start") if plans else "start"
+
+
+def resolve_plans(requested=None, app_text=None):
+    """app.cpp にある台本のうち、実際に走らせるもの（順序どおり）。
+    requested を省略すると app.cpp のとおり全部。"""
+    all_plans = app_plans(app_text)
+    return [p for p in all_plans if requested is None or p in requested]
 
 
 def only_plans(app_text, keep):
@@ -246,13 +267,13 @@ def run(course="L", start=None, bottles=None, max_sec=180, overrides=None, plans
     overrides = dict(overrides or {})
     app_text = overrides.get("app.cpp") or (ROOT / "app.cpp").read_text(encoding="utf-8")
     all_plans = app_plans(app_text)
-    plans = [p for p in all_plans if plans is None or p in plans]
+    plans = resolve_plans(plans, app_text)
     if plans != all_plans:
         overrides["app.cpp"] = only_plans(app_text, set(plans))
     exe = build(overrides)
     start = start or start_for(plans)
     pose = start_pose(start, course) if isinstance(start, str) else tuple(start)
-    bottles = default_bottles(course) if bottles is None else bottles
+    bottles = default_bottles(course, plans) if bottles is None else bottles
     cmd = [str(exe), "--map", str(course_map()), "--course", course,
            "--start", ",".join(str(v) for v in pose), "--max-sec", str(max_sec)]
     for b in bottles:
@@ -298,10 +319,11 @@ def main():
     parser.add_argument("--json", action="store_true", help="軌跡を JSON で出す")
     args = parser.parse_args()
 
-    bottles = default_bottles(args.course)
-    bottles[0]["color"] = args.carry_color
+    plans = resolve_plans(args.plans.split(",") if args.plans else None)
+    bottles = default_bottles(args.course, plans)
+    if bottles and bottles[0]["name"] == DEFAULT_BOTTLES[0]["name"]:  # キャリーボトルのときだけ色を選べる
+        bottles[0]["color"] = args.carry_color
     try:
-        plans = args.plans.split(",") if args.plans else None
         result = run(args.course, args.start, bottles, args.max_sec, plans=plans)
     except SimError as e:
         sys.exit(str(e))
