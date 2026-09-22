@@ -91,70 +91,9 @@ constexpr Point kStartPointL = {2237.3, 1051.8};
 // 距離だけ使う（向きは courseSign() が面倒を見る）。
 constexpr double kRightLineXMm = 907.9;
 
-// ══ 実機で合わせる値 ═══════════════════════════════════════════════
-// 走る速さ。ラリーは周回ぶんの時間が効くので、直進・ライントレースともここで上げる。
-// 上げると1区間あたりの滑りとオーバーランが増える（デッドレコニングの誤差が積もる）ので、
-// 試走会で 50〜60 のあいだで詰める。変えたら kMmPerSec も一緒に直すこと。
-constexpr int kDrivePower = 75;
-constexpr double kMinLegMm = 1.0;  // これより短い区間は作らない（同じ点が続いたとき）
-// 区間開始時に予定値と実測値を1行だけ出す。試走会で誤差を見るとき true にする。
-// true のあいだは区間ごとに .onStart() が1つ増え、捕獲（点・距離・方位で約40バイト）と
-// 走り方が使う onStart との連結ぶんをヒープから取る（src/Plan.hpp の CaptureLimit）。
-// false なら .onStart() ごと付かないので、まったく取らない。
-constexpr bool kRallyTracePose = false;
-
-// 向き直りの精度。ラリーは方位のズレがそのまま距離の先で効く（1度で1000mm先が17mmずれる）ので、
-// turnTo の既定（許容9度・power35）では足りない。許容を詰めて、目標の手前で減速できるよう
-// power は kMinTurnPower(35) より大きくする（src/Moves.cpp のコメント参照）。
-constexpr int kTurnPower = 50;
-constexpr double kTurnToleranceDeg = 2.0;
-
-// 基準方位を記録するとき走行体が向いている方向。座標はY上向きなので、コース図の上
-// （スタート側＝格子の1行目の側＝+y）を向いていれば 0、下を向いていれば 180。
-// デリバリーはライントレースでスタート側を向いて終わるので 0。
-// ponytail: シミュレータもスタート側を向いて記録している。試走会で実機の向きを見て確かめる。
-constexpr double kEntryHeadingOffsetDeg = 0.0;
-
-// ponytail: 120秒の無料時間から相撲・フィニッシュぶんを引いた目測の暫定値。
-// 試走会で1周にかかる実測時間を見て差し替える。
-constexpr double kRallyDeadlineSec = 90.0;
-
-// ponytail: kDrivePowerでの走行速度の目測。区間の時間切れ保険（untilSec）を
-// 距離から見積もるのに使う。ここを実際より速く見積もると、長い区間で本来の距離に届く前に
-// 保険が働いて止まってしまう。シミュレータで測った速さ（kDrivePower=55で約280mm/秒。
-// 40のときは約205mm/秒だったので、だいたい power に比例する）をもとに、
-// 届く前に止まらないよう低めに置く。kDrivePower を変えたらここも直す。試走会で実測して差し替える。
-constexpr double kMmPerSec = 250.0;
-constexpr double kInsuranceMarginSec = 1.0;  // 見積り時間に足す余裕
-
-constexpr double kRecoverMaxSec = 10.0;  // 1.基準取り直しの保険
-constexpr double kZeroRecordSec = 0.1;   // 2.基準方位を記録するだけの短い区間
-
-// 離脱時に向く方向（Lコース）。ET相撲の右ラインは格子の x 負側（コース図の左、G1 の側）にあり、
-// 基準方位(+y＝上向き＝0度)から見ると左手側なので -90度（src/Plans/RallyRoute.hpp の headingTo と
-// 同じ規約）。turnTo に渡すときは上の★の決まりごとどおり courseSign() を掛ける。
-constexpr double kDepartureHeadingOffsetDeg = -90.0;
-constexpr double kDepartureMaxSec = 10.0;  // 4.離脱の保険
-// 離脱で走る距離の上限＝経路の終わりから黒線までの距離＋この余裕。
-// 上限を付けないと、線を越えてしまったときにコースの端まで走り続ける。
-// 周回で積もった位置の誤差（シミュレータで最大200mmほど）を見込んだ余裕にする。
-constexpr double kDepartureExtraMm = 300.0;
-// 線を越えていたときに下がって探し直す距離の上限。前進ぶんを戻したうえで、
-// カラーセンサ（機体中心より70mm前）が線を越えるまで下がれる長さが要る。
-constexpr double kDepartureBackExtraMm = 300.0;
-// 黒線を見つけたあと、回転中心が線に乗るまで進む距離＝カラーセンサと回転中心の距離。
-// ここが足りないと、向き直ったときセンサが線の横の白に居てなぞれない。
-constexpr double kRideOnLineMm = 70.0;
-
-// アーム。下げたままだとゲートの脚に当たるので、周回のあいだは上げておく。
-// 角度の決まりはデリバリー（src/Plans/BottleCarry.cpp）と同じで、0度が下限
-// （電源投入時の位置）、180度が上げきり。
-constexpr double kArmRaisedDeg = 180.0;
-constexpr double kArmLoweredDeg = 0.0;
-constexpr int kArmPower = 80;
-constexpr double kArmRaiseTimeoutSec = 8.0;  // 上げの保険（目標角度に届けば早く抜ける）
-constexpr double kArmLowerTimeoutSec = 2.0;  // 下げの保険（押し当て検知で早く抜ける）
-// ═════════════════════════════════════════════════════════════════
+// 実機で合わせる値は params/Rally.yml にある。
+// 編集は make params（ブラウザ）か params/Rally.yml を直接。下のヘッダは make build が作り直す。
+#include "generated/Rally.params.hpp"
 
 // 区間名の置き場。Step は名前を const char* のまま持つ（src/Plan.hpp）ので、
 // 実行中ずっと生きているところに置く必要がある。区間ごとに std::string を持たせると

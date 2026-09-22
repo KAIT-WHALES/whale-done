@@ -8,69 +8,104 @@ file: src/Plans/Rally.cpp
 header: src/generated/Rally.params.hpp
 groups:
 - params:
-  - name: kLaps
-    note: |
-      周回数。デッドレコニングの誤差が積算するため、まず1周を確実に取る方針（誤差対策後や実測で余裕が分かれば増やす）
-    value: 1
-- params:
-  - name: kRunOutMm
-    note: |
-      コース離脱後に直進する距離。走行体全長＋余裕の暫定値。試走会で全長を実測して差し替える
-    value: 200.0
-- params:
   - name: kDrivePower
-    value: 40
+    note: |
+      走る速さ。ラリーは周回ぶんの時間が効くので、直進・ライントレースともここで上げる。
+      上げると1区間あたりの滑りとオーバーランが増える（デッドレコニングの誤差が積もる）ので、
+      試走会で50〜60のあいだで詰める。変えたら kMmPerSec も一緒に直すこと
+    value: 75
+  - name: kMinLegMm
+    note: これより短い区間は作らない（同じ点が続いたとき）
+    value: 1.0
+  - name: kRallyTracePose
+    note: |
+      区間開始時に予定値と実測値を1行だけ出す。試走会で誤差を見るとき true にする。
+      true のあいだは区間ごとに .onStart() が1つ増え、捕獲（点・距離・方位で約40バイト）と
+      走り方が使う onStart との連結ぶんをヒープから取る（src/Plan.hpp の CaptureLimit）。
+      false なら .onStart() ごと付かないので、まったく取らない
+    value: false
 - params:
-  - name: kBlackLineToGridMm
+  - name: kTurnPower
     note: |
-      黒線から格子1列目までの帯[mm]（コース寸法から実測）
-    value: 180.0
-  - name: kStartGridX
-    type: double
-    expr: 5.0 + kBlackLineToGridMm / kGridPitchMm
-  - name: kStartGridY
-    note: |
-      基準取り直しの停止位置（格子座標）。シミュレータ実測（Lコース2.04/Rコース2.03）。
-      直進が向き直りの目標角を保つようになり値が変わった（以前は直進のズレを偶然打ち消していた）。試走会で実測して差し替える
-    value: 2.03
+      向き直りの精度。ラリーは方位のズレがそのまま距離の先で効く（1度で1000mm先が17mmずれる）ので、
+      turnTo の既定（許容9度・power35）では足りない。許容を詰めて、目標の手前で減速できるよう
+      power は kMinTurnPower(35) より大きくする（src/Moves.cpp のコメント参照）
+    value: 50
+  - name: kTurnToleranceDeg
+    value: 2.0
 - params:
   - name: kEntryHeadingOffsetDeg
     note: |
-      基準方位を記録するときの向き（+y方向=0、逆向きなら180）。デリバリーの終了向きに合わせて180
-    value: 180.0
+      基準方位を記録するとき走行体が向いている方向。座標はY上向きなので、コース図の上
+      （スタート側＝格子の1行目の側＝+y）を向いていれば0、下を向いていれば180。
+      デリバリーはライントレースでスタート側を向いて終わるので0。
+      試走会で実機の向きを見て確かめる
+    value: 0.0
 - params:
   - name: kRallyDeadlineSec
     note: |
-      ラリー全体の時間切れ保険[秒]。120秒の無料時間から相撲・フィニッシュ分を引いた目測。試走会で実測して差し替える
+      ラリー全体の時間切れ保険[秒]。120秒の無料時間から相撲・フィニッシュぶんを引いた目測の暫定値。
+      試走会で1周にかかる実測時間を見て差し替える
     value: 90.0
 - params:
   - name: kMmPerSec
     note: |
-      kDrivePowerでの走行速度の見積り[mm/秒]（untilSecの時間切れ保険を距離から見積もるのに使う）。シミュレータ実測(約205)を目安に低めに設定。試走会で実測して差し替える
-    value: 180.0
+      kDrivePowerでの走行速度の目測[mm/秒]。区間の時間切れ保険（untilSec）を距離から見積もるのに使う。
+      ここを実際より速く見積もると、長い区間で本来の距離に届く前に保険が働いて止まってしまう。
+      シミュレータで測った速さ（kDrivePower=55で約280mm/秒。40のときは約205mm/秒だったので、
+      だいたい power に比例する）をもとに、届く前に止まらないよう低めに置く。
+      kDrivePower を変えたらここも直す。試走会で実測して差し替える
+    value: 250.0
   - name: kInsuranceMarginSec
-    note: |
-      見積り時間に足す余裕[秒]
+    note: 見積り時間に足す余裕
     value: 1.0
 - params:
   - name: kRecoverMaxSec
-    note: |
-      1.基準取り直しの保険
+    note: 1.基準取り直しの保険
     value: 10.0
   - name: kZeroRecordSec
-    note: |
-      2.基準方位を記録するだけの短い区間
+    note: 2.基準方位を記録するだけの短い区間
     value: 0.1
 - params:
   - name: kDepartureHeadingOffsetDeg
     note: |
-      離脱時に向く方向（Lコース）。基準方位から見て右手側のため-90度。Rコースは台本内で符号反転
+      離脱時に向く方向（Lコース）。ET相撲の右ラインは格子の x 負側（コース図の左、G1 の側）にあり、
+      基準方位(+y＝上向き＝0度)から見ると左手側なので -90度（src/Plans/RallyRoute.hpp の headingTo と
+      同じ規約）。turnTo に渡すときは courseSign() を掛ける
     value: -90.0
   - name: kDepartureMaxSec
-    note: |
-      4.離脱の保険
+    note: 4.離脱の保険
     value: 10.0
-  - name: kHandoverMaxSec
+  - name: kDepartureExtraMm
     note: |
-      5.団子の青への保険
-    value: 20.0
+      離脱で走る距離の上限＝経路の終わりから黒線までの距離＋この余裕。
+      上限を付けないと、線を越えてしまったときにコースの端まで走り続ける。
+      周回で積もった位置の誤差（シミュレータで最大200mmほど）を見込んだ余裕にする
+    value: 300.0
+  - name: kDepartureBackExtraMm
+    note: |
+      線を越えていたときに下がって探し直す距離の上限。前進ぶんを戻したうえで、
+      カラーセンサ（機体中心より70mm前）が線を越えるまで下がれる長さが要る
+    value: 300.0
+  - name: kRideOnLineMm
+    note: |
+      黒線を見つけたあと、回転中心が線に乗るまで進む距離＝カラーセンサと回転中心の距離。
+      ここが足りないと、向き直ったときセンサが線の横の白に居てなぞれない
+    value: 70.0
+- params:
+  - name: kArmRaisedDeg
+    note: |
+      アーム。下げたままだとゲートの脚に当たるので、周回のあいだは上げておく。
+      角度の決まりはデリバリー（src/Plans/BottleCarry.cpp）と同じで、0度が下限
+      （電源投入時の位置）、180度が上げきり
+    value: 180.0
+  - name: kArmLoweredDeg
+    value: 0.0
+  - name: kArmPower
+    value: 80
+  - name: kArmRaiseTimeoutSec
+    note: 上げの保険（目標角度に届けば早く抜ける）
+    value: 8.0
+  - name: kArmLowerTimeoutSec
+    note: 下げの保険（押し当て検知で早く抜ける）
+    value: 2.0
