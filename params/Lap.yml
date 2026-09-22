@@ -24,35 +24,35 @@ groups:
   - name: kLapEnd1Mm
     note: |
       区間の終了位置[mm]（travelledMmで見る）。前を縮めても後ろは動かない。kSeg*は区間長の表示（式）
-    value: 520.0
+    value: 480.0
   - name: kLapEnd2Mm
     note: |
       2_厳しいカーブの終了位置
-    value: 990.0
+    value: 950.0
   - name: kLapEnd3Mm
     note: |
       3_直線の終了位置
-    value: 1350.0
+    value: 1310.0
   - name: kLapEnd4Mm
     note: |
       4_厳しいカーブの終了位置
-    value: 1850.0
+    value: 1810.0
   - name: kLapEnd5Mm
     note: |
       5_直線の終了位置
-    value: 2100.0
+    value: 2060.0
   - name: kLapEnd6Mm
     note: |
       6_厳しいカーブの終了位置
-    value: 2550.0
+    value: 2510.0
   - name: kLapEnd7Mm
     note: |
       7_緩いカーブの終了位置
-    value: 4500.0
+    value: 4460.0
   - name: kLapEnd8Mm
     note: |
       8_直線の終了位置（青未検知時の保険）
-    value: 5500.0
+    value: 5460.0
   - name: kSeg1Mm
     type: double
     expr: kLapEnd1Mm
@@ -82,9 +82,9 @@ groups:
     note: |
       区間ごとのモータ出力（0〜100）。
       元の出力50を基準に、直線は速く、緩いカーブは中間、厳しいカーブは遅くする。
-    value: 85
-  - name: kGentleCurvePower
     value: 80
+  - name: kGentleCurvePower
+    value: 75
   - name: kSharpCurvePower
     value: 60
 - params:
