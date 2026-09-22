@@ -4,7 +4,7 @@
 //   2. 左/右ボタンでコースを選び、センターボタンで確定する
 //   3. 黒の上で左ボタン→右ボタンで黒の明るさを測る（白も同じ）
 //   4. 黒と白の中間を targetBrightness にする
-//   5. 青ライン直上でHSVを測り、コードに書いた境目の値と合わせて青の判定窓にする
+//   5. 青ライン直上の固定値と、コードに書いた境目の値を合わせて青の判定窓にする
 #include "Calibration.hpp"
 
 #include "Robot.hpp"
@@ -126,37 +126,12 @@ int measureBrightness(char mark, const char* name) {
   }
 }
 
-// センサを置いた場所のHSVを測る。呼び出し時に測定を開始し、中央ボタンで確定。
-ColorSensor::HSV measureHsv(char mark, const char* name) {
-  ColorSensor::HSV hsv {};
-
-  robot().display.showChar(mark);
-  robot().print("%sにセンサを置いてください。測定中です（中央ボタンで確定）。\n", name);
-
-  while (true) {
-    robot().color.getHSV(hsv);
-    robot().display.showNumber(hsv.h);
-    if (robot().button.isCenterPressed()) {
-      waitRelease();
-      robot().print(
-          "\n--- 測定結果: %s ---\n"
-          "H = %d\n"
-          "S = %d\n"
-          "V = %d\n"
-          "--------------------\n",
-          name, hsv.h, hsv.s, hsv.v);
-      return hsv;
-    }
-    dly_tsk(10);
-  }
-}
-
 // 青の判定窓を作る。青ライン直上でじっと止めたときの見え方と、ライントレース中に
 // 白との境目を横切るときの見え方はけっこう違うらしく、直上だけを窓にすると境目の色を
-// 誤検知（または未検知）しやすい。境目は毎回測っても置き方でばらつくので測らず、
-// 直上の実測値と、コードに書いた境目の値（kBlueEdge*）の範囲を窓にする。
+// 誤検知（または未検知）しやすい。直上・境目とも毎回測っても置き方でばらつくので測らず、
+// コードに書いた直上の値（kBlueOnLine*）と境目の値（kBlueEdge*）の範囲を窓にする。
 BlueWindow measureBlueWindow() {
-  const ColorSensor::HSV onLine = measureHsv('C', "青ラインの真上");
+  const ColorSensor::HSV onLine {kBlueOnLineHue, kBlueOnLineSat, kBlueOnLineVal};
 
   BlueWindow window;
   window.valid = true;

@@ -15,6 +15,15 @@ groups:
   - name: kFixedWhiteBrightness
     value: 60
 - params:
+  - name: kBlueOnLineHue
+    note: |
+      青ライン直上の色相。起動毎の実測はばらつくため固定値（ずれたら3つとも直す）
+    value: 211
+  - name: kBlueOnLineSat
+    value: 97
+  - name: kBlueOnLineVal
+    value: 55
+- params:
   - name: kBlueEdgeHue
     note: |
       青と白の境目の色相。起動毎の実測はばらつくため固定値（ずれたら3つとも直す）
