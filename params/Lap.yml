@@ -82,7 +82,7 @@ groups:
     note: |
       区間ごとのモータ出力（0〜100）。
       元の出力50を基準に、直線は速く、緩いカーブは中間、厳しいカーブは遅くする。
-    value: 85
+    value: 65
   - name: kGentleCurvePower
     value: 80
   - name: kSharpCurvePower
