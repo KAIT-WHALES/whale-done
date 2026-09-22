@@ -20,7 +20,7 @@ groups:
   - name: kReverseTurnPower
     note: |
       1. 逆転旋回のパワー（turnToの既定値と同じ）
-    value: 35
+    value: 40
   - name: kReverseTurnToleranceDeg
     note: |
       1. 逆転旋回の許容誤差。既定の9度だと着地で最大9度ズレるので、
@@ -30,20 +30,20 @@ groups:
   - name: kStraightPower
     note: |
       2・5. 紐までとボトルへの直進パワー
-    value: 70
+    value: 65
   - name: kToStringMm
     note: |
       2. 紐の手前まで走る距離の目安（要実機調整）
-    value: 3000.0
+    value: 1500.0
 - params:
   - name: kSearchPower
     note: |
       3. 紐を過ぎてからボトルを探すときの、ゆっくり進む直進パワー
-    value: 30
+    value: 60
   - name: kMaxFromStringMm
     note: |
       3・5・6の保険。紐を離れてから進んでよい距離の上限（これを超えたらゴール付近とみなして打ち切る）
-    value: 1200.0
+    value: 2400.0
 - params:
   - name: kGoalApproachPower
     note: |
@@ -52,4 +52,4 @@ groups:
   - name: kGoalStopMm
     note: |
       6. ボトルの手前で止まる距離
-    value: 30.0
+    value: 20.0
