@@ -84,9 +84,9 @@ groups:
       元の出力50を基準に、直線は速く、緩いカーブは中間、厳しいカーブは遅くする。
     value: 65
   - name: kGentleCurvePower
-    value: 80
+    value: 55
   - name: kSharpCurvePower
-    value: 60
+    value: 50
 - params:
   - name: kStraightKp
     note: |
