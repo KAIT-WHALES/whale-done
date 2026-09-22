@@ -46,7 +46,7 @@ void main_task(intptr_t unused) {
   // 走らせる台本を組み立てる。別の難所を走らせたいならここを差し替える。
   // 続けて呼ぶと区間が後ろに足pppされ、難所をつなげて走る。
   //  kait::makeSamplePlan(plan);
- // kait::makeLapPlan(plan);    // 団子の青で終わる
+ kait::makeLapPlan(plan);    // 団子の青で終わる
   kait::makeBottleCarryPlan(plan); // ボトルの色のDZの本数目で止まる。
   kait::makeRallyPlan(plan);  // 団子の青で終わる
   kait::makeSumoPlan(plan);   // 団子の青から始まり、左ラインで下流を向いて終わる
@@ -55,7 +55,7 @@ void main_task(intptr_t unused) {
 
   const int heapAfterPlan = kait::freeHeapBytes();
   kait::robot().print("ヒープ残り（台本の組み立て後）: %dバイト（組み立てに%dバイト使った）\n",
-                      heapAfterPlan, heapBeforePlan - heapAfterPlan);
+                       heapAfterPlan, heapBeforePlan - heapAfterPlan);
 
   // フォースセンサが押されるまで待つ
   while (!forceSensor.isPressed(0.5f)) {
